@@ -642,9 +642,9 @@
       // oben 3–4 cm, nach vorn und leicht zur Seite gekämmt: glatte Tolle vorn statt einzelner Spitzen
       straehnen = new THREE.Group(); frisur.add(straehnen);
       // flach anliegender Pony, schräg von Leons rechter Seite (Betrachter links) zur linken Stirnseite; Spitzen enden kurz über der Braue
-      const pony = mesh(ponyGeo(THREE, KR, W, { hq: HQ, farbe: HF.farbe, kappe: 0.03, dicke: 0.03, straehnen: [
-        [-0.66, 0.66, -0.3, 0.64, 0.18], [-0.5, 0.78, -0.08, 0.6, 0.22], [-0.32, 0.84, 0.14, 0.54, 0.24], [-0.12, 0.88, 0.34, 0.46, 0.24],
-        [0.06, 0.88, 0.52, 0.36, 0.22], [0.24, 0.84, 0.64, 0.34, 0.18], [0.42, 0.76, 0.72, 0.46, 0.14]] }), mHaar);
+      const pony = mesh(ponyGeo(THREE, KR, W, { hq: HQ, farbe: HF.farbe, kappe: 0.03, dicke: 0.024, straehnen: [
+        [-0.66, 0.66, -0.3, 0.66, 0.15], [-0.5, 0.78, -0.08, 0.62, 0.185], [-0.32, 0.84, 0.14, 0.565, 0.2], [-0.12, 0.88, 0.34, 0.49, 0.2],
+        [0.06, 0.88, 0.5, 0.4, 0.185], [0.24, 0.84, 0.62, 0.38, 0.15], [0.42, 0.76, 0.7, 0.5, 0.115]] }), mHaar);
       straehnen.add(pony);
     } else if (HF.art === "kurz" && !hut) {
       straehnen = mesh(straehnenGeo(THREE, KR, W, { hq: HQ, n: 18, farbe: HF.farbe, farbe2: hf2, lV: 0.42, lH: 0.3, liftV: 0.35, liftH: 0.08, breite: 0.24, knickV: 0.12, knickH: 0.25, rand: 0.1, wy: 0.55, wz: -0.83, dick: 0.05 }, rnd), mHaar); frisur.add(straehnen);
@@ -924,13 +924,13 @@
     const W = werkzeug(THREE, opts.srgb !== false);
     const F = figur(THREE, W, {
       haut: HAUT, gesichtGross: true, handHuefte: true,
-      kopfForm: { wange: 0.11, kinn: 0.035 }, kopfSkala: [1.09, 0.97, 0.99], bauch: 0.13, hals: 1.035, nase: [0.088, 0.07, 0.055, 0.985], ohrenAb: 0.75,
+      kopfForm: { wange: 0.075, kinn: -0.045 }, kopfSkala: [1.03, 1.0, 0.97], bauch: 0.09, ohrenAb: 0.75,
       frisur: { art: "leon", farbe: HAAR, seite: HAAR_SEITE, stirn: 0.6 },
       oberteil: { art: "hoodie", farbe: HOODIE, hell: HOODIE_HELL, dunkel: HOODIE_DUNKEL, aermel: "lang", krone: true, kordeln: true },
       hose: { art: "lang", farbe: JEANS, hell: JEANS_HELL, naht: JEANS_NAHT, umschlag: true },
       schuhe: { farbe: "#f3e7cf", akzent: "#e3cfa6", sohle: "#ffffff" },
       gesicht: { iris: "#3a2216", augGr: 1.0, braue: "#120e0d", braueDicke: 1.4, braueGerade: true, lidDick: 1.35, backen: 0.35, frohAls: "grinsen" },
-      masse: { KR: 0.228, OB: 0.265, UB: 0.245, RH: 0.48, BR: 0.29, TZ: 0.84, OA: 0.22, UA: 0.2, beinR: 0.112, armR: 0.075, handGr: 1.05 }
+      masse: { KR: 0.228, OB: 0.3, UB: 0.28, RH: 0.5, BR: 0.228, TZ: 0.78, OA: 0.23, UA: 0.21, beinR: 0.086, armR: 0.064, handGr: 1.0 }
     }, zufall(7));
     const root = F.root; root.name = "Leon";
     // optionaler Bauhelm (dann ohne die abstehenden Strähnen)
