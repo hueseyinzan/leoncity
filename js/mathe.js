@@ -34,7 +34,7 @@
     plusminus(lvl, k) {
       const scale = [0, 100, 1000, 1000, 10000, 100000][lvl];
       const kosten = k && k.kosten ? k.kosten : r(scale / 10, scale / 2);
-      const hast = kosten + r(Math.max(10, scale / 20), scale / 2);
+      const hast = k && k.hast > kosten ? k.hast : kosten + r(Math.max(10, scale / 20), scale / 2);
       if ((k && k.kosten) || Math.random() < 0.5) return { frage: `${k && k.name ? k.name : "Das Gebäude"} kostet ${fmt(kosten)} Münzen. Du hast ${fmt(hast)}. Wie viele Münzen bleiben dir übrig?`, antwort: hast - kosten, tipp: `Rechne ${fmt(hast)} − ${fmt(kosten)}.` };
       const a = r(scale / 10, scale / 2), b = r(scale / 10, scale / 2);
       return { frage: `Am Morgen kommen ${fmt(a)} Besucher, am Nachmittag ${fmt(b)}. Wie viele Besucher sind es zusammen?`, antwort: a + b, tipp: `Rechne ${fmt(a)} + ${fmt(b)}.` };
@@ -66,13 +66,14 @@
       const e = c => (c / 100).toFixed(2).replace(".", ",") + " €";
       const ans = preis * n;
       const opts = shuffle([ans, ans + 100, ans - 50, ans + 10].map(e));
-      const was = pick(["Eis am Strand", "Saft im Leon-Mall", "Burger bei Stempel-Burger", "Pizza-Stück"]);
+      const was = pick(["Eis am Strand", "Saft in der Leon-Mall", "Burger bei Stempel-Burger", "Pizza-Stück"]);
       return { frage: `Ein ${was} kostet ${e(preis)}. Leon kauft ${n} Stück. Wie viel kostet das?`, antwort: e(ans), optionen: opts, tipp: `${e(preis)} × ${n}. Rechne erst in Cent: ${preis} × ${n}.` };
     },
     brueche(lvl) {
       const [name, d] = pick(lvl <= 2 ? [["Hälfte", 2], ["Viertel", 4]] : [["Hälfte", 2], ["Viertel", 4], ["Drittel", 3], ["Fünftel", 5], ["Zehntel", 10]]);
       const q = r(2, lvl <= 2 ? 10 : 25), total = q * d;
-      return { frage: `Von ${total} Fenstern im Turm soll ein ${name} leuchten. Wie viele Fenster sind das?`, antwort: q, tipp: `Ein ${name} = ${total} : ${d}.` };
+      const art = name === "Hälfte" ? "die" : "ein";
+      return { frage: `Von ${total} Fenstern im Turm soll ${art} ${name} leuchten. Wie viele Fenster sind das?`, antwort: q, tipp: `${art === "die" ? "Die" : "Ein"} ${name} = ${total} : ${d}.` };
     }
   };
 
