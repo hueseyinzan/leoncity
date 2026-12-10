@@ -59,9 +59,15 @@
 
   function leinwand(w, h, mal) { var c = document.createElement("canvas"); c.width = w; c.height = h; mal(c.getContext("2d"), w, h); return c; }
 
+  var glCache = null;
+  function webglDa() {
+    if (glCache === null) { try { var c = document.createElement("canvas"); var gl = c.getContext("webgl") || c.getContext("experimental-webgl"); glCache = !!gl; if (gl && gl.getExtension("WEBGL_lose_context")) gl.getExtension("WEBGL_lose_context").loseContext(); } catch (e) { glCache = false; } }
+    return glCache;
+  }
   function zeige(stufe, titel) {
     if (laeuft) return laeuft;
     stufe = Math.max(1, Math.min(10, stufe | 0 || 1));
+    if (!webglDa()) return Promise.resolve(false); // ohne WebGL gleich die 2D-Feier (keine Fehlermeldungen in der Konsole)
     laeuft = mitTimeout(ladeThree(), LADE_TIMEOUT)
       .then(function (THREE) { return spiele(THREE, stufe, titel); })
       .catch(function (e) { try { console.info("LeonCity: 3D-Feier übersprungen (" + (e && e.message) + ")"); } catch (x) {} return false; })

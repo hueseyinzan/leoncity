@@ -44,7 +44,7 @@
     return [Math.floor((dx + dy) / 2), Math.floor((dy - dx) / 2)];
   }
   function zentriere(n) {
-    cam.zoom = Math.max(0.6, Math.min(2, Math.min(W * 1.45, (H - 120) * 2.1) / (n * TW)));
+    cam.zoom = Math.max(0.6, Math.min(2, Math.min(W * (W > 600 ? 0.98 : 1.45), (H - 120) * 2.1) / (n * TW))); // Tablet: ganze Insel sichtbar
     cam.x = 0; cam.y = -n * th() / 2 + H * 0.06;
   }
 
@@ -55,7 +55,7 @@
   const mixA = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
   const rgbS = (a, al) => al === undefined ? `rgb(${a.map(Math.round)})` : `rgba(${a.map(Math.round)},${al})`;
   const SCHATTEN = [99, 90, 171], NACHT = [70, 84, 170];
-  let nacht = 0, goldRoh = 0, gold = 0, nq = 0, gq = 0, tintKey = "0|0";
+  let nacht = 0, goldRoh = 0, gold = 0, nq = 0, gq = 0, tintKey = "0|0|1", schilderAn = 1;
   function tintRGB(c) {
     let [r, g, b] = c;
     if (gq > 0) { r += (Math.min(255, r + 16) - r) * gq; g += (g * 0.9 + 3 - g) * gq; b += (b * 0.82 + 14 - b) * gq; }
@@ -234,6 +234,7 @@
 
   // Leuchtschild (bildschirmparallel), unten-mittig bei (px, yb)
   function schild(px, yb, text, farbe, icon, gr = 1) {
+    if (!schilderAn && text !== "Mega-Turm") return yb;
     const T = th(), fs = Math.max(7, Math.min(15, T * 0.3 * gr)), an = nachtAn();
     ctx.font = `700 ${fs}px Fredoka, Nunito, system-ui, sans-serif`;
     const tb = ctx.measureText(text).width, iw = icon ? fs * 1.3 : 0, w = tb + iw + fs * 1.1, h = fs * 1.6, x0 = px - w / 2, y0 = yb - h;
@@ -1164,7 +1165,10 @@
     goldRoh = extras.gold !== undefined ? extras.gold : (ph < 170 ? 0 : ph < 215 ? glatt((ph - 170) / 45) : ph < 315 ? 1 : 1 - glatt((ph - 315) / 15));
     gold = goldRoh * (1 - nacht);
     const nq2 = Math.round(nacht * 16) / 16, gq2 = Math.round(gold * 16) / 16;
-    if (nq2 !== nq || gq2 !== gq) { nq = nq2; gq = gq2; tintKey = nq + "|" + gq; farbCache.clear(); }
+    // Ladenschilder: in voller Stadt nur, wenn hineingezoomt (sonst überlappen sie sich)
+    const gebListe = S.gebaeude(), sch2 = (gebListe.length <= 12 || cam.zoom >= 1.6) ? 1 : 0;
+    if (sch2 !== schilderAn) { schilderAn = sch2; tintKey = nq + "|" + gq + "|" + schilderAn; }
+    if (nq2 !== nq || gq2 !== gq) { nq = nq2; gq = gq2; tintKey = nq + "|" + gq + "|" + schilderAn; farbCache.clear(); }
     const jetzt = performance.now();
     if (cam.zoom !== letzteZoom) { letzteZoom = cam.zoom; zoomZeit = jetzt; }
     zoomStabil = jetzt - zoomZeit > 220 || frame < 3;
@@ -1182,7 +1186,7 @@
 
     const objs = [], add = (d, f) => objs.push({ d, f });
     (S.palmen || []).forEach(([i, j]) => add(i + j + 1, () => palme(i + 0.5, j + 0.5, 1, t)));
-    S.gebaeude().forEach(o => add(o.x + o.y + 1, () => {
+    gebListe.forEach(o => add(o.x + o.y + 1, () => {
       const [bx, by] = iso(o.x + 0.5, o.y + 0.5);
       ell(bx - tw() * 0.12, by + th() * 0.08, tw() * 0.46, th() * 0.42, `rgba(70,80,170,${0.13 - nacht * 0.06})`);
       const pop = o.pop !== undefined ? Math.max(0, Math.min(1, 1 - (t - o.pop) * 2.5)) : 0;

@@ -453,9 +453,14 @@
       const [x, y] = pos();
       z.liste = z.liste.filter(q => q !== m); aktiv = null; z.entzaubert = (z.entzaubert || 0) + 1;
       const frei = FREUNDE.filter(f => !z.freunde.includes(f.name));
-      const neu = frei.length ? frei[Math.floor(Math.random() * frei.length)] : null;
+      // Höchstens ein neuer Sandfreund pro Tag (am ersten Tag zwei), damit die Sammlung mehrere Wochen spannend bleibt
+      const d = new Date(), tagHeute = d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+      if (z.freundTag !== tagHeute) { z.freundTag = tagHeute; z.freundeHeute = 0; }
+      const darf = z.freundeHeute < (z.freunde.length < 2 ? 2 : 1);
+      const neu = frei.length && darf ? frei[Math.floor(Math.random() * frei.length)] : null;
+      if (neu) z.freundeHeute++;
       if (neu) { z.freunde.push(neu.name); walker.push(neuerWalker(neu.name, m.x, m.y)); walker[walker.length - 1].winken = 2.5; }
-      const muenzen = 30 + S.stufe * 15 + bonusSumme, steine = 2 + Math.floor(S.stufe / 3), xp = 20 + S.stufe * 5;
+      const muenzen = 30 + S.stufe * 15 + bonusSumme, steine = 2 + (S.stufe >= 6 ? 1 : 0), xp = 20 + S.stufe * 5;
       S.bausteine = (S.bausteine || 0) + steine;
       api.plusMuenzen(muenzen, x, y); api.plusXP(xp); api.ereignis("monster", 1); api.hud(); api.dirty();
       const ersteSteine = z.entzaubert === 1;

@@ -39,7 +39,7 @@
   const lagerMax = g => ertragProMin(g) * defs[g.id].lager;
   // Jedes weitere gleiche Gebäude kostet 20 % mehr (Balancing für mehrere Wochen Spielzeit)
   const kostenFuer = id => { const d = defs[id]; if (!d.kosten) return 0; const n = Object.values(S.felder).filter(f => f.id === id).length; return Math.round(d.kosten * Math.pow(1.2, n) / 10) * 10; };
-  const ausbauKosten = g => Math.round(defs[g.id].kosten * 1.5 * (g.lvl || 1) / 10) * 10 || 100;
+  const ausbauKosten = g => Math.round(defs[g.id].kosten * 3 * (g.lvl || 1) / 10) * 10 || 100; // Balancing: Ausbauen lohnt sich, dauert aber
 
   function neuerStand() {
     return { v: 2, muenzen: D.start.muenzen, xp: 0, stufe: 1, felder: { "2,2": { id: "sandhaus", lvl: 1, lager: 20 }, "6,2": { id: "palmenpark", lvl: 1, lager: 0 } }, turm: { stufe: 0 }, mathe: {}, statistik: { richtig: 0, falsch: 0 }, geheim: [], zuletzt: Date.now(), gebaut: 0, tut: 0, auftraege: [], tag: null, serie: 0 };
@@ -109,7 +109,7 @@
 
   // ---------- HUD ----------
   function hud() {
-    $("#m-wert").textContent = fmt(S.muenzen);
+    $("#m-wert").textContent = S.muenzen >= 1e6 ? (Math.floor(S.muenzen / 1e5) / 10).toLocaleString("de-DE") + " Mio." : fmt(S.muenzen); // HUD bleibt schmal
     if ($("#b-wert")) $("#b-wert").textContent = fmt(S.bausteine || 0); // Sandmonster-Bausteine
     $("#stufe").textContent = S.stufe;
     const a = D.stufenXP[S.stufe - 1] || 0, b = D.stufenXP[S.stufe] || a + 2000;
@@ -214,7 +214,7 @@
       zu();
       frage({ titel: `🗼 Etage ${st + 1}: ${next.titel}`, unter: `Der Bauleiter hat eine Frage an dich!`, kontext: {}, bonus: Math.round(next.kosten * 0.2 / 10) * 10 }, bonus => {
         S.muenzen -= next.kosten; S.bausteine = Math.max(0, (S.bausteine || 0) - steine); if (bonus) plusMuenzen(bonus, R.W / 2, R.H * 0.5);
-        S.turm.bauEnde = Date.now() + (12 + st * 3) * 1000; S.turm.bauDauer = 12 + st * 3; plusXP(Math.round(next.kosten / 4)); hud(); dirty = true; A.sfx("bauen_start");
+        S.turm.bauEnde = Date.now() + (12 + st * 3) * 1000; S.turm.bauDauer = 12 + st * 3; plusXP(Math.round(next.kosten / 10)); hud(); dirty = true; A.sfx("bauen_start");
       });
     };
   }
@@ -288,7 +288,7 @@
     let jokerBenutzt = false;
     el.querySelectorAll("[data-joker]").forEach(j => { if (!jokerRest(j.dataset.joker)) j.disabled = true; j.onclick = () => {
       const wer = j.dataset.joker; if (!jokerRest(wer)) return;
-      S.joker.rest[wer]--; jokerBenutzt = true; dirty = true; A.sfx("tap");
+      S.joker.rest[wer]--; jokerBenutzt = true; dirty = true; A.sfx("tap"); const sm = j.querySelector("small"); if (sm) sm.textContent = sm.textContent.replace(/\d+×/, S.joker.rest[wer] + "×");
       el.querySelectorAll("[data-joker]").forEach(x => x.disabled = true);
       if (wer === "yagmur") {
         const falsche = a.anzeige.map((_, i) => i).filter(i => i !== a.richtigIndex).sort(() => Math.random() - 0.5).slice(0, 2);
@@ -318,6 +318,23 @@
     });
   }
 
+  // Ersatz, falls crypto.subtle fehlt (z. B. Seite über http statt https): kleine SHA-256 in reinem JS
+  function sha256(txt) {
+    const K = [], H = [], r = (x, n) => (x >>> n) | (x << (32 - n));
+    for (let n = 2, c = 0; c < 64; n++) { let p = true; for (let d = 2; d * d <= n; d++) if (n % d === 0) { p = false; break; } if (p) { if (c < 8) H[c] = (Math.pow(n, 1 / 2) * 2 ** 32) | 0; K[c++] = (Math.pow(n, 1 / 3) * 2 ** 32) | 0; } }
+    const b = Array.from(unescape(encodeURIComponent(txt)), ch => ch.charCodeAt(0)), l = b.length * 8;
+    b.push(0x80); while (b.length % 64 !== 56) b.push(0);
+    for (let i = 7; i >= 0; i--) b.push(i > 3 ? 0 : (l >>> (i * 8)) & 255);
+    for (let o = 0; o < b.length; o += 64) {
+      const w = []; for (let i = 0; i < 16; i++) w[i] = (b[o + i * 4] << 24) | (b[o + i * 4 + 1] << 16) | (b[o + i * 4 + 2] << 8) | b[o + i * 4 + 3];
+      for (let i = 16; i < 64; i++) { const s0 = r(w[i - 15], 7) ^ r(w[i - 15], 18) ^ (w[i - 15] >>> 3), s1 = r(w[i - 2], 17) ^ r(w[i - 2], 19) ^ (w[i - 2] >>> 10); w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0; }
+      let [a, bb, c, d, e, f, g, h] = H;
+      for (let i = 0; i < 64; i++) { const t1 = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0, t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & bb) ^ (a & c) ^ (bb & c))) | 0; h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = bb; bb = a; a = (t1 + t2) | 0; }
+      [a, bb, c, d, e, f, g, h].forEach((v, i) => H[i] = (H[i] + v) | 0);
+    }
+    return H.map(v => (v >>> 0).toString(16).padStart(8, "0")).join("");
+  }
+
   // ---------- Menü ----------
   function menue() {
     const st = S.statistik || { richtig: 0, falsch: 0 };
@@ -336,7 +353,7 @@
       let v = $("#geheim").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
       if (v.length === 12) v = v.slice(0, 4) + "-" + v.slice(4, 8) + "-" + v.slice(8); // auch ohne Bindestriche gültig
       let h = "";
-      try { h = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v)))).map(b => b.toString(16).padStart(2, "0")).join(""); } catch (err) {}
+      try { h = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v)))).map(b => b.toString(16).padStart(2, "0")).join(""); } catch (err) { h = sha256(v); }
       if (h === GEHEIM_HASH) {
         if (!S.geheim.includes("palmen_palast")) { S.geheim.push("palmen_palast"); dirty = true; konfetti(); A.sfx("geheim"); zu(); sprich("hueseyin", "WOW! Der Geheimcode stimmt! Der Palmen-Palast gehört dir – tipp auf ein freies Feld und bau ihn gratis!", 8000); }
         else $("#geheim-msg").textContent = "Diesen Code hast du schon eingelöst. 😉";

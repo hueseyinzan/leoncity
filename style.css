@@ -95,6 +95,7 @@ p{margin:0 0 10px;font-size:15px;line-height:1.4}
 @keyframes wackel{25%{transform:rotate(-8deg) scale(1.08)}75%{transform:rotate(8deg) scale(1.08)}}
 #toast{display:flex;align-items:center;gap:10px}
 #toast[hidden]{display:none}
+#toast{pointer-events:none} /* Hinweise blockieren keine Taps auf die Stadt */
 #toast b{display:block;color:#0b7a76;font-size:13px}
 .t-bild{flex:0 0 52px;width:52px;height:52px;border-radius:50%;overflow:hidden;background:#e9fbfa;border:3px solid #ffc531}
 .t-bild svg,.a-bild svg,.m-avatar svg{width:100%;height:100%;display:block}
@@ -150,3 +151,18 @@ p{margin:0 0 10px;font-size:15px;line-height:1.4}
 .sf-bild{width:58px;height:58px;border-radius:50%;overflow:hidden;border:3px solid #ffc531;background:#fff6c9;display:grid;place-items:center}
 .sf.leer .sf-bild{border-style:dashed;border-color:#b48cff;background:#f4efff;color:#b48cff;font:700 24px Fredoka,sans-serif}
 .sf.leer b{color:#9aa9a8}
+/* Schmale Handys: HUD passt auch mit großen Zahlen (z. B. 360 px) */
+@media (max-width:420px){
+  #hud{gap:6px;padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))}
+  .stufe-box{flex:0 1 auto;min-width:58px;padding:5px 8px}
+  #muenzen{font-size:18px;gap:4px;padding:4px 10px 4px 4px}
+  #m-icon{width:26px;height:26px;font-size:14px}
+  #bausteine{font-size:16px;padding:4px 8px 4px 5px}
+  #bausteine span{font-size:15px}
+}
+@media (max-width:370px){
+  .avatar{width:40px;height:40px}
+  #menue{width:40px;height:40px}
+  .stufe-box{font-size:12px}
+  #muenzen{font-size:17px}
+}
