@@ -70,7 +70,7 @@
   function sichtBreite() { return (W / H > 0.6 ? 9.2 : 6.6); }
   const distSoll = () => sichtBreite() / zoom / (2 * Math.tan(hfov / 2));
   const neigung = d => lerp(0.36, 0.98, clamp((d - 5) / 30, 0, 1));
-  const kipp = d => lerp(0.13, 0.0, clamp((d - 8) / 26, 0, 1));   // Blick leicht anheben: oben Horizont + goldener Himmel
+  const kipp = d => lerp(0.2, 0.0, clamp((d - 8) / 26, 0, 1));   // Blick leicht anheben: oben Horizont + goldener Himmel
   function kameraSetzen() {
     const el = neigung(distIst), hz = Math.cos(el) * distIst;
     camera.position.set(blick.x + hz / WURZEL2, Math.sin(el) * distIst, blick.z + hz / WURZEL2);
@@ -87,7 +87,9 @@
   }
   function schiebe(dx, dy) {
     if (!camera) return;
-    const a = bodenPunkt(W / 2, H / 2, tmpV), b = a && bodenPunkt(W / 2 - dx, H / 2 - dy, tmpV2);
+    pv.set(blick.x, 0, blick.z).project(camera);   // Anker: Blickpunkt am Boden (durch das Kippen unterhalb der Bildmitte)
+    const ax = W / 2, ay = clamp((1 - pv.y) / 2 * H, H * 0.3, H * 0.85);
+    const a = bodenPunkt(ax, ay, tmpV), b = a && bodenPunkt(ax - dx, ay - dy, tmpV2);
     if (!a || !b) return;
     const ddx = b.x - a.x, ddz = b.z - a.z, jetzt = performance.now(), dt = Math.max(8, jetzt - letztesSchieben) / 1000;
     ziel.x += ddx; ziel.z += ddz; begrenze(ziel); blick.copy(ziel);
@@ -138,7 +140,7 @@
   }
   function zentriere(n) {
     N = n || N;
-    zoom = 1; ziel.set(N / 2, 0, N / 2 - 0.4); blick.copy(ziel); camX = 0; camY = 0; flug = null; gleiten = false;
+    zoom = 1; ziel.set(N / 2 - 0.4, 0, N / 2 + 1.5);   // Turm (Mitte) steht damit eher hinten im Bild blick.copy(ziel); camX = 0; camY = 0; flug = null; gleiten = false;
     if (camera) { distIst = distSoll(); kameraSetzen(); }
   }
   const pickListe = [];
@@ -728,7 +730,7 @@
   }
 
   // ---------- Mega-Turm (Y-Grundriss, Rücksprünge, Nadel – wie in der Turm-Feier) ----------
-  const TB = { BASIS: 1.9, FL_ENDE: 72, KOERPER: 96, NADEL: 24, W0: 2.3, L0: 8.8, SXZ: 0.05, SY: 0.105 };
+  const TB = { BASIS: 1.9, FL_ENDE: 72, KOERPER: 96, NADEL: 24, W0: 2.3, L0: 8.8, SXZ: 0.05, SY: 0.098 };
   const S60 = Math.sin(PI / 3), DRITTEL = TAU / 3;
   const T_WINKEL = [PI / 2, PI / 2 + DRITTEL, PI / 2 + 2 * DRITTEL];
   function yForm(L, w) {
@@ -749,8 +751,8 @@
     const { BASIS, FL_ENDE, W0, L0 } = TB, LMIN = 1.85 * W0, DL = (L0 - LMIN) / 9, REIHE = [0, 2, 1], ab = [], Lj = [L0, L0, L0], hj = [];
     for (let j = 1; j <= 27; j++) hj.push(BASIS + 13 + (FL_ENDE - 1.6 - BASIS - 13) * Math.pow((j - 1) / 26, 0.92));
     ab.push({ a: BASIS, b: hj[0], L: Lj.slice(), w: W0 });
-    for (let j = 0; j < 27; j++) { Lj[REIHE[j % 3]] -= DL; ab.push({ a: hj[j], b: j < 26 ? hj[j + 1] : FL_ENDE, L: Lj.slice(), w: W0 }); }
-    for (let j = 0; j < 8; j++) ab.push({ a: FL_ENDE + j * 3, b: FL_ENDE + (j + 1) * 3, L: [0, 0, 0], w: W0 * 0.9 * (1 - j / 8 * 0.58) });
+    for (let j = 0; j < 27; j++) { Lj[REIHE[j % 3]] -= DL; const wj = W0 * (1 - 0.32 * (j + 1) / 27); ab.push({ a: hj[j], b: j < 26 ? hj[j + 1] : FL_ENDE, L: Lj.map(l => Math.max(l * (1 - 0.18 * (j + 1) / 27), 1.85 * wj)), w: wj }); }   // deutlich verjüngt
+    for (let j = 0; j < 8; j++) ab.push({ a: FL_ENDE + j * 3, b: FL_ENDE + (j + 1) * 3, L: [0, 0, 0], w: W0 * 0.64 * (1 - j / 8 * 0.58) });
     return ab;
   })();
   function tPrisma(k, L, w, y0, h, mats) {
@@ -1219,7 +1221,8 @@
       if (Math.abs(u) > 62) continue;
       if (rz() < 0.18 && kw > 0) continue;
       const nahe = Math.exp(-Math.pow(u / 30, 2)), tiefe = clamp((w - 3) / 14, 0, 1);
-      let h = 0.8 + rz() * 1.6 + (3 + rz() * 12) * nahe * tiefe * tiefe + rz() * 4 * tiefe;
+      const seite = 1 - 0.55 * Math.exp(-Math.pow(u / 16, 2));   // in Blickrichtung niedriger: Himmel bleibt sichtbar
+      let h = (0.8 + rz() * 1.4 + (2 + rz() * 6) * nahe * tiefe * tiefe + rz() * 2.4 * tiefe) * seite;
       if (kw === 0) h = 0.6 + rz() * 1.0; else if (kw === 1) h = Math.min(h, 1.2 + rz() * 2.2);
       const f = 1.3 + rz() * 1.3, typ = rz(), anzahl = kw === 0 ? 2 : (rz() < 0.35 ? 2 : 1);
       for (let q = 0; q < anzahl; q++) {
