@@ -180,7 +180,7 @@
   }
 
   // Kopfform (Faktor für den Radius, Eingabe: Einheitsvektor): Pausbacken, kleines Kinn, runder Hinterkopf
-  let KF_W = 0.065, KF_K = -0.07, KF_WY = -0.4, KF_J = 0, KF_C = 0; // Wangen- und Kinnform der gerade gebauten Figur
+  let KF_W = 0.065, KF_K = -0.07, KF_WY = -0.4, KF_J = 0, KF_C = 0, KF_U = 0; // Wangen- und Kinnform der gerade gebauten Figur
   function kopfFaktor(x, y, z) {
     const ax = Math.abs(x);
     const wange = KF_W * Math.exp(-((ax - 0.58) * (ax - 0.58) + (y - KF_WY) * (y - KF_WY) + (z - 0.66) * (z - 0.66)) / 0.07);
@@ -189,7 +189,9 @@
     const kinnL = KF_C ? KF_C * Math.exp(-(ax * ax / 0.05 + (y + 0.82) * (y + 0.82) / 0.07)) * glatt((z + 0.1) / 0.6) : 0;
     const kinn = KF_K * glatt((-y - 0.55) / 0.45) * (0.6 + 0.4 * ax);
     const hinten = 0.045 * glatt((-z - 0.15) / 0.6) * glatt((y + 0.35) / 0.6);
-    return 1 + wange + kinn + hinten + kiefer + kinnL;
+    // optional: sanfte, runde Verjüngung im unteren Drittel (nur in der Breite, Kinn bleibt rund)
+    const unten = KF_U ? -KF_U * glatt((-y - 0.12) / 0.8) * x * x : 0;
+    return 1 + wange + kinn + hinten + kiefer + kinnL + unten;
   }
   function formeKopf(geo) {
     const p = geo.attributes.position;
@@ -474,7 +476,7 @@
     const D = Object.assign({ KR: 0.29, OB: 0.25, UB: 0.25, FH: 0.1, RH: 0.44, BR: 0.205, TZ: 0.72, OA: 0.21, UA: 0.19, beinR: 0.078, armR: 0.06, handGr: 1 }, c.masse || {});
     const KR = D.KR, fx = D.BR / 0.212, fy = D.RH / 0.455;
     KF_W = c.kopfForm ? c.kopfForm.wange : 0.065; KF_K = c.kopfForm ? c.kopfForm.kinn : -0.07;
-    KF_WY = c.kopfForm && c.kopfForm.wangeY != null ? c.kopfForm.wangeY : -0.4; KF_J = (c.kopfForm && c.kopfForm.kiefer) || 0; KF_C = (c.kopfForm && c.kopfForm.kinnL) || 0;
+    KF_WY = c.kopfForm && c.kopfForm.wangeY != null ? c.kopfForm.wangeY : -0.4; KF_J = (c.kopfForm && c.kopfForm.kiefer) || 0; KF_C = (c.kopfForm && c.kopfForm.kinnL) || 0; KF_U = (c.kopfForm && c.kopfForm.unten) || 0;
     const cache = {};
     const geo = (k, fn) => cache[k] || (cache[k] = merk(fn()));
     const kap = (r1, r2, l, s) => geo("k" + [r1, r2, l, s].join(","), () => kapselGeo(THREE, r1, r2, l, s || 14));
@@ -966,8 +968,8 @@
       braueNah: 20, braueFlach: true, braueInnen: 12, braueDicke: 1.7, lachAuge: 0.86, mundBreite: 0.8, unterlippe: true, schatten: true, backen: 0.16 });
     const F = figur(THREE, W, {
       haut: LEON_HAUT, gesichtGross: true, handHuefte: true,
-      kopfForm: VAR === "D" ? { wange: 0.035, wangeY: -0.1, kinn: -0.03, kiefer: 0.13, kinnL: 0.075 } : { wange: vB ? 0.1 : 0.075, kinn: -0.045 },
-      kopfSkala: VAR === "D" ? [1.0, 1.08, 0.97] : [vB ? 1.05 : 1.03, 1.0, 0.97], bauch: 0.09,
+      kopfForm: VAR === "D" ? { wange: 0.045, wangeY: -0.12, kinn: 0, unten: 0.2 } : { wange: vB ? 0.1 : 0.075, kinn: -0.045 },
+      kopfSkala: VAR === "D" ? [1.0, 1.12, 0.96] : [vB ? 1.05 : 1.03, 1.0, 0.97], bauch: 0.09,
       ohrenAb: vB ? 1.2 : 0.75, ohrGr: vB ? 1.2 : 1, nase: VAR === "D" ? [0.118, 0.088, 0.058, 0.958] : vB ? [0.13, 0.082, 0.075, 0.985] : undefined, naseRuecken: VAR === "D",
       haarRand: ["#b9c4ff", 0.12],
       frisur: { art: "leon", farbe: LEON_HAAR, seite: LEON_HAAR_SEITE, stirn: 0.6 },
