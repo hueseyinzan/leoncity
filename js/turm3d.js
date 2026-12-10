@@ -13,7 +13,7 @@
     if (ladeVersprechen) return ladeVersprechen;
     ladeVersprechen = new Promise(function (ok, fehl) {
       var s = document.createElement("script");
-      s.src = THREE_URL; s.async = true; s.crossOrigin = "anonymous";
+      s.src = THREE_URL; s.async = true;
       s.onload = function () { window.THREE ? ok(window.THREE) : fehl(new Error("kein THREE")); };
       s.onerror = function () { s.remove(); ladeVersprechen = null; fehl(new Error("laden fehlgeschlagen")); };
       document.head.appendChild(s);
