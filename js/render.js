@@ -25,8 +25,8 @@
   }
 
   let nacht = 0; // 0 = Tag, 1 = Nacht
-  const NACHT = [40, 52, 120];
-  const tint = a => a.map((v, i) => Math.round(v + (NACHT[i] * 0.9 + v * 0.35 - v) * nacht * 0.85));
+  const NACHT = [70, 84, 170];
+  const tint = a => a.map((v, i) => Math.round(v + (NACHT[i] * 0.9 + v * 0.35 - v) * nacht * 0.7));
   const shade = (hex, f) => { const a = hex.replace("#", "").match(/\w\w/g).map(h => parseInt(h, 16)); return `rgb(${tint(a.map(v => Math.max(0, Math.min(255, v * f)))).join(",")})`; };
   const licht = (tag) => nacht > 0.45 ? "#ffd36b" : tag;
   function quad(p, fill) { ctx.fillStyle = fill; ctx.beginPath(); p.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fill(); }
@@ -207,14 +207,14 @@
     // Himmel und Meer
     const horizont = Math.max(70, iso(0, 0)[1] - th() * 3);
     const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, mix("ffe58a", "141c4a", nacht)); g.addColorStop(Math.min(0.5, horizont / H), mix("ffcf4a", "3b2a6b", nacht));
-    g.addColorStop(Math.min(0.5, horizont / H) + 0.002, mix("2cc1cf", "0d3a5c", nacht)); g.addColorStop(1, mix("13a3b5", "081f3a", nacht));
+    g.addColorStop(0, mix("ffe58a", "26357e", nacht)); g.addColorStop(Math.min(0.5, horizont / H), mix("ffcf4a", "5a4aa8", nacht));
+    g.addColorStop(Math.min(0.5, horizont / H) + 0.002, mix("2cc1cf", "1b5e8c", nacht)); g.addColorStop(1, mix("13a3b5", "164a78", nacht));
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     if (nacht > 0.2) { ctx.fillStyle = "#fff"; for (let k = 0; k < 60; k++) { ctx.globalAlpha = (nacht - 0.2) * (0.5 + 0.5 * Math.sin(t * 2 + k)); ctx.fillRect((k * 137.5) % W, (k * 71) % Math.max(10, horizont), 2, 2); } ctx.globalAlpha = 1; }
     // Sonne / Mond
     const sx = W * 0.8, sy = horizont * 0.45;
     ctx.fillStyle = nacht > 0.5 ? "rgba(255,246,201,.95)" : "rgba(255,246,201,.9)"; ctx.beginPath(); ctx.arc(sx, sy, 28, 0, 7); ctx.fill();
-    if (nacht > 0.5) { ctx.fillStyle = mix("ffcf4a", "141c4a", nacht); ctx.beginPath(); ctx.arc(sx + 11, sy - 6, 24, 0, 7); ctx.fill(); }
+    if (nacht > 0.5) { ctx.fillStyle = mix("ffe58a", "26357e", nacht); ctx.beginPath(); ctx.arc(sx + 11, sy - 6, 24, 0, 7); ctx.fill(); }
     // Wolken
     for (let k = 0; k < 5; k++) { const x = ((k * 260 + t * 8) % (W + 300)) - 150, y = horizont * (0.25 + (k % 3) * 0.2), s2 = 0.7 + (k % 3) * 0.25; ctx.fillStyle = nacht > 0.5 ? "rgba(140,150,210,.35)" : "rgba(255,255,255,.75)"; ctx.beginPath(); ctx.ellipse(x, y, 50 * s2, 14 * s2, 0, 0, 7); ctx.ellipse(x - 22 * s2, y - 9 * s2, 24 * s2, 17 * s2, 0, 0, 7); ctx.ellipse(x + 16 * s2, y - 11 * s2, 28 * s2, 20 * s2, 0, 0, 7); ctx.fill(); }
     // Vögel
@@ -256,7 +256,7 @@
     S.gebaeude().forEach(o => objs.push({ d: o.x + o.y + 1, f: () => {
       const [bx, by] = iso(o.x + 0.5, o.y + 0.5);
       ctx.fillStyle = `rgba(6,59,58,${0.12 - nacht * 0.05})`; ctx.beginPath(); ctx.ellipse(bx + tw() * 0.08, by + th() * 0.06, tw() * 0.42, th() * 0.42, 0, 0, 7); ctx.fill();
-      const pop = o.pop !== undefined ? Math.max(0, 1 - (t - o.pop) * 2.5) : 0;
+      const pop = o.pop !== undefined ? Math.max(0, Math.min(1, 1 - (t - o.pop) * 2.5)) : 0;
       if (pop > 0) { ctx.save(); ctx.translate(bx, by); ctx.scale(1 - 0.12 * Math.sin(pop * 9) * pop, 1 + 0.18 * Math.sin(pop * 9) * pop); ctx.translate(-bx, -by); }
       o.top = o.zeichne();
       if (pop > 0) ctx.restore();

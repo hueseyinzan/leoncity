@@ -308,7 +308,8 @@
       <button class="knopf hell" id="abmelden">Anderen Spielcode eingeben</button>`);
     $("#geheim-form").onsubmit = async e => {
       e.preventDefault();
-      const v = $("#geheim").value.toUpperCase().replace(/\s/g, "");
+      let v = $("#geheim").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+      if (v.length === 12) v = v.slice(0, 4) + "-" + v.slice(4, 8) + "-" + v.slice(8); // auch ohne Bindestriche gültig
       let h = "";
       try { h = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v)))).map(b => b.toString(16).padStart(2, "0")).join(""); } catch (err) {}
       if (h === GEHEIM_HASH) {
@@ -338,7 +339,7 @@
   function tippen(sx, sy) {
     if (!S) return;
     for (const c of coinsAnStellen) if (Math.hypot(sx - c.x, sy - c.y) < 28) { einsammeln(c.k, c.x, c.y); return; }
-    if (lambo) { const [lx, ly] = R.iso(lambo.x, lambo.y); if (Math.hypot(sx - lx, sy - ly) < 34) { plusMuenzen(25 + S.stufe * 5, lx, ly); burst(lx, ly, 14, ["#26272b", "#ffd166"]); A.sfx("lambo"); sprich("hueseyin", "Hey Leon! 👋 Gut aufgepasst – hier ist eine Lieferung Münzen für dich!"); ereignis("lambo", 1); lambo = null; return; } }
+    if (lambo) { const [lx, ly] = R.iso(lambo.x, lambo.y); if (Math.hypot(sx - lx, sy - ly) < 34) { plusMuenzen(25 + S.stufe * 5, lx, ly); burst(lx, ly, 14, ["#ffd166", "#ffffff", "#16b5b0"]); A.sfx("lambo"); ereignis("lambo", 1); sprich("hueseyin", "Hey Leon! 👋 Gut aufgepasst – hier ist eine Lieferung Münzen für dich!"); lambo = null; return; } }
     const objs = welt.gebaeude().map(o => ({ ...o, base: R.iso(o.x + 0.5, o.y + 0.5) })).sort((a, b) => (b.x + b.y) - (a.x + a.y));
     for (const o of objs) {
       const top = lastTops[o.x + "," + o.y] ?? o.base[1] - R.th() * 2;
