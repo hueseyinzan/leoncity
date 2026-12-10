@@ -4,16 +4,21 @@
   const F = {
     leon: {
       name: "Leon",
-      svg: kopf("#f3c9a0", `
-        <path d="M14 100c2-22 16-32 36-32s34 10 36 32z" fill="#16b5b0"/>
-        <path d="M36 70l14 12 14-12" fill="none" stroke="#0b7a76" stroke-width="4" stroke-linecap="round"/>
-        <rect x="42" y="56" width="16" height="14" rx="6" fill="HAUT"/>
-        <ellipse cx="50" cy="44" rx="21" ry="23" fill="HAUT"/>
-        <path d="M28 40c0-16 10-24 23-24s22 8 22 22c-6-6-14-9-24-8-8 1-14 4-21 10z" fill="#2a2a3a"/>
-        <circle cx="42" cy="46" r="3" fill="#063b3a"/><circle cx="58" cy="46" r="3" fill="#063b3a"/>
-        <circle cx="43" cy="45" r="1" fill="#fff"/><circle cx="59" cy="45" r="1" fill="#fff"/>
-        <path d="M42 56q8 7 16 0" fill="none" stroke="#063b3a" stroke-width="2.5" stroke-linecap="round"/>
-        <circle cx="36" cy="54" r="3.5" fill="#ff9e9e" opacity=".5"/><circle cx="64" cy="54" r="3.5" fill="#ff9e9e" opacity=".5"/>`)
+      svg: kopf("#e0a77f", `
+        <path d="M12 100c2-24 17-33 38-33s36 9 38 33z" fill="#1d2747"/>
+        <path d="M37 68q13 12 26 0" fill="none" stroke="#2c3866" stroke-width="5" stroke-linecap="round"/>
+        <path d="M44 74v12M56 74v12" stroke="#e9edf7" stroke-width="2" stroke-linecap="round"/>
+        <path d="M40 92l3-7 4 4 3-6 3 6 4-4 3 7z" fill="#ffc531" stroke="#e0a325" stroke-width="1"/>
+        <rect x="43" y="56" width="14" height="13" rx="6" fill="HAUT"/>
+        <ellipse cx="28.5" cy="46" rx="4" ry="5.5" fill="HAUT"/><ellipse cx="71.5" cy="46" rx="4" ry="5.5" fill="HAUT"/>
+        <ellipse cx="50" cy="45" rx="21" ry="23" fill="HAUT"/>
+        <path d="M29 42c-1-15 8-24 21-24s23 8 21 24c-2-6-5-10-8-11-7 2-19 2-26 0-4 2-7 6-8 11z" fill="#1c1a22"/>
+        <path d="M29.5 42c0-4 1-8 3-10M70.5 42c0-4-1-8-3-10" stroke="#5a5560" stroke-width="2.5" opacity=".6"/>
+        <path d="M38 39q4-2 8 0M54 39q4-2 8 0" stroke="#1c1a22" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+        <circle cx="42" cy="46" r="3.3" fill="#2b1d16"/><circle cx="58" cy="46" r="3.3" fill="#2b1d16"/>
+        <circle cx="43" cy="45" r="1.1" fill="#fff"/><circle cx="59" cy="45" r="1.1" fill="#fff"/>
+        <path d="M41 56q9 8 18 0" fill="#fff" stroke="#7a3b2e" stroke-width="2.2" stroke-linecap="round"/>
+        <circle cx="35" cy="54" r="3.5" fill="#ff8a7a" opacity=".35"/><circle cx="65" cy="54" r="3.5" fill="#ff8a7a" opacity=".35"/>`)
     },
     yagmur: {
       name: "Mama Yagmur",
