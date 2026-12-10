@@ -327,7 +327,7 @@
       <form id="geheim-form" class="zeile"><input id="geheim" placeholder="Code eingeben" autocomplete="off" autocapitalize="characters"><button class="knopf klein">Einlösen</button></form>
       <p class="leise" id="geheim-msg">Den Geheimcode findest du unter dem Rubbelfeld der Geheimcode-Karte.</p>
       <h3>🧠 Rechen-Profi</h3><p class="leise">${st.richtig} richtig · ${st.falsch} falsch</p>
-      <div class="themen">${Object.entries(S.mathe || {}).map(([k, v]) => `<span>${themen[k] || k}: <span class="sterne">${"★".repeat(v.lvl)}${"☆".repeat(5 - v.lvl)}</span></span>`).join("") || `<span class="leise">Noch keine Aufgaben gelöst.</span>`}</div>
+      <div class="themen">${Object.entries(S.mathe || {}).map(([k, v]) => `<span>${(M.namen && M.namen[k]) || themen[k] || k}: <span class="sterne">${"★".repeat(v.lvl)}${"☆".repeat(5 - v.lvl)}</span></span>`).join("") || `<span class="leise">Noch keine Aufgaben gelöst.</span>`}</div>
       ${window.LC_MONSTER ? window.LC_MONSTER.menuHtml() : ""}
       <h3>💾 Spielstand</h3><p class="leise">${SP.online() ? "Wird online gespeichert – auf jedem Handy gleich." : "Wird auf diesem Gerät gespeichert."}</p>
       <button class="knopf hell" id="abmelden">Anderen Spielcode eingeben</button>`);
