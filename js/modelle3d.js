@@ -607,8 +607,9 @@
     const AL = arm(1), AR = arm(-1);
 
     // ---------- Hals und Kopf ----------
-    rumpf.add(mesh(kap(0.056 * fx, 0.062 * fx, 0.1, 12), mHaut, 0, D.RH * 1.12, 0));
-    const kopf = new THREE.Group(); kopf.position.set(0, D.RH * 1.1, 0.01); rumpf.add(kopf);
+    const HALS = c.hals || 1.1;
+    rumpf.add(mesh(kap(0.056 * fx, 0.062 * fx, 0.1, 12), mHaut, 0, D.RH * (HALS + 0.02), 0));
+    const kopf = new THREE.Group(); kopf.position.set(0, D.RH * HALS, 0.01); rumpf.add(kopf);
     const schaedel = new THREE.Group(); schaedel.position.y = KR * 0.92 * (c.kopfSkala ? c.kopfSkala[1] / 1.04 : 1); if (c.kopfSkala) schaedel.scale.fromArray(c.kopfSkala); else schaedel.scale.set(1, 1.04, 0.97); kopf.add(schaedel);
     const HQ = !!c.gesichtGross;
     schaedel.add(mesh(formeKopf(merk(new THREE.SphereGeometry(KR, HQ ? 40 : 26, HQ ? 30 : 18))), mHaut));
@@ -616,7 +617,7 @@
       const o = mesh(ku(1, 14, 10), mHaut, s * KR * 0.96, -KR * 0.06, -KR * 0.03); o.scale.set(KR * 0.14, KR * 0.25, KR * 0.19); o.rotation.y = s * (c.ohrenAb || 0.35); schaedel.add(o);
       const oi = mesh(ku(1, 10, 8), mHautD, s * KR * 1.03, -KR * 0.06, KR * 0.0); oi.scale.set(KR * 0.05, KR * 0.15, KR * 0.1); oi.rotation.y = s * (c.ohrenAb || 0.35); schaedel.add(oi);
     });
-    const nase = mesh(ku(1, 14, 10), mHaut, 0, -KR * 0.17, KR * 0.985); nase.scale.set(KR * 0.12, KR * 0.095, KR * 0.1); schaedel.add(nase);
+    const NS = c.nase || [0.12, 0.095, 0.1, 0.985]; const nase = mesh(ku(1, 14, 10), mHaut, 0, -KR * 0.17, KR * NS[3]); nase.scale.set(KR * NS[0], KR * NS[1], KR * NS[2]); schaedel.add(nase);
     // Gesicht: Leinwand-Textur auf einer Kappe vor dem Kopf (gleich verformt wie der Kopf)
     const GS = c.gesichtGross ? 512 : 256, gcv = leinwand(GS, GS), gctx = gcv.getContext("2d");
     const gTex = W.tex(gcv);
@@ -923,13 +924,13 @@
     const W = werkzeug(THREE, opts.srgb !== false);
     const F = figur(THREE, W, {
       haut: HAUT, gesichtGross: true, handHuefte: true,
-      kopfForm: { wange: 0.075, kinn: -0.045 }, kopfSkala: [1.03, 1.0, 0.97], bauch: 0.09, ohrenAb: 0.75,
+      kopfForm: { wange: 0.11, kinn: 0.035 }, kopfSkala: [1.09, 0.97, 0.99], bauch: 0.13, hals: 1.035, nase: [0.088, 0.07, 0.055, 0.985], ohrenAb: 0.75,
       frisur: { art: "leon", farbe: HAAR, seite: HAAR_SEITE, stirn: 0.6 },
       oberteil: { art: "hoodie", farbe: HOODIE, hell: HOODIE_HELL, dunkel: HOODIE_DUNKEL, aermel: "lang", krone: true, kordeln: true },
       hose: { art: "lang", farbe: JEANS, hell: JEANS_HELL, naht: JEANS_NAHT, umschlag: true },
       schuhe: { farbe: "#f3e7cf", akzent: "#e3cfa6", sohle: "#ffffff" },
       gesicht: { iris: "#3a2216", augGr: 1.0, braue: "#120e0d", braueDicke: 1.4, braueGerade: true, lidDick: 1.35, backen: 0.35, frohAls: "grinsen" },
-      masse: { KR: 0.228, OB: 0.3, UB: 0.28, RH: 0.5, BR: 0.228, TZ: 0.78, OA: 0.23, UA: 0.21, beinR: 0.086, armR: 0.064, handGr: 1.0 }
+      masse: { KR: 0.228, OB: 0.265, UB: 0.245, RH: 0.48, BR: 0.29, TZ: 0.84, OA: 0.22, UA: 0.2, beinR: 0.112, armR: 0.075, handGr: 1.05 }
     }, zufall(7));
     const root = F.root; root.name = "Leon";
     // optionaler Bauhelm (dann ohne die abstehenden Strähnen)
