@@ -1826,7 +1826,7 @@
   function setzePR(v, fest) { PR = clamp(v, 0.75, 2); prFest = !!fest; if (renderer) { renderer.setPixelRatio(PR); renderer.setSize(W, H, false); } }
 
   // Leistungs-Messung: bei Ruckeln Pixeldichte senken
-  const fpsLog = []; let messStart = 0, messFrames = 0, fpsJetzt = 60;
+  const fpsLog = []; let messStart = 0, messFrames = 0, fpsJetzt = 60, renderZaehler = 0;
   function leistung(jetzt) {
     if (!messStart) { messStart = jetzt; messFrames = 0; return; }
     messFrames++;
@@ -1876,11 +1876,14 @@
     ups.forEach(f => f(dt, t));
     effekteUpdate(t);
     if (schattenNeu) { renderer.shadowMap.needsUpdate = true; schattenNeu = false; letzterSchatten = t; }
-    if (!document.hidden && !verlorenKontext) {
-      try { renderer.render(scene, camera); }
+    // Solange das 3D-Duell oder die Turm-Feier den ganzen Bildschirm bedeckt, wird die Stadt nicht gezeichnet
+    // (spart die Hälfte der Grafikarbeit; die Bildraten-Messung pausiert, damit die Stadt danach nicht unscharf bleibt).
+    const verdeckt = !!document.querySelector("#lcd3:not(.weg), #lc3d:not(.weg)");
+    if (!document.hidden && !verlorenKontext && !verdeckt) {
+      try { renderer.render(scene, camera); renderZaehler++; }
       catch (e) { if (!szene.fehler) { szene.fehler = true; console.warn("3D-Zeichnen:", e && e.message); } }   // Spielschleife darf nie sterben
     }
-    leistung(performance.now());
+    if (verdeckt) messStart = 0; else leistung(performance.now());
   }
 
   // ---------- Schnittstelle ----------
@@ -1888,7 +1891,7 @@
     init, groesse, szene, iso, feldAn, zentriere, cam, zeichneGebaeude, zeichneTurm, kran, th, tw,
     pick, pan: (dx, dy) => schiebe(dx, dy), panEnde, flugZu: (x, y, z) => flugZu(x + 0.5, y + 0.5, z), ist3d: true,
     setzePR, info: () => ({ fps: Math.round(fpsJetzt), fpsLog: fpsLog.slice(), pr: PR, drawCalls: renderer ? renderer.info.render.calls : 0, dreiecke: renderer ? renderer.info.render.triangles : 0, geometrien: renderer ? renderer.info.memory.geometries : 0, texturen: renderer ? renderer.info.memory.textures : 0 }),
-    debugZeit: null, leon, _szene: () => scene
+    debugZeit: null, leon, _szene: () => scene, _renderZaehler: () => renderZaehler
   });
   Object.defineProperty(R, "ctx", { get() { return ctx2 || (alt.ctx); }, configurable: true });
   Object.defineProperty(R, "W", { get() { return W; }, configurable: true });
