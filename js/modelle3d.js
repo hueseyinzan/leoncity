@@ -185,7 +185,7 @@
     const ax = Math.abs(x);
     const wange = KF_W * Math.exp(-((ax - 0.58) * (ax - 0.58) + (y - KF_WY) * (y - KF_WY) + (z - 0.66) * (z - 0.66)) / 0.07);
     // optional: Kieferlinie (Seiten unten schmaler) und kleines, definiertes Kinn (unten Mitte länger)
-    const kiefer = KF_J ? -KF_J * glatt((-y - 0.15) / 0.6) * glatt((ax - 0.25) / 0.5) : 0;
+    const kiefer = KF_J ? -KF_J * glatt((-y + 0.02) / 0.7) * Math.max(glatt((ax - 0.1) / 0.55), 1.3 * glatt((0.25 - z) / 0.5)) : 0;
     const kinnL = KF_C ? KF_C * Math.exp(-(ax * ax / 0.05 + (y + 0.82) * (y + 0.82) / 0.07)) * glatt((z + 0.1) / 0.6) : 0;
     const kinn = KF_K * glatt((-y - 0.55) / 0.45) * (0.6 + 0.4 * ax);
     const hinten = 0.045 * glatt((-z - 0.15) / 0.6) * glatt((y + 0.35) / 0.6);
@@ -646,7 +646,7 @@
     });
     const NS = c.nase || [0.12, 0.095, 0.1, 0.985]; const nase = mesh(ku(1, 14, 10), mHaut, 0, -KR * 0.17, KR * NS[3]); nase.scale.set(KR * NS[0], KR * NS[1], KR * NS[2]); schaedel.add(nase);
     if (c.naseRuecken) { // Nasenrücken + Nasenflügel: mittelgroß, unten breiter, runde Spitze
-      const nr = mesh(ku(1, 14, 10), mHaut, 0, -KR * 0.08, KR * 0.95); nr.scale.set(KR * 0.055, KR * 0.12, KR * 0.05); nr.rotation.x = -0.32; schaedel.add(nr);
+      const nr = mesh(ku(1, 14, 10), mHaut, 0, -KR * 0.08, KR * 0.935); nr.scale.set(KR * 0.055, KR * 0.12, KR * 0.045); nr.rotation.x = -0.32; schaedel.add(nr);
       [-1, 1].forEach(s => { const fl = mesh(ku(1, 12, 8), mHaut, s * KR * 0.062, -KR * 0.19, KR * 0.94); fl.scale.set(KR * 0.05, KR * 0.045, KR * 0.05); schaedel.add(fl); });
     }
     // Gesicht: Leinwand-Textur auf einer Kappe vor dem Kopf (gleich verformt wie der Kopf)
@@ -966,9 +966,9 @@
       braueNah: 20, braueFlach: true, braueInnen: 12, braueDicke: 1.7, lachAuge: 0.86, mundBreite: 0.8, unterlippe: true, schatten: true, backen: 0.16 });
     const F = figur(THREE, W, {
       haut: LEON_HAUT, gesichtGross: true, handHuefte: true,
-      kopfForm: VAR === "D" ? { wange: 0.06, wangeY: -0.12, kinn: -0.01, kiefer: 0.06, kinnL: 0.055 } : { wange: vB ? 0.1 : 0.075, kinn: -0.045 },
-      kopfSkala: VAR === "D" ? [0.97, 1.07, 0.97] : [vB ? 1.05 : 1.03, 1.0, 0.97], bauch: 0.09,
-      ohrenAb: vB ? 1.2 : 0.75, ohrGr: vB ? 1.2 : 1, nase: VAR === "D" ? [0.118, 0.08, 0.075, 0.975] : vB ? [0.13, 0.082, 0.075, 0.985] : undefined, naseRuecken: VAR === "D",
+      kopfForm: VAR === "D" ? { wange: 0.035, wangeY: -0.1, kinn: -0.03, kiefer: 0.13, kinnL: 0.075 } : { wange: vB ? 0.1 : 0.075, kinn: -0.045 },
+      kopfSkala: VAR === "D" ? [1.0, 1.08, 0.97] : [vB ? 1.05 : 1.03, 1.0, 0.97], bauch: 0.09,
+      ohrenAb: vB ? 1.2 : 0.75, ohrGr: vB ? 1.2 : 1, nase: VAR === "D" ? [0.118, 0.088, 0.058, 0.958] : vB ? [0.13, 0.082, 0.075, 0.985] : undefined, naseRuecken: VAR === "D",
       haarRand: ["#b9c4ff", 0.12],
       frisur: { art: "leon", farbe: LEON_HAAR, seite: LEON_HAAR_SEITE, stirn: 0.6 },
       oberteil: { art: "hoodie", farbe: HOODIE, hell: HOODIE_HELL, dunkel: HOODIE_DUNKEL, aermel: "lang", krone: true, kordeln: true },
