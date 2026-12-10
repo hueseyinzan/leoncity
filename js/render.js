@@ -718,8 +718,8 @@
     const kern = [[0, 0.7, MT.S], [0.7, 0.77, 0.15], [0.77, 0.84, 0.13], [0.84, 0.9, 0.112], [0.9, 0.95, 0.094], [0.95, 1, 0.078]];
     return { fl, kern };
   })();
-  const MT_GL = ["fffbe6", "fff1b8", "ffd75e", "ffc531"].map(hexRGB);   // Lichtseite (oben -> unten)
-  const MT_GS = ["ffd3a6", "f5b27e", "eb9f6c", "e0a325"].map(hexRGB);   // Schattenseite: warmes Gold / Rosé
+  const MT_GL = ["fff4c4", "ffe58a", "ffd75e", "ffc531"].map(hexRGB);   // Lichtseite (oben -> unten)
+  const MT_GS = ["ffd9ae", "f5b48c", "eaa07a", "e0a325"].map(hexRGB);   // Schattenseite: warmes Gold / Rosé
   const MT_LICHT = [0.944, -0.33];
   const gradR = g => g * PI / 180;
   const hexP = (s, a) => [s * Math.cos(gradR(a)), s * Math.sin(gradR(a))];
@@ -810,8 +810,8 @@
     mtPrisma(C, mtHex(0.062), H, H + T * 0.26, -1, 1e9);
     mtPrisma(C, mtHex(0.047), H + T * 0.26, H + T * MT.KRONE, -1, 1e9);
     const [bx, by] = C.S(0, 0, H + T * MT.KRONE), w0 = Math.max(1.3, 0.047 * tw() * 0.78), sh = T * MT.NADEL, yt = by - sh;
-    quad([[bx - w0, by], [bx, by + w0 * 0.35], [bx, yt]], shade(rgbHex(MT_GS[1])));
-    quad([[bx, by + w0 * 0.35], [bx + w0, by], [bx, yt]], shade(rgbHex(MT_GL[0])));
+    quad([[bx - w0, by], [bx, by + w0 * 0.35], [bx, yt]], shade("f7c27a"));
+    quad([[bx, by + w0 * 0.35], [bx + w0, by], [bx, yt]], shade("fff1b8"));
     ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = Math.max(0.5, T * 0.02); ctx.beginPath();
     [0.08, 0.17, 0.27, 0.38, 0.5].forEach(u => { const w = w0 * (1 - u) * 1.05, y = by - sh * u; ctx.moveTo(bx - w, y); ctx.lineTo(bx + w, y); });
     ctx.moveTo(bx + w0 * 0.35, by); ctx.lineTo(bx, yt); ctx.stroke();
@@ -888,7 +888,7 @@
     } else {
       const sp = top, s = 1 + 0.25 * Math.sin(t * 3);
       ctx.globalCompositeOperation = "lighter";
-      ctx.globalAlpha = 0.16 + 0.06 * Math.sin(t * 1.3); lichtFleck(px, py - GZ - T * MT.HB * 0.8, T * 1.3);   // dezentes Leuchten
+      ctx.globalAlpha = 0.09 + 0.04 * Math.sin(t * 1.3); lichtFleck(px, py - GZ - T * MT.HB * 0.8, T * 1.3);   // dezentes Leuchten
       ctx.globalAlpha = 0.75; lichtFleck(px, sp + 2, T * 0.7 * s);
       if (nacht > 0.3 && Math.sin(t * 4) > 0.1) { ctx.globalAlpha = Math.min(1, nacht * 1.3); lichtFleck(px, sp + 2, T * 0.6, "pink"); }
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
