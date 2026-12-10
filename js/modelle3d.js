@@ -414,20 +414,18 @@
       g.strokeStyle = "#7a2b3a"; g.lineWidth = 12; g.beginPath(); g.moveTo(cx - 44, my + 6); g.quadraticCurveTo(cx + 6, my + 24, cx + 52, my - 6); g.stroke();
     } else if (aus === "laecheln") {
       g.strokeStyle = "#7a2b3a"; g.lineWidth = 11; g.beginPath(); g.moveTo(cx - 54, my - 6); g.quadraticCurveTo(cx, my + 30, cx + 54, my - 6); g.stroke();
-    } else if (aus === "grinsen") { // breites Grinsen, zwei große obere Schneidezähne mit kleiner Lücke
+    } else if (aus === "grinsen") { // freundliches Lächeln, leicht geöffnet, durchgehende gleichmäßige obere Zahnreihe
       g.save(); if (o.schief) { g.translate(cx, my); g.rotate(-o.schief); g.translate(-cx + 6, -my - 2); }
       if (o.mundBreite) { g.translate(cx, my); g.scale(o.mundBreite, 1); g.translate(-cx, -my); }
-      if (o.unterlippe) { g.strokeStyle = "rgba(176,92,84,.65)"; g.lineWidth = 15; g.beginPath(); g.moveTo(cx - 58, my + 36); g.quadraticCurveTo(cx, my + 72, cx + 58, my + 36); g.stroke(); }
-      g.fillStyle = "#7a2b3a"; g.beginPath(); g.moveTo(cx - 92, my - 16); g.quadraticCurveTo(cx, my - 2, cx + 92, my - 16); g.quadraticCurveTo(cx + 60, my + 50, cx, my + 52); g.quadraticCurveTo(cx - 60, my + 50, cx - 92, my - 16); g.fill();
+      if (o.unterlippe) { g.strokeStyle = "rgba(176,92,84,.65)"; g.lineWidth = 13; g.beginPath(); g.moveTo(cx - 52, my + 20); g.quadraticCurveTo(cx, my + 48, cx + 52, my + 20); g.stroke(); }
+      g.fillStyle = "#7a2b3a"; g.beginPath(); g.moveTo(cx - 84, my - 14); g.quadraticCurveTo(cx, my - 2, cx + 84, my - 14); g.quadraticCurveTo(cx + 52, my + 30, cx, my + 32); g.quadraticCurveTo(cx - 52, my + 30, cx - 84, my - 14); g.fill();
       g.save(); g.clip();
-      g.fillStyle = "#ffffff"; g.fillRect(cx - 92, my - 24, 184, 30);
-      g.fillStyle = "#fffaf0"; [-1, 1].forEach(q => { g.beginPath(); g.moveTo(cx + q * 3, my - 20); g.lineTo(cx + q * 3, my + 16); g.quadraticCurveTo(cx + q * 3, my + 22, cx + q * 13, my + 22); g.lineTo(cx + q * 25, my + 22); g.quadraticCurveTo(cx + q * 31, my + 22, cx + q * 31, my + 15); g.lineTo(cx + q * 31, my - 20); g.fill(); });
-      g.strokeStyle = "rgba(160,120,120,.5)"; g.lineWidth = 2.5; [-1, 1].forEach(q => { g.beginPath(); g.moveTo(cx + q * 31, my - 18); g.lineTo(cx + q * 31, my + 14); g.stroke(); });
-      g.fillStyle = "#ff8a9a"; g.beginPath(); g.ellipse(cx, my + 50, 36, 16, 0, 0, TAU); g.fill();
+      g.fillStyle = "#fbf8f2"; g.beginPath(); g.moveTo(cx - 84, my - 20); g.quadraticCurveTo(cx, my - 8, cx + 84, my - 20); g.lineTo(cx + 84, my - 4); g.quadraticCurveTo(cx, my + 26, cx - 84, my - 4); g.closePath(); g.fill();
+      g.fillStyle = "#ff8a9a"; g.beginPath(); g.ellipse(cx, my + 32, 30, 11, 0, 0, TAU); g.fill();
       g.restore();
       g.strokeStyle = "rgba(160,80,70,.55)"; g.lineWidth = 5;
-      g.beginPath(); g.arc(cx - 102, my - 20, 12, -0.4, 1.2); g.stroke();
-      g.beginPath(); g.arc(cx + 102, my - 20, 12, Math.PI - 1.2, Math.PI + 0.4); g.stroke();
+      g.beginPath(); g.arc(cx - 94, my - 18, 11, -0.4, 1.2); g.stroke();
+      g.beginPath(); g.arc(cx + 94, my - 18, 11, Math.PI - 1.2, Math.PI + 0.4); g.stroke();
       g.restore();
     } else if (aus === "verschmitzt") { // selbstbewusst, Mund zu, rechter Mundwinkel etwas höher
       g.fillStyle = "#7a2b3a"; g.beginPath(); g.moveTo(cx - 60, my - 4); g.quadraticCurveTo(cx - 4, my + 30, cx + 68, my - 24); g.quadraticCurveTo(cx + 6, my + 12, cx - 60, my - 4); g.fill();
@@ -956,8 +954,8 @@
     const THREE = window.THREE; opts = opts || {};
     const W = werkzeug(THREE, opts.srgb !== false);
     // Gesichts-Varianten (Körper bei allen gleich): A dezent (Haut, Haarfarbe, Brauen), B = A + Mandelaugen,
-    // abstehende Ohren, vollere Wangen, C = B + schiefes Grinsen und schmale Lach-Augen. Standard: D
-    const VAR = String(opts.gesicht || "D").toUpperCase(), vB = VAR !== "A", vC = VAR === "C";
+    // abstehende Ohren, vollere Wangen, C = B + schiefes Grinsen und schmale Lach-Augen, D = weiches Oval (Option). Standard: B
+    const VAR = String(opts.gesicht || "B").toUpperCase(), vB = VAR !== "A", vC = VAR === "C";
     const gesicht = { iris: "#3a2216", augGr: 1.0, braue: "#120e0d", braueDicke: 1.4, braueGerade: true, lidDick: 1.35, backen: 0.35, frohAls: "grinsen" };
     Object.assign(gesicht, { iris: "#2e1a10", braue: "#060507", braueDicke: 1.65, braueNah: 12, backen: 0.22 });
     if (vB) Object.assign(gesicht, { augForm: "mandel", wimpernDicht: true, lidDick: 1.45, braueNah: 16, backen: 0.26 });
