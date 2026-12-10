@@ -175,7 +175,7 @@
       if (S.tut === 0) { S.tut = 1; setTimeout(() => sprich("bauleiter", "Der Kran legt los! Wenn du ungeduldig bist: Tipp die Baustelle an – mit einer Rechenaufgabe geht's im Turbo.", 7000), 400); }
     };
     if (def.geheim) { bauen(0); return; }
-    if ((S.gebaut || 0) < 2 || Math.random() < 0.45) {
+    if (true) {
       zu(); auswahl = [i, j];
       frage({ titel: `${def.icon} ${def.name} bauen`, unter: `Kosten: ${fmt(def.kosten)} Münzen · Du hast: ${fmt(S.muenzen)}`, kontext: { kosten: def.kosten, hast: S.muenzen, name: def.name, thema: Math.random() < 0.6 ? "plusminus" : undefined }, bonus: Math.max(10, Math.round(def.kosten * 0.15 / 5) * 5) }, bauen);
     } else bauen(0);
@@ -192,7 +192,7 @@
     const b = $("#ausbau");
     if (b) b.onclick = () => {
       const los = bonus => { S.muenzen -= kosten; if (bonus) plusMuenzen(bonus, R.W / 2, R.H * 0.5); g.lvl = (g.lvl || 1) + 1; g.bauEnde = Date.now() + def.bauzeit * 800 * g.lvl; g.bauDauer = def.bauzeit * 0.8 * g.lvl; plusXP(Math.round(kosten / 5)); ereignis("ausbauen", 1); hud(); dirty = true; zu(); A.sfx("bauen_start"); };
-      if (Math.random() < 0.45) { zu(); frage({ titel: `${def.icon} ${def.name} ausbauen`, unter: `Kosten: ${fmt(kosten)} · Du hast: ${fmt(S.muenzen)}`, kontext: { kosten, hast: S.muenzen, name: def.name }, bonus: Math.max(10, Math.round(kosten * 0.15 / 5) * 5) }, los); }
+      if (true) { zu(); frage({ titel: `${def.icon} ${def.name} ausbauen`, unter: `Kosten: ${fmt(kosten)} · Du hast: ${fmt(S.muenzen)}`, kontext: { kosten, hast: S.muenzen, name: def.name }, bonus: Math.max(10, Math.round(kosten * 0.15 / 5) * 5) }, los); }
       else los(0);
     };
   }
@@ -263,6 +263,12 @@
     $("#bonus-hol").onclick = e => { if (S.tag === heute()) return; S.serie = serie; S.tag = heute(); const r = e.target.getBoundingClientRect(); plusMuenzen(bonus, r.left + r.width / 2, r.top); zu(); dirty = true; };
   }
 
+  // ---------- Joker: Mama Yagmur und Hüseyin helfen (je 3x pro Tag) ----------
+  function jokerRest(wer) {
+    if (!S.joker || S.joker.tag !== heute()) S.joker = { tag: heute(), rest: { yagmur: 3, hueseyin: 3 } };
+    return S.joker.rest[wer] || 0;
+  }
+
   // ---------- Rechenaufgabe ----------
   function frage(o, weiter) {
     const a = M.neu(S, o.kontext);
@@ -270,8 +276,20 @@
     const el = $("#mathe");
     el.innerHTML = `<div class="m-karte"><div class="m-kopf"><span class="m-avatar">${FIG.bauleiter.svg}</span><div><b>${o.titel}</b><span>${o.unter}</span></div></div>
       <p class="m-frage">${a.frage}</p><div class="m-opts">${a.anzeige.map((x, i) => `<button data-i="${i}">${x}</button>`).join("")}</div>
-      <p class="m-info">${o.bonus ? `Richtig = <b>+${fmt(o.bonus)} Bonus-Münzen</b>` : "Richtig gerechnet = sofort fertig!"}</p></div>`;
+      <p class="m-info">${o.bonus ? `Richtig = <b>+${fmt(o.bonus)} Bonus-Münzen</b>` : "Richtig gerechnet = sofort fertig!"}</p>
+      <div class="m-joker"><button class="joker" data-joker="yagmur">${FIG.yagmur.svg}<span>Mama fragen<small>2 falsche weg · ${jokerRest("yagmur")}×</small></span></button><button class="joker" data-joker="hueseyin">${FIG.hueseyin.svg}<span>Hüseyin anrufen<small>Tipp · ${jokerRest("hueseyin")}×</small></span></button></div></div>`;
     el.hidden = false; A.sfx("oeffnen");
+    let jokerBenutzt = false;
+    el.querySelectorAll("[data-joker]").forEach(j => { if (!jokerRest(j.dataset.joker)) j.disabled = true; j.onclick = () => {
+      const wer = j.dataset.joker; if (!jokerRest(wer)) return;
+      S.joker.rest[wer]--; jokerBenutzt = true; dirty = true; A.sfx("tap");
+      el.querySelectorAll("[data-joker]").forEach(x => x.disabled = true);
+      if (wer === "yagmur") {
+        const falsche = a.anzeige.map((_, i) => i).filter(i => i !== a.richtigIndex).sort(() => Math.random() - 0.5).slice(0, 2);
+        falsche.forEach(i => { const b = el.querySelector(`[data-i="${i}"]`); b.disabled = true; b.classList.add("weg"); });
+        el.querySelector(".m-info").innerHTML = `<b>Mama Yagmur:</b> „Zwei Antworten kannst du streichen. Du schaffst das, mein Schatz!“`;
+      } else el.querySelector(".m-info").innerHTML = `<b>Hüseyin:</b> „Pass auf, Chef: ${a.tipp}“`;
+    }; });
     el.querySelectorAll("[data-i]").forEach(b => b.onclick = () => {
       const i = +b.dataset.i, richtig = i === a.richtigIndex;
       if (richtig) {
@@ -280,7 +298,7 @@
         el.querySelector(".m-info").innerHTML = versuche === 0 ? `<b class="ok">Richtig! ${o.bonus ? `+${fmt(o.bonus)} Bonus-Münzen` : "Turbo an!"}</b>` : `<b class="ok">Jetzt stimmt's! Weiter geht's …</b>`;
         el.querySelectorAll("button").forEach(x => x.disabled = true);
         const r = b.getBoundingClientRect(); burst(r.left + r.width / 2, r.top, 22, ["#ffd166", "#7be08a", "#ffffff"]);
-        setTimeout(() => { el.hidden = true; weiter(versuche === 0 ? o.bonus : 0); }, 1100);
+        setTimeout(() => { el.hidden = true; weiter(versuche === 0 ? (jokerBenutzt ? Math.round(o.bonus / 2) : o.bonus) : 0); }, 1100);
       } else {
         versuche++; b.classList.add("falsch"); b.disabled = true; A.sfx("falsch");
         if (versuche === 1) { M.werte(S, a, false); el.querySelector(".m-info").innerHTML = `Fast! Tipp: ${a.tipp}`; }

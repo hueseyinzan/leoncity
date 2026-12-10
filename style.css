@@ -126,3 +126,9 @@ p{margin:0 0 10px;font-size:15px;line-height:1.4}
 #avatar{overflow:hidden;padding:0}#avatar svg{width:100%;height:100%;display:block}
 .start-leon{width:120px;height:120px;margin:-70px auto 6px;border-radius:50%;overflow:hidden;background:#e9fbfa;border:5px solid #ffc531;box-shadow:0 6px 0 rgba(6,59,58,.18)}
 .start-leon svg{width:100%;height:100%;display:block}
+.m-joker{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.joker{display:flex;align-items:center;gap:8px;border:2px solid #ffc531;background:#fff8dc;border-radius:16px;padding:6px 8px;font:700 14px Nunito,system-ui;color:#063b3a;text-align:left}
+.joker svg{flex:0 0 38px;width:38px;height:38px;border-radius:50%}
+.joker small{display:block;font-size:11px;color:#3d6f6c}
+.joker:disabled{opacity:.45}
+.m-opts button.weg{opacity:.2;text-decoration:line-through}
