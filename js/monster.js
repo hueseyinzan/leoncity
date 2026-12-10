@@ -421,7 +421,37 @@
   }
 
   // ---------- Rätsel & Entzauberung ----------
+  // Mit WebGL: Zauber-Duell in 3D (js/szene3d.js). Ohne WebGL oder wenn 3D nicht startet: die 2D-Rätselkarte.
   function raetsel(m) {
+    aktiv = m;
+    const S3 = window.LC_SZENE3D;
+    if (!S3 || !S3.verfuegbar || !S3.verfuegbar()) { raetsel2d(m); return; }
+    const S = api.S, z = Z(), neu = freundWahl(z);
+    S3.duell({
+      S, runden: S.stufe < 3 ? 2 : 3, bonus: 5, name: neu ? neu.name : null, acc: neu ? neu.acc : "",
+      belohnung: b => lohn(b), dirty: api.dirty,
+      beiRichtig: erster => { api.plusXP(5); if (erster) api.ereignis("rechnen", 1); api.hud(); }
+    }).then(r => {
+      if (!r || r.fallback) { raetsel2d(m); return; }
+      if (r.geschafft) entzaubern(m, r.bonus || 0, { neu, still: true });
+      else if (r.abgebrochen) aktiv = null;
+      else fehlschlag(m);
+    }, () => raetsel2d(m));
+  }
+  // Wer als nächstes Freund wird: höchstens ein neuer Sandfreund pro Tag (am ersten Tag zwei),
+  // damit die Sammlung mehrere Wochen spannend bleibt
+  function freundWahl(z) {
+    const frei = FREUNDE.filter(f => !z.freunde.includes(f.name));
+    const d = new Date(), tagHeute = d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+    if (z.freundTag !== tagHeute) { z.freundTag = tagHeute; z.freundeHeute = 0; }
+    const darf = z.freundeHeute < (z.freunde.length < 2 ? 2 : 1);
+    return frei.length && darf ? frei[Math.floor(Math.random() * frei.length)] : null;
+  }
+  function lohn(bonusSumme) {
+    const S = api.S;
+    return { muenzen: 30 + S.stufe * 15 + (bonusSumme || 0), steine: 2 + (S.stufe >= 6 ? 1 : 0), xp: 20 + S.stufe * 5 };
+  }
+  function raetsel2d(m) {
     aktiv = m;
     const S = api.S, n = S.stufe < 3 ? 2 : 3, bild = svg({ verzaubert: true });
     let nr = 0, bonusSumme = 0;
@@ -439,7 +469,8 @@
     aktiv = null; lauf(m).kichern = 2.2;
     sag("Sandmonster", "", "Hihi! Diesmal nicht! Tipp mich nochmal an – du schaffst das!", true);
   }
-  function entzaubern(m, bonusSumme) {
+  // vorgabe (aus dem 3D-Duell): { neu: schon gewählter Freund oder null, still: Feier wurde schon in 3D gezeigt }
+  function entzaubern(m, bonusSumme, vorgabe) {
     const r = lauf(m), Rr = R(), S = api.S, z = Z();
     r.ent = 0; api.sfx("geheim");
     const pos = () => { const [px, py] = Rr.iso(m.x + 0.5, m.y + 0.5); return [px, py - Rr.th() * 0.55]; };
@@ -452,18 +483,19 @@
       // Monster wird Freund
       const [x, y] = pos();
       z.liste = z.liste.filter(q => q !== m); aktiv = null; z.entzaubert = (z.entzaubert || 0) + 1;
-      const frei = FREUNDE.filter(f => !z.freunde.includes(f.name));
-      // Höchstens ein neuer Sandfreund pro Tag (am ersten Tag zwei), damit die Sammlung mehrere Wochen spannend bleibt
-      const d = new Date(), tagHeute = d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
-      if (z.freundTag !== tagHeute) { z.freundTag = tagHeute; z.freundeHeute = 0; }
-      const darf = z.freundeHeute < (z.freunde.length < 2 ? 2 : 1);
-      const neu = frei.length && darf ? frei[Math.floor(Math.random() * frei.length)] : null;
-      if (neu) z.freundeHeute++;
+      const neu = vorgabe && (vorgabe.neu === null || (vorgabe.neu && !z.freunde.includes(vorgabe.neu.name))) ? vorgabe.neu : freundWahl(z);
+      if (neu) { freundWahl(z); z.freundeHeute++; }
       if (neu) { z.freunde.push(neu.name); walker.push(neuerWalker(neu.name, m.x, m.y)); walker[walker.length - 1].winken = 2.5; }
-      const muenzen = 30 + S.stufe * 15 + bonusSumme, steine = 2 + (S.stufe >= 6 ? 1 : 0), xp = 20 + S.stufe * 5;
+      const { muenzen, steine, xp } = lohn(bonusSumme);
       S.bausteine = (S.bausteine || 0) + steine;
       api.plusMuenzen(muenzen, x, y); api.plusXP(xp); api.ereignis("monster", 1); api.hud(); api.dirty();
       const ersteSteine = z.entzaubert === 1;
+      if (vorgabe && vorgabe.still) {
+        r.ent = null;
+        if (neu) sag(neu.name, neu.acc, ersteSteine ? "Ich wohne jetzt bei dir! 🧱 Bausteine brauchst du für den Mega-Turm ab Etage 3." : "Ich wohne jetzt in deiner Stadt! 💛");
+        else if (ersteSteine) api.toast("🧱 Bausteine brauchst du für den Mega-Turm ab Etage 3.", 5000);
+        return;
+      }
       if (!api.offen()) return;
       api.blatt(`<div class="feier mon-feier"><span class="mon-portrait">${svg({ acc: neu ? neu.acc : "" })}</span>
         <h2>${neu ? "Neuer Sandfreund!" : "Entzaubert!"}</h2>

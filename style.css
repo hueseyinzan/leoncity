@@ -166,3 +166,24 @@ p{margin:0 0 10px;font-size:15px;line-height:1.4}
   .stufe-box{font-size:12px}
   #muenzen{font-size:17px}
 }
+
+/* ---- 3D-Hauptansicht: WebGL-Welt unter der durchsichtigen Overlay-Leinwand ---- */
+#welt3d{position:fixed;inset:0;width:100%;height:100%;display:block;pointer-events:none;background:#ffd98a}
+html.lc3d body{background:#ffd98a}
+/* Runde Icon-Knöpfe am Rand (wie auf der Box) */
+.seite{position:fixed;top:calc(74px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:12px;z-index:9;pointer-events:none}
+#seite-l{left:max(10px,env(safe-area-inset-left))}
+#seite-r{right:max(10px,env(safe-area-inset-right))}
+.seite button{pointer-events:auto;position:relative;width:56px;height:56px;padding:5px;border-radius:50%;border:3px solid #fff;background:radial-gradient(circle at 35% 30%,#3fe0d8,#0b7a76 75%);box-shadow:0 4px 0 rgba(6,59,58,.3),0 6px 16px rgba(6,59,58,.25),inset 0 2px 0 rgba(255,255,255,.35)}
+.seite button svg{width:100%;height:100%;display:block;filter:drop-shadow(0 1px 1px rgba(6,59,58,.35))}
+.seite button:active{transform:translateY(3px) scale(.96);box-shadow:0 1px 0 rgba(6,59,58,.3)}
+#ic-geschenk,#ic-helm{background:radial-gradient(circle at 35% 30%,#ffe58a,#f29a12 80%)}
+.seite .punkt{position:absolute;top:-5px;right:-5px;min-width:22px;height:22px;border-radius:11px;background:#ff5d8f;color:#fff;font:700 13px/19px Fredoka,system-ui;font-style:normal;border:2px solid #fff;text-align:center;padding:0 4px}
+#ic-geschenk-punkt{min-width:16px;height:16px;padding:0}
+.seite .wackel{animation:wackel .5s 2}
+.grafik-wahl{display:flex;gap:8px;margin:4px 0}
+.grafik-wahl .knopf{flex:1}
+.erfolge{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.erfolge span{background:#fff;border-radius:14px;padding:8px 10px;font-weight:800;box-shadow:0 3px 0 rgba(11,122,118,.15)}
+.erfolge b{display:block;font:700 22px Fredoka,sans-serif;color:#0b7a76}
+@media (max-width:370px){.seite button{width:50px;height:50px}}

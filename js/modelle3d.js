@@ -130,11 +130,11 @@
     // Bäckchen
     [-1, 1].forEach(s => {
       const r = g.createRadialGradient(cx + s * 150, 300, 4, cx + s * 150, 300, 52);
-      r.addColorStop(0, "rgba(255,120,110,.45)"); r.addColorStop(1, "rgba(255,120,110,0)");
+      r.addColorStop(0, "rgba(255,110,110,.55)"); r.addColorStop(1, "rgba(255,120,110,0)");
       g.fillStyle = r; g.fillRect(cx + s * 150 - 60, 240, 120, 120);
     });
     // Augenbrauen
-    g.strokeStyle = HAAR; g.lineCap = "round"; g.lineWidth = 15;
+    g.strokeStyle = HAAR; g.lineCap = "round"; g.lineWidth = 19;
     [-1, 1].forEach(s => {
       const hoch = aus === "staunen" ? -26 : aus === "konzentriert" ? 8 : aus === "ups" ? -12 : 0;
       const schraeg = aus === "konzentriert" ? 14 : aus === "ups" ? -10 : 0;
@@ -160,8 +160,9 @@
       const ix = x + blick * 14 + s * 2, iy = ey + 6;
       g.fillStyle = "#4a3128"; g.beginPath(); g.arc(ix, iy, 36, 0, TAU); g.fill();
       g.fillStyle = "#16111d"; g.beginPath(); g.arc(ix, iy, 22, 0, TAU); g.fill();
-      g.fillStyle = "#ffffff"; g.beginPath(); g.arc(ix - 13, iy - 15, 12, 0, TAU); g.fill();
-      g.beginPath(); g.arc(ix + 14, iy + 13, 5.5, 0, TAU); g.fill();
+      g.fillStyle = "#ffffff"; g.beginPath(); g.arc(ix - 13, iy - 15, 14, 0, TAU); g.fill();
+      g.beginPath(); g.arc(ix + 15, iy + 13, 6.5, 0, TAU); g.fill();
+      g.fillStyle = "rgba(255,200,120,.45)"; g.beginPath(); g.arc(ix, iy, 33, 0.2, 1.4); g.lineTo(ix, iy); g.fill();
       // Oberlid (Schatten) für weichen Blick
       g.fillStyle = "rgba(176,112,76,.5)"; g.fillRect(x - rx, ey - ry - 2, rx * 2, 12);
       if (aus === "lachen") { g.fillStyle = HAUT; g.beginPath(); g.ellipse(x, ey + ry + 18, rx + 6, 30, 0, 0, TAU); g.fill(); }
@@ -205,10 +206,13 @@
       const phi = Math.abs(Math.atan2(x, z)); // 0 = vorn, PI = hinten
       // Haaransatz: vorn hoch (Stirn), an den Schläfen tiefer, über den Ohren, hinten im Nacken
       const grenze = phi < 0.55 ? 0.5 - phi * 0.12 : phi < 1.35 ? mix(0.43, 0.16, glatt((phi - 0.55) / 0.8)) : mix(0.16, -0.42, glatt((phi - 1.35) / 1.3));
-      drin[i] = y > grenze - 0.02 ? 1 : 0;
       const ueber = y - grenze;
       const dicke = 1.028 + 0.07 * glatt((y - 0.35) / 0.6) + 0.02 * glatt(ueber / 0.3);
-      p.setXYZ(i, p.getX(i) * dicke, p.getY(i) * dicke, p.getZ(i) * dicke);
+      drin[i] = ueber > -0.12 ? 1 : 0;
+      if (ueber < 0) { // auf den Haaransatz hochschieben: glatte Kante statt Treppenstufen
+        const hr = Math.sqrt(Math.max(0, 1 - grenze * grenze)), w = Math.atan2(x, z);
+        p.setXYZ(i, Math.sin(w) * hr * KR * dicke, grenze * KR * dicke, Math.cos(w) * hr * KR * dicke);
+      } else p.setXYZ(i, p.getX(i) * dicke, p.getY(i) * dicke, p.getZ(i) * dicke);
       tmp.copy(seite).lerp(dunkel, glatt(ueber / 0.28) * (phi > 0.6 ? 1 : 0) + (phi <= 0.6 ? 1 : 0));
       col[i * 3] = tmp.r; col[i * 3 + 1] = tmp.g; col[i * 3 + 2] = tmp.b;
     }
@@ -355,9 +359,13 @@
     const P = {
       stehen(t) {
         ruhe();
-        const a = Math.sin(t * 1.8);
-        G.rumpf.scale.y = 1 + a * 0.012; G.kopf.rotation.z = Math.sin(t * 0.7) * 0.04; G.kopf.rotation.y = Math.sin(t * 0.45) * 0.12;
-        G.schulterL.rotation.z = 0.14 + a * 0.02; G.schulterR.rotation.z = -0.14 - a * 0.02;
+        const a = Math.sin(t * 1.8), w = Math.sin(t * 0.6);
+        G.huefte.rotation.z = 0.05 + w * 0.025; G.huefte.position.x = 0.015 + w * 0.01; G.rumpf.rotation.z = -0.07 - w * 0.03;
+        G.beinL.rotation.z = -0.05; G.beinR.rotation.z = -0.02; G.knieR.rotation.x = 0.12; G.beinR.rotation.x = -0.06; G.fussR.rotation.y = -0.2;
+        G.rumpf.scale.y = 1 + a * 0.012; G.rumpf.rotation.x = -0.03;
+        G.kopf.rotation.z = 0.06 + Math.sin(t * 0.7) * 0.05; G.kopf.rotation.y = Math.sin(t * 0.45) * 0.14; G.kopf.rotation.x = -0.05;
+        G.schulterL.rotation.z = 0.16 + a * 0.02; G.schulterR.rotation.z = -0.18 - a * 0.02; G.schulterL.rotation.x = 0.08; G.schulterR.rotation.x = -0.1;
+        G.ellbogenL.rotation.x = -0.35; G.ellbogenR.rotation.x = -0.28;
       },
       laufen(t) {
         ruhe();
@@ -443,7 +451,7 @@
       abklatschen(t) {
         P.stehen(t);
         const k = glatt(t / 0.3);
-        G.schulterR.rotation.x = -2.1 * k; G.schulterR.rotation.z = -0.35 * k; G.ellbogenR.rotation.x = -0.25 * k;
+        G.schulterR.rotation.x = -2.55 * k; G.schulterR.rotation.z = -0.45 * k; G.ellbogenR.rotation.x = -0.2 * k;
         G.rumpf.rotation.y = -0.2 * k; G.kopf.rotation.x = -0.1 * k;
       }
     };
@@ -545,21 +553,22 @@
     [-1, 1].forEach(s => { const f = mesh(kugel(0.11, 14, 10), mHand, s * 0.2, -R * 0.84, 0.2); f.scale.set(1.1, 0.6, 1.2); koerper.add(f); });
 
     // Riesige Kulleraugen (3D)
-    const mWeiss = std("#ffffff", { roughness: 0.25 }), mIris = std(SAND.auge, { roughness: 0.3 }), mGlanz = merk(new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    const mWeiss = std("#ffffff", { roughness: 0.25 }), mIris = std("#5a3a8a", { roughness: 0.25 }), mGlanz = merk(new THREE.MeshBasicMaterial({ color: 0xffffff }));
     const augen = [];
     [-1, 1].forEach(s => {
-      const a = new THREE.Group(); a.position.set(s * 0.19, 0.1, R * 0.8); a.rotation.y = s * 0.28; koerper.add(a);
+      const a = new THREE.Group(); a.position.set(s * 0.2, 0.13, R * 0.78); a.rotation.y = s * 0.3; koerper.add(a);
       const ap = new THREE.Group(); a.add(ap); // Blinzel-Skala
-      const ball = mesh(kugel(0.165, 24, 18), mWeiss); ball.scale.set(0.95, 1.08, 0.75); ap.add(ball);
-      const iris = new THREE.Group(); iris.position.z = 0.1; ap.add(iris);
-      const ir = mesh(kugel(0.088, 18, 12), mIris); ir.scale.set(1, 1.08, 0.38); iris.add(ir);
-      const g1 = mesh(kugel(0.03, 8, 6), mGlanz, -0.032, 0.04, 0.03); iris.add(g1);
-      const g2 = mesh(kugel(0.013, 6, 4), mGlanz, 0.035, -0.035, 0.03); iris.add(g2);
+      const ball = mesh(kugel(0.19, 26, 20), mWeiss); ball.scale.set(1, 1.1, 0.85); ap.add(ball);
+      const iris = new THREE.Group(); iris.position.z = 0.135; ap.add(iris);
+      const ir = mesh(kugel(0.1, 20, 14), mIris); ir.scale.set(1, 1.08, 0.4); iris.add(ir);
+      const pu = mesh(kugel(0.055, 14, 10), merk(new THREE.MeshBasicMaterial({ color: 0x120d22 })), 0, 0, 0.022); pu.scale.set(1, 1.08, 0.4); iris.add(pu);
+      const g1 = mesh(kugel(0.034, 8, 6), mGlanz, -0.035, 0.045, 0.04); iris.add(g1);
+      const g2 = mesh(kugel(0.015, 6, 4), mGlanz, 0.04, -0.04, 0.04); iris.add(g2);
       // freches Lid (halb zu) – nur verzaubert, nur links
-      const lid = mesh(merk(new THREE.SphereGeometry(0.172, 20, 10, 0, TAU, 0, Math.PI / 2)), mHand); lid.scale.set(1.0, 1.12, 1.0); lid.rotation.x = 0.5; lid.rotation.z = s * -0.3; ap.add(lid);
+      const lid = mesh(merk(new THREE.SphereGeometry(0.198, 20, 10, 0, TAU, 0, Math.PI / 2)), mHand); lid.scale.set(1.0, 1.1, 0.9); lid.rotation.x = 0.5; lid.rotation.z = s * -0.3; ap.add(lid);
       lid.visible = false;
       // hochgezogene Augenbraue
-      const braue = mesh(kugel(1, 12, 8), std(SAND.schatten, { roughness: 0.8 }), 0.01, 0.2, 0.1); braue.scale.set(0.1, 0.028, 0.035); braue.rotation.z = -s * 0.28; braue.visible = false; a.add(braue);
+      const braue = mesh(kugel(1, 12, 8), std(SAND.schatten, { roughness: 0.8 }), 0.01, 0.235, 0.11); braue.scale.set(0.11, 0.03, 0.04); braue.rotation.z = -s * 0.28; braue.visible = false; a.add(braue);
       augen.push({ a, ap, iris, lid, braue, s });
     });
     // Mund/Bäckchen als Textur

@@ -32,6 +32,15 @@
   <button id="dock-ton" aria-label="Ton an oder aus">🔊</button>
 </nav>
 
+<nav id="seite-l" class="seite" hidden>
+  <button id="ic-pokal" aria-label="Erfolge und Sandfreunde"><svg viewBox="0 0 48 48"><defs><linearGradient id="gPk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff2a8"/><stop offset=".55" stop-color="#ffc531"/><stop offset="1" stop-color="#f29a12"/></linearGradient></defs><path d="M15 10h18v8c0 7-4 12-9 12s-9-5-9-12z" fill="url(#gPk)" stroke="#fff" stroke-width="2"/><path d="M15 13H9c0 6 3 9 7 9M33 13h6c0 6-3 9-7 9" fill="none" stroke="#ffc531" stroke-width="3" stroke-linecap="round"/><rect x="21" y="29" width="6" height="6" fill="#ffc531"/><rect x="15" y="35" width="18" height="5" rx="2" fill="url(#gPk)" stroke="#fff" stroke-width="1.5"/><path d="M20 14l2 4 4 .5-3 3 1 4-4-2-4 2 1-4-3-3 4-.5z" fill="#fff" opacity=".9" transform="translate(4 -1) scale(.85)"/></svg></button>
+  <button id="ic-geschenk" aria-label="Tagesbonus"><svg viewBox="0 0 48 48"><rect x="10" y="20" width="28" height="19" rx="3" fill="#ff5d8f" stroke="#fff" stroke-width="2"/><rect x="8" y="14" width="32" height="8" rx="3" fill="#ff7fb0" stroke="#fff" stroke-width="2"/><rect x="21" y="14" width="6" height="25" fill="#ffc531"/><path d="M24 14c-3-6-10-7-10-3s6 3 10 3c4 0 10 1 10-3s-7-3-10 3z" fill="#ffc531" stroke="#fff" stroke-width="1.5"/></svg><em class="punkt" id="ic-geschenk-punkt" hidden></em></button>
+</nav>
+<nav id="seite-r" class="seite" hidden>
+  <button id="ic-helm" aria-label="Bauen"><svg viewBox="0 0 48 48"><defs><linearGradient id="gHm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff2a8"/><stop offset=".6" stop-color="#ffc531"/><stop offset="1" stop-color="#f2a412"/></linearGradient></defs><path d="M9 31c0-10 7-17 15-17s15 7 15 17z" fill="url(#gHm)" stroke="#fff" stroke-width="2"/><rect x="21" y="12" width="6" height="19" rx="3" fill="#ffe58a" stroke="#fff" stroke-width="1.5"/><rect x="5" y="30" width="38" height="6" rx="3" fill="#ffc531" stroke="#fff" stroke-width="2"/><path d="M14 22c1-3 3-5 5-6" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" opacity=".8"/></svg></button>
+  <button id="ic-auftraege" aria-label="Aufträge"><svg viewBox="0 0 48 48"><rect x="11" y="9" width="26" height="32" rx="4" fill="#16b5b0" stroke="#fff" stroke-width="2"/><rect x="14" y="13" width="20" height="25" rx="2" fill="#fff"/><rect x="18" y="6" width="12" height="7" rx="3" fill="#ffc531" stroke="#fff" stroke-width="1.5"/><path d="M17 20l2 2 4-4M17 28l2 2 4-4" stroke="#2fae5a" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M25 21h6M25 29h6" stroke="#9cc5c2" stroke-width="2.4" stroke-linecap="round"/></svg><em class="punkt" id="ic-auftraege-badge" hidden>0</em></button>
+</nav>
+
 <div id="toast" hidden></div>
 
 <div id="blatt" hidden><div class="blatt-box"><button id="blatt-zu" aria-label="Schließen">✕</button><div id="blatt-inhalt"></div></div></div>
@@ -63,7 +72,11 @@
 <script src="js/mathe.js"></script>
 <script src="js/speicher.js"></script>
 <script src="js/render.js"></script>
+<script src="js/lib/three.min.js"></script>
+<script src="js/render3d.js"></script>
 <script src="js/turm3d.js"></script>
+<script src="js/modelle3d.js"></script>
+<script src="js/szene3d.js"></script>
 <script src="js/monster.js"></script>
 <script src="js/spiel.js"></script>
 </body>

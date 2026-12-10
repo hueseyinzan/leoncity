@@ -86,7 +86,7 @@
     code = c; $("#login").hidden = true; $("#laden").hidden = false;
     S = (await SP.laden(c)) || neuerStand();
     S.auftraege = S.auftraege || []; S.tut = S.tut ?? 4; S.geheim = S.geheim || [];
-    $("#laden").hidden = true; $("#hud").hidden = false; $("#dock").hidden = false;
+    $("#laden").hidden = true; $("#hud").hidden = false; $("#dock").hidden = false; seiten(true);
     const verdient = offlineErtrag();
     hud(); R.zentriere(N); R.cam.y += 120; flugZiel = { y: R.cam.y - 120 };
     auftraegeAuffuellen();
@@ -116,6 +116,8 @@
     $("#xp-balken").style.width = Math.min(100, (S.xp - a) / (b - a) * 100) + "%";
     const fertig = S.auftraege.filter(x => x.stand >= x.ziel).length;
     $("#badge").textContent = fertig; $("#badge").hidden = !fertig;
+    const ib = $("#ic-auftraege-badge"); if (ib) { ib.textContent = fertig; ib.hidden = !fertig; }
+    const gp = $("#ic-geschenk-punkt"); if (gp) gp.hidden = S.tag === heute();
   }
   function plusMuenzen(n, x, y) {
     S.muenzen += n; dirty = true;
@@ -335,6 +337,29 @@
     return H.map(v => (v >>> 0).toString(16).padStart(8, "0")).join("");
   }
 
+  // ---------- Rand-Icons: Pokal, Geschenk, Helm ----------
+  function seiten(an) { document.querySelectorAll(".seite").forEach(el => el.hidden = !an); }
+  function erfolgeBlatt() {
+    const st = S.statistik || { richtig: 0, falsch: 0 }, anzahl = Object.keys(S.felder).length, voll = Object.values(S.felder).filter(g => (g.lvl || 1) >= MAX_LVL).length;
+    blatt(`<h2>🏆 Deine Erfolge</h2>
+      <div class="erfolge"><span><b>${anzahl}</b>Gebäude</span><span><b>${voll}</b>mit 5 Sternen</span><span><b>${S.turm.stufe} / ${D.turm.stufen.length}</b>Mega-Turm-Etagen</span><span><b>${fmt(st.richtig)}</b>Aufgaben richtig</span><span><b>${S.stufe}</b>Stufe</span><span><b>${fmt(S.bausteine || 0)}</b>🧱 Bausteine</span></div>
+      ${window.LC_MONSTER ? window.LC_MONSTER.menuHtml() : ""}`);
+  }
+  function tagesInfo() {
+    const serie = S.serie || 1;
+    blatt(`<div class="feier"><span class="t-bild gross">${FIG.yagmur.svg}</span><h2>Tagesbonus abgeholt!</h2><p>Du warst schon <b>${serie}</b> ${serie === 1 ? "Tag" : "Tage"} hintereinander da. Super!</p>
+      <div class="tage">${[1, 2, 3, 4, 5, 6, 7].map(d => `<span class="${d <= serie ? "alt" : ""}">${d === 7 ? "🎁" : "🪙"}<small>Tag ${d}</small></span>`).join("")}</div>
+      <p class="leise">Komm morgen wieder – dann gibt es noch mehr Münzen!</p></div>`);
+  }
+  function helmAktion() {
+    // Freies Feld nahe der Mitte suchen, Kamera hinfliegen und Bau-Menü öffnen – sonst zum Mega-Turm
+    let best = null, bd = 1e9;
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (frei(i, j)) { const d = Math.hypot(i - 5.5, j - 5.5); if (d < bd) { bd = d; best = [i, j]; } }
+    if (best) { if (R.flugZu) R.flugZu(best[0], best[1]); A.sfx("tap"); setTimeout(() => bauMenue(best[0], best[1]), R.flugZu ? 450 : 0); return; }
+    if (R.flugZu) R.flugZu(TURM[0], TURM[1]);
+    turmBlatt();
+  }
+
   // ---------- Menü ----------
   function menue() {
     const st = S.statistik || { richtig: 0, falsch: 0 };
@@ -346,6 +371,7 @@
       <h3>🧠 Rechen-Profi</h3><p class="leise">${st.richtig} richtig · ${st.falsch} falsch</p>
       <div class="themen">${Object.entries(S.mathe || {}).map(([k, v]) => `<span>${(M.namen && M.namen[k]) || themen[k] || k}: <span class="sterne">${"★".repeat(v.lvl)}${"☆".repeat(5 - v.lvl)}</span></span>`).join("") || `<span class="leise">Noch keine Aufgaben gelöst.</span>`}</div>
       ${window.LC_MONSTER ? window.LC_MONSTER.menuHtml() : ""}
+      ${window.LC_GRAFIK ? `<h3>🎨 Grafik</h3><div class="grafik-wahl"><button class="knopf klein ${window.LC_GRAFIK.aktiv === "3d" ? "gold" : "hell"}" data-grafik="3d" ${window.LC_GRAFIK.moeglich ? "" : "disabled"}>3D</button><button class="knopf klein ${window.LC_GRAFIK.aktiv === "3d" ? "hell" : "gold"}" data-grafik="einfach">einfach</button></div><p class="leise">${window.LC_GRAFIK.moeglich ? "„einfach“ ist schneller auf alten Handys." : "3D geht auf diesem Gerät leider nicht."}</p>` : ""}
       <h3>💾 Spielstand</h3><p class="leise">${SP.online() ? "Wird online gespeichert – auf jedem Handy gleich." : "Wird auf diesem Gerät gespeichert."}</p>
       <button class="knopf hell" id="abmelden">Anderen Spielcode eingeben</button>`);
     $("#geheim-form").onsubmit = async e => {
@@ -359,7 +385,8 @@
         else $("#geheim-msg").textContent = "Diesen Code hast du schon eingelöst. 😉";
       } else { A.sfx("fehler"); $("#geheim-msg").textContent = "Hmm, dieser Code stimmt nicht. Schau nochmal genau hin!"; }
     };
-    $("#abmelden").onclick = () => { speichern(); SP.vergissCode(); zu(); S = null; $("#hud").hidden = true; $("#dock").hidden = true; zeigeStart(); };
+    document.querySelectorAll("[data-grafik]").forEach(b => b.onclick = () => { const m = b.dataset.grafik; if ((m === "3d") === (window.LC_GRAFIK.aktiv === "3d")) return; speichern(); window.LC_GRAFIK.setze(m); });
+    $("#abmelden").onclick = () => { speichern(); SP.vergissCode(); zu(); S = null; $("#hud").hidden = true; $("#dock").hidden = true; seiten(false); zeigeStart(); };
   }
 
   // ---------- Eingabe ----------
@@ -371,9 +398,10 @@
       if (zeiger.size === 2 && zug.dist) { const [a, b] = [...zeiger.values()]; R.cam.zoom = Math.max(0.5, Math.min(2.5, zug.zoom * Math.hypot(a.x - b.x, a.y - b.y) / zug.dist)); zug.bewegt = true; return; }
       const dx = e.clientX - zug.x, dy = e.clientY - zug.y;
       if (Math.hypot(dx, dy) > 8) zug.bewegt = true;
-      if (zug.bewegt) { R.cam.x = Math.max(-R.W, Math.min(R.W, zug.cx + dx)); R.cam.y = Math.max(-R.H * 1.2, Math.min(R.H * 0.6, zug.cy + dy)); }
+      if (zug.bewegt && R.ist3d) { R.cam.x = zug.cx + dx; R.cam.y = zug.cy + dy; }
+      else if (zug.bewegt) { R.cam.x = Math.max(-R.W, Math.min(R.W, zug.cx + dx)); R.cam.y = Math.max(-R.H * 1.2, Math.min(R.H * 0.6, zug.cy + dy)); }
     });
-    const ende = e => { zeiger.delete(e.pointerId); if (zug && !zug.bewegt && zeiger.size === 0 && e.type === "pointerup") tippen(e.clientX, e.clientY); if (zeiger.size === 0) zug = null; };
+    const ende = e => { zeiger.delete(e.pointerId); if (zug && !zug.bewegt && zeiger.size === 0 && e.type === "pointerup") tippen(e.clientX, e.clientY); if (zeiger.size === 0) { if (zug && zug.bewegt && R.panEnde) R.panEnde(); zug = null; } };
     cv.addEventListener("pointerup", ende); cv.addEventListener("pointercancel", ende);
     cv.addEventListener("wheel", e => { e.preventDefault(); R.cam.zoom = Math.max(0.5, Math.min(2.5, R.cam.zoom * (e.deltaY < 0 ? 1.1 : 0.9))); }, { passive: false });
   }
@@ -383,7 +411,9 @@
     for (const c of coinsAnStellen) if (Math.hypot(sx - c.x, sy - c.y) < 28) { einsammeln(c.k, c.x, c.y); return; }
     if (lambo) { const [lx, ly] = R.iso(lambo.x, lambo.y); if (Math.hypot(sx - lx, sy - ly) < 34) { plusMuenzen(25 + S.stufe * 5, lx, ly); burst(lx, ly, 14, ["#ffd166", "#ffffff", "#16b5b0"]); A.sfx("lambo"); ereignis("lambo", 1); sprich("hueseyin", "Hey Leon! 👋 Gut aufgepasst – hier ist eine Lieferung Münzen für dich!"); lambo = null; return; } }
     if (window.LC_MONSTER && window.LC_MONSTER.tippe(sx, sy)) return;
-    const objs = welt.gebaeude().map(o => ({ ...o, base: R.iso(o.x + 0.5, o.y + 0.5) })).sort((a, b) => (b.x + b.y) - (a.x + a.y));
+    const treffer = R.pick ? R.pick(sx, sy) : undefined;
+    if (treffer) { A.sfx("tap"); if (treffer.turm) { turmBlatt(); if (S.tut === 3) S.tut = 4; } else if (S.felder[treffer.x + "," + treffer.y]) feldAntippen(treffer.x, treffer.y); return; }
+    const objs = R.pick ? [] : welt.gebaeude().map(o => ({ ...o, base: R.iso(o.x + 0.5, o.y + 0.5) })).sort((a, b) => (b.x + b.y) - (a.x + a.y));
     for (const o of objs) {
       const top = lastTops[o.x + "," + o.y] ?? o.base[1] - R.th() * 2;
       if (Math.abs(sx - o.base[0]) < R.tw() * 0.42 && sy <= o.base[1] + R.th() * 0.5 && sy >= top - 6) { A.sfx("tap");
@@ -532,6 +562,10 @@
     $("#menue").onclick = () => S && menue();
     $("#dock-auftraege").onclick = () => S && auftraegeBlatt();
     $("#dock-turm").onclick = () => { if (!S) return; turmBlatt(); if (S.tut === 3) S.tut = 4; };
+    $("#ic-pokal").onclick = () => S && erfolgeBlatt();
+    $("#ic-geschenk").onclick = () => S && (S.tag !== heute() ? tagesbonus() : tagesInfo());
+    $("#ic-helm").onclick = () => S && helmAktion();
+    $("#ic-auftraege").onclick = () => S && auftraegeBlatt();
     const tonKnopf = () => { const st = window.LC_AUDIO && window.LC_AUDIO.istStumm && window.LC_AUDIO.istStumm(); $("#dock-ton").textContent = st ? "🔇" : "🔊"; };
     $("#dock-ton").onclick = () => { if (!window.LC_AUDIO) return; const st = !window.LC_AUDIO.istStumm(); window.LC_AUDIO.stumm(st); if (!st) A.call("musik", true); tonKnopf(); };
     tonKnopf();
