@@ -79,7 +79,7 @@
     camera.updateMatrixWorld();
     camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
   }
-  function begrenze(p) { if (!isFinite(p.x) || !isFinite(p.z)) p.set(N / 2, 0, N / 2); if (!isFinite(distIst)) distIst = 18; const r = 2.5 + Math.max(0, distIst - 14) * 0.15; p.x = clamp(p.x, -r, N + r); p.z = clamp(p.z, -r, N + r); }
+  function begrenze(p) { if (!isFinite(p.x) || !isFinite(p.z)) p.set(N / 2, 0, N / 2); if (!isFinite(distIst)) distIst = 18; const r = 0.4 + Math.max(0, distIst - 14) * 0.06; p.x = clamp(p.x, -r, N + r); p.z = clamp(p.z, -r, N + r); }   // Blickpunkt bleibt auf der Insel: sie ist immer im Bild
   function bodenPunkt(sx, sy, out) {
     ndc.set(sx / W * 2 - 1, -(sy / H) * 2 + 1);
     ray.setFromCamera(ndc, camera);
@@ -691,7 +691,7 @@
     halter.userData.feld = { x, y };
     const m = modellBauen(def, lvl);
     halter.add(m.g);
-    const rec = { halter, modell: m.g, top: m.top, funkel: m.funkel, rauch: m.rauch, bau, lvl, start: 0.05, pop: undefined };
+    const rec = { halter, modell: m.g, top: m.top, funkel: m.funkel, rauch: m.rauch, bau, lvl, start: 0.05, pop: undefined, defId: def.id };
     if (bau) {
       if (lvl > 1) { const vorher = modellBauen(def, lvl - 1); rec.start = clamp(vorher.top / m.top, 0.05, 0.95); vorher.g.traverse(o => o.geometry && o.geometry.dispose()); }
       const ger = new THREE.Mesh(G.box, M.geruest); ger.castShadow = false;
@@ -1486,18 +1486,180 @@
       if (a.lambo) { if (!lamboRing) { lamboRing = new THREE.Mesh(new THREE.CircleGeometry(0.42, 28), new THREE.MeshBasicMaterial({ map: T.leucht, color: lin("#ffc531"), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); lamboRing.rotation.x = -PI / 2; scene.add(lamboRing); } lamboRing.visible = p.m.visible; lamboRing.position.set(a.x, 0.02, a.y); lamboRing.material.opacity = 0.6 + 0.4 * Math.sin(t * 6); }
     });
     if (lamboRing && !autos.some(a => a.lambo)) lamboRing.visible = false;
-    const leute = extras.leute || [];
-    while (leutePool.length < leute.length) { const m = new THREE.Mesh(leuteGeo("ffffff", 0), M.vc); scene.add(m); leutePool.push({ m, key: "", x: 0, z: 0 }); }
-    leutePool.forEach((p, i) => {
-      const a = leute[i];
-      if (!a) { p.m.visible = false; return; }
-      p.m.visible = true;
-      const key = a.farbe + (i % 3); if (p.key !== key) { p.m.geometry = leuteGeo(a.farbe || "ff5d8f", i); p.key = key; }
-      const dx = a.x - p.x, dz = a.y - p.z; if (Math.abs(dx) + Math.abs(dz) > 0.0001) p.m.rotation.y = Math.atan2(dx, dz);
-      p.x = a.x; p.z = a.y;
-      const off = a.quer ? [0, (i % 2 ? 0.36 : -0.36) * 0] : [0, 0];
-      p.m.position.set(a.x + off[0], Math.abs(Math.sin(t * 8 + i)) * 0.015, a.y + off[1]); p.m.scale.setScalar(1.5);
+    volkUpdate(dt, t);
+  }
+
+  // ---------- Menschen: bummeln, stehen vor Läden, spielen, joggen, bauen, winken Leon zu ----------
+  // Nutzt LC_MODELLE.person(opts) (falls vorhanden), sonst eigene einfache Figuren. Höchstens VOLK_MAX Personen.
+  // Qualitätsstufe nach Pixeldichte (die sinkt automatisch bei wenig fps): hoch 14, mittel 9, niedrig 5
+  const volkMax = () => (PR || 1) >= Math.min(2, DPR) - 0.05 ? 14 : PR >= 1.45 ? 9 : 5;
+  const volk = [], volkSlots = new Map();
+  const frust = new THREE.Frustum(), frustM = new THREE.Matrix4(), kugelTmp = new THREE.Sphere(new THREE.Vector3(), 0.4);
+  let volkPersonOk = null; const volkSicht = [];
+  const HOEHE = { kind: 0.3, erwachsener: 0.44, tourist: 0.44, einkaeufer: 0.44, koch: 0.44, bauarbeiter: 0.45, jogger: 0.44 };
+  const T_FARBEN = ["ff5d8f", "16b5b0", "ffd166", "5fa8d3", "7be08a", "ff8a5c", "c98bff"];
+  // Einfache, aber bunte Figur (4 Teile: Körper, 2 Beine, Winke-Arm) – für alle nicht ganz nahen Personen
+  const F_SHIRT = ["#ff5d8f", "#16b5b0", "#ffd166", "#3d7bff", "#3ccf91", "#ff8a3d", "#c98bff", "#18c6e0", "#ff6fb5"];
+  const F_HOSE = ["#3b4f8f", "#f4f2fb", "#9fe3ff", "#2fa3a0", "#5a6b8c", "#ffe08a"];
+  const F_HAUT = ["#ffe0c4", "#f6d0aa", "#e9b98f", "#c98f68", "#f3c9a4"];
+  const F_HAAR = ["#2b2d55", "#ffd36b", "#ff8a5c", "#3a2e4f", "#1d1f3a", "#f2c14e"];
+  const figGeoCache = new Map();
+  function eigeneFigur(typ, i) {
+    const rz = rng(97 + i * 31), w = a => a[Math.floor(rz() * a.length)];
+    const kind = typ === "kind";
+    const shirt = typ === "koch" ? "#ffffff" : typ === "bauarbeiter" ? "#ff9f1c" : w(F_SHIRT), hose = typ === "koch" ? "#3b4f8f" : w(F_HOSE);
+    const haut = w(F_HAUT), haar = w(F_HAAR), lang = rz() < 0.45;
+    const key = [typ, shirt, hose, haut, haar, lang].join("|");
+    let geo = figGeoCache.get(key);
+    if (!geo) {
+      const k = new Kit(), kb = new Kit(), ka = new Kit();
+      // Körper (Höhe 1 = ganze Figur), großer Kopf wie bei den Spielfiguren
+      k.geo(M.vc, zylG(8, 0.82), mx(0, 0.58, 0, 0.17, 0.32, 0.12), shirt);
+      k.geo(M.vc, zylG(8), mx(0, 0.43, 0, 0.165, 0.06, 0.115), hose);
+      k.geo(M.vc, zylG(6), mx(-0.17, 0.56, 0, 0.045, 0.26, 0.045, 0, 0, 0.12), shirt);   // linker Arm
+      k.geo(M.vc, G.kugelK, mx(-0.2, 0.43, 0, 0.045, 0.045, 0.045), haut);
+      k.geo(M.vc, G.kugel, mx(0, 0.86, 0, 0.15, 0.16, 0.15), haut);
+      k.geo(M.vc, G.halb, mx(0, 0.88, -0.01, 0.16, 0.13, 0.16), haar);
+      if (lang && typ !== "bauarbeiter") k.geo(M.vc, G.box, mx(0, 0.8, -0.1, 0.22, 0.16, 0.05), haar);
+      k.geo(M.vc, G.kugelK, mx(-0.05, 0.87, 0.14, 0.022, 0.03, 0.015), "#2b2550"); k.geo(M.vc, G.kugelK, mx(0.05, 0.87, 0.14, 0.022, 0.03, 0.015), "#2b2550");
+      if (typ === "koch") k.geo(M.vc, zylG(10, 1.15), mx(0, 1.06, 0, 0.13, 0.16, 0.13), "#ffffff");
+      if (typ === "bauarbeiter") k.geo(M.vc, G.halb, mx(0, 0.92, 0, 0.17, 0.12, 0.17), "#ffc531");
+      if (typ === "tourist") { k.geo(M.vc, zylG(12), mx(0, 0.97, 0, 0.27, 0.02, 0.27), "#ffe7a0"); k.geo(M.vc, zylG(10), mx(0, 1.0, 0, 0.14, 0.06, 0.14), "#ffe7a0"); }
+      if (typ === "einkaeufer") { k.geo(M.vc, G.box, mx(-0.23, 0.38, 0.02, 0.06, 0.13, 0.12), w(["#ff5d73", "#ffc531", "#18b6c9", "#8f5cff"])); }
+      if (typ === "jogger") k.geo(M.vc, zylG(10), mx(0, 0.95, 0, 0.16, 0.03, 0.16), "#ffffff");
+      if (kind && rz() < 0.5) k.geo(M.vc, G.halb, mx(0, 0.93, 0.02, 0.15, 0.07, 0.15), w(F_SHIRT));
+      // Bein (hängt am Hüftpunkt)
+      kb.geo(M.vc, zylG(6), mx(0, -0.17, 0, 0.06, 0.34, 0.06), hose); kb.geo(M.vc, G.box, mx(0, -0.38, 0.02, 0.08, 0.06, 0.13), "#ffffff");
+      // Winke-Arm (hängt an der Schulter)
+      ka.geo(M.vc, zylG(6), mx(0, -0.13, 0, 0.045, 0.26, 0.045), shirt); ka.geo(M.vc, G.kugelK, mx(0, -0.27, 0, 0.045, 0.045, 0.045), haut);
+      geo = { koerper: k.nurGeo(), bein: kb.nurGeo(), arm: ka.nurGeo() };
+      figGeoCache.set(key, geo);
+    }
+    const g = new THREE.Group(), innen = new THREE.Group(); g.add(innen);
+    const koerper = new THREE.Mesh(geo.koerper, M.vc), b1 = new THREE.Mesh(geo.bein, M.vc), b2 = new THREE.Mesh(geo.bein, M.vc), arm = new THREE.Mesh(geo.arm, M.vc);
+    b1.position.set(-0.07, 0.41, 0); b2.position.set(0.07, 0.41, 0); arm.position.set(0.17, 0.7, 0);
+    innen.add(koerper, b1, b2, arm);
+    const h = HOEHE[typ] * (kind ? 1.12 : 1.05); innen.scale.set(h, h, h);
+    let t = rz() * 5;
+    const tempo = typ === "jogger" ? 15 : kind ? 11 : 8;
+    g.update = (dt, modus) => {
+      t += dt;
+      const geh = modus === "gehen", win = modus === "winken", sw = geh ? Math.sin(t * tempo) * (typ === "jogger" ? 0.8 : 0.5) : 0;
+      b1.rotation.x = sw; b2.rotation.x = -sw;
+      arm.rotation.x = geh ? -sw * 0.8 : 0;
+      arm.rotation.z = win ? 2.6 + Math.sin(t * 10) * 0.35 : 0.12;
+      innen.position.y = geh ? Math.abs(Math.cos(t * tempo)) * 0.012 : win ? Math.abs(Math.sin(t * 5)) * 0.01 : 0;
+    };
+    return g;
+  }
+  function detailNeu(typ, i) {   // volle Figur aus LC_MODELLE (nur nahe Personen), sonst null
+    if (volkPersonOk !== false && window.LC_MODELLE && typeof LC_MODELLE.person === "function") {
+      try {
+        const o = LC_MODELLE.person({ typ, seed: 7 + i * 131, einfach: true, srgb: true });
+        if (o && o.isObject3D) {
+          const box = new THREE.Box3().setFromObject(o), h = box.max.y - box.min.y;
+          const halter = new THREE.Group(); halter.add(o);
+          if (h > 0.001 && isFinite(h)) { o.scale.multiplyScalar(HOEHE[typ] / h); o.position.y -= box.min.y * HOEHE[typ] / h; }
+          o.traverse(q => { if (q.isMesh) { q.castShadow = false; q.receiveShadow = false; } });
+          halter.update = (dt, modus) => { if (o.update) o.update(dt, modus); };
+          halter.entsorgen = () => { if (o.dispose) o.dispose(); };
+          volkPersonOk = true; return halter;
+        }
+      } catch (e) { volkPersonOk = false; console.warn("Personen-Modell:", e && e.message); }
+    }
+    return null;
+  }
+  // Wege (Weltkoordinaten x/z)
+  function promenadePunkt(s, off) {   // Umlauf um die Insel, s in [0,1)
+    const a = -off, b = N + off, L = b - a, u = ((s % 1) + 1) % 1 * 4 * L;
+    if (u < L) return [a + u, a]; if (u < 2 * L) return [b, a + u - L]; if (u < 3 * L) return [b - (u - 2 * L), b]; return [a, b - (u - 3 * L)];
+  }
+  function volkAufbau() {
+    const plan = [];
+    const gw = (i, typ) => ({ rolle: "gehweg", typ, quer: i % 2 === 0, seite: i % 4 < 2 ? 0.12 : 0.88, s: (i * 1.37 + 0.6) % N, v: (0.2 + (i % 3) * 0.05) * (i % 3 ? 1 : -1) });
+    const pr = (i, typ) => ({ rolle: "promenade", typ, s: i / 6 + 0.05, v: (0.006 + (i % 3) * 0.002) * (i % 2 ? 1 : -1), off: 0.2 + (i % 2) * 0.07 });
+    plan.push(gw(0, "kind"), gw(1, "erwachsener"), pr(0, "tourist"), gw(2, "einkaeufer"), pr(1, "kind"),
+      { rolle: "jogger", typ: "jogger", s: 0.1, v: 0.02, off: 0.8 }, gw(3, "erwachsener"), pr(2, "erwachsener"), gw(4, "kind"), pr(3, "tourist"),
+      { rolle: "jogger", typ: "jogger", s: 0.6, v: -0.022, off: 0.9 }, gw(5, "tourist"), pr(4, "einkaeufer"), gw(6, "erwachsener"));
+    plan.forEach((p, i) => { p.id = "w" + i; });
+    return plan;
+  }
+  let volkPlan = null;
+  function slotsFuerStadt() {
+    const s = [];
+    for (const [id, rec] of geb) {
+      const [x, y] = id.split(",").map(Number), d = rec.defId, vorne = [x + 0.5 + 0.5, y + 0.5 + 0.5];
+      if (rec.bau) { s.push({ id: "b" + id, rolle: "bau", typ: "bauarbeiter", x: x + 0.92, z: y + 0.2, r: -PI / 2 }); continue; }
+      if (d === "pizza_leonardo" || d === "stempel_burger" || d === "fischer_fritz") s.push({ id: "k" + id, rolle: "laden", typ: "koch", x: x + 0.62, z: y + 0.97, r: 0 });
+      if (d === "leon_mall") { s.push({ id: "m1" + id, rolle: "bummel", typ: "einkaeufer", x: x + 0.3, z: y + 0.98, bx: x + 0.1, bb: 0.8 }); s.push({ id: "m2" + id, rolle: "bummel", typ: "einkaeufer", x: x + 0.97, z: y + 0.5, bz: y + 0.1, bb: 0.8 }); }
+      if (d === "palmenpark") { s.push({ id: "p1" + id, rolle: "spiel", typ: "kind", cx: x + 0.5, cz: y + 0.5, ph: 0 }); s.push({ id: "p2" + id, rolle: "spiel", typ: "kind", cx: x + 0.5, cz: y + 0.5, ph: PI }); }
+      if (d === "tennisplatz" || d === "stadion") s.push({ id: "t" + id, rolle: "spiel", typ: "jogger", cx: x + 0.5, cz: y + 0.5, ph: 1, r0: 0.5 });
+      void vorne;
+    }
+    if (turmRec && !turmRec.finale && turmRec.geruest) s.push({ id: "turmbau", rolle: "bau", typ: "bauarbeiter", x: TURM_F[0] + 1.05, z: TURM_F[1] + 0.6, r: PI });
+    return s;
+  }
+  function volkUpdate(dt, t, welt) {
+    if (!volkPlan) volkPlan = volkAufbau();
+    // gewünschte Personen: feste Slots (Läden, Park, Baustellen) zuerst, dann Spaziergänger
+    const max = volkMax(), feste = slotsFuerStadt();
+    const soll = feste.slice(0, 8).concat(volkPlan).slice(0, 22);   // einfache Figuren sind billig; volle Figuren nur für die nächsten `max`
+    const ids = new Set(soll.map(p => p.id));
+    for (const [id, v] of volkSlots) if (!ids.has(id)) { scene.remove(v.obj); if (v.detail && v.detail.entsorgen) v.detail.entsorgen(); volkSlots.delete(id); }
+    frustM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frust.setFromProjectionMatrix(frustM);
+    const camPos = camera.position;
+    soll.forEach((p, i) => {
+      let v = volkSlots.get(p.id);
+      if (!v) { v = { obj: new THREE.Group(), einfach: eigeneFigur(p.typ, i), detail: null, nr: i, p, winkBis: 0, winkPause: 0, rich: 0 }; v.obj.add(v.einfach); scene.add(v.obj); volkSlots.set(p.id, v); }
+      v.p = p;
+      let x, z, modus = "stehen", rich = v.rich;
+      if (p.rolle === "promenade" || p.rolle === "jogger") {
+        p.s += p.v * dt * (p.rolle === "jogger" ? 1 : 1);
+        const a = promenadePunkt(p.s, p.off), b = promenadePunkt(p.s + Math.sign(p.v) * 0.002, p.off);
+        x = a[0]; z = a[1]; rich = Math.atan2(b[0] - a[0], b[1] - a[1]); modus = "gehen";
+      } else if (p.rolle === "gehweg") {
+        p.s += p.v * dt; if (p.s > N + 0.3) p.s = -0.3; if (p.s < -0.3) p.s = N + 0.3;
+        if (p.quer) { x = p.s; z = 4 + p.seite; rich = p.v > 0 ? PI / 2 : -PI / 2; } else { x = 4 + p.seite; z = p.s; rich = p.v > 0 ? 0 : PI; }
+        modus = "gehen";
+      } else if (p.rolle === "spiel") {
+        const r0 = p.r0 || 0.28, w = t * (p.typ === "kind" ? 1.3 : 0.9) + p.ph;
+        x = p.cx + Math.cos(w) * r0; z = p.cz + Math.sin(w) * r0 * 0.8; rich = Math.atan2(-Math.sin(w), Math.cos(w) * 0.8); modus = "gehen";
+      } else if (p.rolle === "bummel") {
+        const k = (Math.sin(t * 0.35 + (p.bx || p.bz)) + 1) / 2;
+        if (p.bx !== undefined) { x = p.bx + k * p.bb; z = p.z; rich = Math.cos(t * 0.35 + p.bx) > 0 ? PI / 2 : -PI / 2; } else { x = p.x; z = p.bz + k * p.bb; rich = Math.cos(t * 0.35 + p.bz) > 0 ? 0 : PI; }
+        modus = Math.abs(Math.cos(t * 0.35 + (p.bx || p.bz))) > 0.25 ? "gehen" : "stehen";
+      } else { x = p.x; z = p.z; rich = p.r; modus = p.rolle === "bau" ? (Math.sin(t * 0.8 + x) > 0.3 ? "winken" : "stehen") : "stehen"; }
+      // Leon kommt vorbei: kurz stehen bleiben und winken
+      const ld = Math.hypot(leon.pos.x - x, leon.pos.y - z);
+      if (ld < 0.75 && t > v.winkPause) { v.winkBis = t + 1.8; v.winkPause = t + 9; }
+      if (t < v.winkBis) {
+        modus = "winken"; rich = Math.atan2(leon.pos.x - x, leon.pos.y - z);
+        if (p.rolle === "promenade" || p.rolle === "jogger" || p.rolle === "gehweg") p.s -= p.v * dt;   // stehen bleiben
+        if (p.rolle === "promenade" || p.rolle === "jogger") { const a = promenadePunkt(p.s, p.off); x = a[0]; z = a[1]; }
+      }
+      v.rich = rich;
+      const o = v.obj;
+      o.position.set(x, 0, z);
+      let dr = rich - o.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); o.rotation.y += dr * Math.min(1, dt * 8);
+      // nur sichtbare und nicht zu weit entfernte Personen zeigen und animieren
+      kugelTmp.center.set(x, 0.2, z);
+      const weit = camPos.distanceTo(kugelTmp.center);
+      const sicht = weit < 26 && frust.intersectsSphere(kugelTmp);
+      o.visible = sicht;
+      if (sicht) volkSicht.push({ v, weit, modus });
     });
+    // die nächsten `max` sichtbaren Personen als volle Figur, alle anderen einfach
+    volkSicht.sort((a, b) => a.weit - b.weit);
+    volkSicht.forEach((e, k) => {
+      const v = e.v, voll = k < max && e.weit < 9 && volkPersonOk !== false;
+      if (voll && !v.detail) { v.detail = detailNeu(v.p.typ, v.nr); if (v.detail) v.obj.add(v.detail); }
+      const d = voll && v.detail;
+      if (v.detail) v.detail.visible = !!d;
+      v.einfach.visible = !d;
+      const f = d ? v.detail : v.einfach;
+      f.update(e.weit > 9 ? dt * 0.6 : dt, e.modus);
+    });
+    volkSicht.length = 0;
   }
 
   // ---------- Auswahl / Hinweis ----------
