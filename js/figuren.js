@@ -52,7 +52,7 @@
         <path d="M27 38c0-14 10-22 23-22s23 8 23 22z" fill="#ffc531"/><rect x="24" y="36" width="52" height="6" rx="3" fill="#ffb000"/>
         <circle cx="43" cy="48" r="2.8" fill="#063b3a"/><circle cx="57" cy="48" r="2.8" fill="#063b3a"/>
         <path d="M40 58q10 4 20 0" fill="none" stroke="#063b3a" stroke-width="2.5" stroke-linecap="round"/>
-        <path d="M38 55q12-4 24 0" fill="none" stroke="#c9a07a" stroke-width="3" stroke-linecap="round"/>`)
+        <path d="M38 55q12-4 24 0" fill="none" stroke="#f2b84a" stroke-width="3" stroke-linecap="round"/>`)
     }
   };
   window.LC_FIGUREN = F;

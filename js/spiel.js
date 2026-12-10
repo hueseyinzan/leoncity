@@ -85,10 +85,7 @@
     S = (await SP.laden(c)) || neuerStand();
     S.auftraege = S.auftraege || []; S.tut = S.tut ?? 4; S.geheim = S.geheim || [];
     $("#laden").hidden = true; $("#hud").hidden = false; $("#dock").hidden = false;
-    const weg = Math.min((Date.now() - (S.zuletzt || Date.now())) / 60000, 24 * 60);
-    let verdient = 0;
-    Object.values(S.felder).forEach(g => { if (!g.bauEnde || g.bauEnde < Date.now()) { const vorher = g.lager || 0; g.lager = Math.min(lagerMax(g), vorher + ertragProMin(g) * weg); verdient += g.lager - vorher; } });
-    S.zuletzt = Date.now();
+    const verdient = offlineErtrag();
     hud(); R.zentriere(N); R.cam.y += 120; flugZiel = { y: R.cam.y - 120 };
     auftraegeAuffuellen();
     if (S.tut === 0) setTimeout(() => sprich("yagmur", "Willkommen, Bürgermeister Leon! Das ist dein Bauland. Tippe auf das grüne Feld und bau dein erstes Haus!", 8000), 900);
@@ -97,6 +94,14 @@
     speichern();
   }
   let flugZiel = null;
+  // Was die Gebäude verdient haben, während das Spiel zu oder im Hintergrund war
+  function offlineErtrag() {
+    const weg = Math.max(0, Math.min((Date.now() - (S.zuletzt || Date.now())) / 60000, 24 * 60));
+    let verdient = 0;
+    Object.values(S.felder).forEach(g => { if (!g.bauEnde || g.bauEnde < Date.now()) { const vorher = g.lager || 0; g.lager = Math.min(lagerMax(g), vorher + ertragProMin(g) * weg); verdient += g.lager - vorher; } });
+    S.zuletzt = Date.now();
+    return verdient;
+  }
 
   function speichern() { S.zuletzt = Date.now(); SP.speichern(code, S); dirty = false; letzteSicherung = t; }
 
@@ -469,7 +474,7 @@
     tonKnopf();
     let audioAn = false;
     document.addEventListener("pointerdown", () => { if (audioAn) return; audioAn = true; A.call("init"); if (!(window.LC_AUDIO && window.LC_AUDIO.istStumm && window.LC_AUDIO.istStumm())) A.call("musik", true); }, { capture: true });
-    document.addEventListener("visibilitychange", () => { if (document.hidden && S) speichern(); });
+    document.addEventListener("visibilitychange", () => { if (!S) return; if (document.hidden) speichern(); else { offlineErtrag(); dirty = true; } });
     if (FIG.leon) { $("#avatar").innerHTML = FIG.leon.svg; $("#start-leon").innerHTML = FIG.leon.svg; }
     zeigeStart();
     requestAnimationFrame(schleife);
