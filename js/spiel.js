@@ -361,7 +361,15 @@
     const objs = welt.gebaeude().map(o => ({ ...o, base: R.iso(o.x + 0.5, o.y + 0.5) })).sort((a, b) => (b.x + b.y) - (a.x + a.y));
     for (const o of objs) {
       const top = lastTops[o.x + "," + o.y] ?? o.base[1] - R.th() * 2;
-      if (Math.abs(sx - o.base[0]) < R.tw() * 0.42 && sy <= o.base[1] + R.th() * 0.5 && sy >= top - 6) { A.sfx("tap"); if (o.turm) { turmBlatt(); if (S.tut === 3) S.tut = 4; } else feldAntippen(o.x, o.y); return; }
+      if (Math.abs(sx - o.base[0]) < R.tw() * 0.42 && sy <= o.base[1] + R.th() * 0.5 && sy >= top - 6) { A.sfx("tap");
+        if (o.turm) {
+          // Der hohe Turm verdeckt Gebäude direkt dahinter: tippt man auf deren Bodenfeld, öffnet sich das Gebäude
+          const [fi, fj] = R.feldAn(sx, sy);
+          if (S.tut >= 4 && S.felder[fi + "," + fj] && fi + fj < TURM[0] + TURM[1]) { feldAntippen(fi, fj); return; }
+          turmBlatt(); if (S.tut === 3) S.tut = 4;
+        } else feldAntippen(o.x, o.y);
+        return;
+      }
     }
     const [i, j] = R.feldAn(sx, sy);
     if (frei(i, j)) { A.sfx("tap"); bauMenue(i, j); }
