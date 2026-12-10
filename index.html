@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#16b5b0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LeonCity">
+<title>LeonCity</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="welt" aria-label="Deine Stadt LeonCity"></canvas>
+
+<header id="hud">
+  <div class="avatar">L</div>
+  <div class="stufe-box"><span>Stufe <b id="stufe">1</b></span><div class="xp"><i id="xp-balken"></i></div></div>
+  <div id="muenzen"><span id="m-icon">$</span><b id="m-wert">0</b></div>
+  <button id="menue" aria-label="Menü">☰</button>
+</header>
+
+<div id="toast" hidden></div>
+
+<div id="blatt" hidden><div class="blatt-box"><button id="blatt-zu" aria-label="Schließen">✕</button><div id="blatt-inhalt"></div></div></div>
+<div id="mathe" hidden></div>
+
+<section id="login" hidden>
+  <div class="login-box">
+    <div class="logo">Leon<span>City</span></div>
+    <p>Willkommen, Bürgermeister! Gib deinen Spielcode ein. Er steht hinten auf deinem Ausweis.</p>
+    <form id="login-form">
+      <input id="code" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="LC-XXXX-XXXX" aria-label="Spielcode">
+      <button class="knopf">Los geht's!</button>
+    </form>
+    <p id="login-fehler"></p>
+  </div>
+</section>
+<div id="laden" hidden>Deine Stadt wird geladen …</div>
+
+<script src="js/config.js"></script>
+<script src="js/data.js"></script>
+<script src="js/mathe.js"></script>
+<script src="js/speicher.js"></script>
+<script src="js/render.js"></script>
+<script src="js/spiel.js"></script>
+</body>
+</html>
