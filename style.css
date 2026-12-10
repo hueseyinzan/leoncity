@@ -132,3 +132,21 @@ p{margin:0 0 10px;font-size:15px;line-height:1.4}
 .joker small{display:block;font-size:11px;color:#3d6f6c}
 .joker:disabled{opacity:.45}
 .m-opts button.weg{opacity:.2;text-decoration:line-through}
+
+/* ---- Sandmonster & Bausteine ---- */
+#bausteine{flex:none;display:flex;align-items:center;gap:3px;background:rgba(11,122,118,.92);color:#fff;border-radius:99px;padding:5px 10px 5px 6px;font:700 17px Fredoka,sans-serif}
+#bausteine span{font-size:17px;line-height:1}
+#muenzen{padding-right:11px}
+.mon-sag{display:flex;align-items:center;gap:10px}
+.mon-sag .t-bild{border-color:#b48cff}
+.m-avatar.mon-avatar{background:#efe6ff;border-color:#b48cff}
+.mon-portrait{display:block;width:120px;height:120px;margin:0 auto 6px;border-radius:50%;overflow:hidden;border:4px solid #ffc531;animation:huepf 1.2s ease-in-out infinite}
+.mon-portrait svg,.sf-bild svg{width:100%;height:100%;display:block}
+.mon-lohn{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:8px 0 12px}
+.mon-lohn span{background:#fff8dc;border:2px solid #ffc531;border-radius:14px;padding:6px 10px;font:700 17px Fredoka,sans-serif}
+.sandfreunde{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0 8px}
+.sf{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;text-align:center}
+.sf b{font:600 12.5px Fredoka,sans-serif;color:#0b7a76;word-break:break-word}
+.sf-bild{width:58px;height:58px;border-radius:50%;overflow:hidden;border:3px solid #ffc531;background:#fff6c9;display:grid;place-items:center}
+.sf.leer .sf-bild{border-style:dashed;border-color:#b48cff;background:#f4efff;color:#b48cff;font:700 24px Fredoka,sans-serif}
+.sf.leer b{color:#9aa9a8}

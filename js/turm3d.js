@@ -107,28 +107,27 @@
 
       var scene = new THREE.Scene();
       var camera = new THREE.PerspectiveCamera(52, W / H, 0.5, 2500);
-      scene.fog = new THREE.Fog(farbe("#ffd9b0"), 260, 1300);
+      scene.fog = new THREE.Fog(farbe("#ffd9b0"), 420, 1500);
 
       // ---------- Himmel: Blau -> Rosa -> Gold, mit Sonnenglanz ----------
       var sonnenRicht = new THREE.Vector3(-0.55, 0.11, -0.83).normalize();
       function himmelMat(linear) {
         return merk(new THREE.ShaderMaterial({
           side: THREE.BackSide, depthWrite: false, fog: false,
-          uniforms: { uSonne: { value: sonnenRicht }, uLin: { value: linear ? 1 : 0 } },
+          uniforms: { uSonne: { value: sonnenRicht }, uWarm: { value: linear ? 1 : 0 } },
           vertexShader: "varying vec3 vP; void main(){ vP = normalize((modelMatrix*vec4(position,1.0)).xyz - cameraPosition); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }",
           fragmentShader: [
-            "uniform vec3 uSonne; uniform float uLin; varying vec3 vP;",
+            "uniform vec3 uSonne; uniform float uWarm; varying vec3 vP;",
             "void main(){",
             " vec3 d = normalize(vP); float h = d.y;",
             " vec3 gold = vec3(1.0,0.80,0.40); vec3 rosa = vec3(1.0,0.62,0.76); vec3 blau = vec3(0.26,0.58,0.93); vec3 hell = vec3(1.0,0.93,0.70);",
             " vec3 c = mix(gold, rosa, smoothstep(0.0, 0.16, h));",
-            " c = mix(c, blau, smoothstep(0.14, 0.62, h));",
-            " c = mix(c, hell, smoothstep(0.02, -0.06, h));",
+            " c = mix(c, mix(blau, vec3(1.0,0.86,0.62), uWarm), smoothstep(0.14, 0.62, h));",
+            " c = mix(c, hell, 1.0 - smoothstep(-0.06, 0.02, h));",
             " float s = max(dot(d, uSonne), 0.0);",
             " c += vec3(1.0,0.75,0.35) * pow(s, 10.0) * 0.45 + vec3(1.0,0.95,0.8) * pow(s, 120.0) * 0.6;",
             " c = min(c, vec3(1.0));",
-            " if (uLin > 0.5) c = pow(c, vec3(2.2));",
-            " gl_FragColor = vec4(c, 1.0);",
+            " gl_FragColor = linearToOutputTexel(vec4(pow(c, vec3(2.2)), 1.0));",
             "}"].join("\n")
         }));
       }
@@ -139,8 +138,6 @@
       try {
         var envScene = new THREE.Scene();
         envScene.add(new THREE.Mesh(himmelGeo, himmelMat(true)));
-        var envMeer = new THREE.Mesh(merk(new THREE.CircleGeometry(1400, 8)), merk(new THREE.MeshBasicMaterial({ color: farbe("#2fd3c6") })));
-        envMeer.rotation.x = -Math.PI / 2; envMeer.position.y = -40; envScene.add(envMeer);
         var pmrem = new THREE.PMREMGenerator(renderer);
         var envRT = merk(pmrem.fromScene(envScene, 0, 1, 2000));
         scene.environment = envRT.texture;
@@ -178,11 +175,11 @@
       var fuell = new THREE.DirectionalLight(farbe("#ffd0e6"), 0.6); fuell.position.set(60, 40, 70); scene.add(fuell);
 
       // ---------- Meer, Lagune, Insel ----------
-      var meer = new THREE.Mesh(merk(new THREE.CircleGeometry(1400, 48)), std({ color: farbe("#14c4c0"), roughness: 0.12, metalness: 0.15, envMapIntensity: 1.1 }));
+      var meer = new THREE.Mesh(merk(new THREE.CircleGeometry(1400, 48)), std({ color: farbe("#00b2cc"), roughness: 0.32, metalness: 0.0, envMapIntensity: 0.3 }));
       meer.rotation.x = -Math.PI / 2; meer.position.y = -0.6; scene.add(meer);
-      var lagune = new THREE.Mesh(merk(new THREE.CircleGeometry(52, 40)), std({ color: farbe("#6ff0e0"), roughness: 0.2, metalness: 0.05, transparent: true, opacity: 0.9 }));
+      var lagune = new THREE.Mesh(merk(new THREE.CircleGeometry(52, 40)), std({ color: farbe("#3fe6d6"), roughness: 0.3, metalness: 0.0, envMapIntensity: 0.5 }));
       lagune.rotation.x = -Math.PI / 2; lagune.position.y = -0.45; scene.add(lagune);
-      var insel = new THREE.Mesh(merk(new THREE.CylinderGeometry(38, 42, 1.2, 40)), std({ color: farbe("#ffe9b0"), roughness: 0.95 }));
+      var insel = new THREE.Mesh(merk(new THREE.CylinderGeometry(38, 42, 1.2, 40)), std({ color: farbe("#ffd98a"), roughness: 0.95, envMapIntensity: 0.6 }));
       insel.position.y = -0.4; scene.add(insel);
       var platz = new THREE.Mesh(merk(new THREE.CylinderGeometry(12, 12.5, 0.4, 32)), std({ color: farbe("#ffffff"), roughness: 0.6 }));
       platz.position.y = 0.3; scene.add(platz);
@@ -236,7 +233,7 @@
       var turm = new THREE.Group(); scene.add(turm);
       var goldMat = std({ color: farbe("#ffc531"), metalness: 0.95, roughness: 0.22, envMapIntensity: 1.25 });
       var goldHell = std({ color: farbe("#ffe58a"), metalness: 0.8, roughness: 0.3 });
-      var glasMat = std({ color: farbe("#bff6ff"), emissive: farbe("#5fe6f0"), emissiveIntensity: 0.35, metalness: 0.4, roughness: 0.08 });
+      var glasMat = std({ color: farbe("#5fe0ea"), emissive: farbe("#16b5b0"), emissiveIntensity: 0.25, metalness: 0.5, roughness: 0.1 });
       var neuMat = std({ color: farbe("#ffd75e"), metalness: 0.9, roughness: 0.2, emissive: farbe("#ffb020"), emissiveIntensity: 0.0, envMapIntensity: 1.3 });
       var sockel1 = new THREE.Mesh(merk(new THREE.CylinderGeometry(7.6, 8.2, 1.2, 12)), goldHell); sockel1.position.y = 1.0; turm.add(sockel1);
       var sockel2 = new THREE.Mesh(merk(new THREE.CylinderGeometry(6.2, 6.6, 1.2, 12)), std({ color: farbe("#ffffff"), roughness: 0.4 })); sockel2.position.y = 2.2; turm.add(sockel2);
@@ -308,7 +305,7 @@
         vertexShader: "uniform float uScale; attribute vec3 aColor; attribute float aAlpha; attribute float aSize; varying vec3 vC; varying float vA;" +
           "void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0); gl_Position = projectionMatrix*mv; gl_PointSize = max(1.0, aSize*uScale/-mv.z); vC = aColor; vA = aAlpha; }",
         fragmentShader: "varying vec3 vC; varying float vA; void main(){ float d = length(gl_PointCoord-0.5); if (d > 0.5 || vA <= 0.0) discard;" +
-          " float a = smoothstep(0.5, 0.15, d); vec3 c = mix(vC, vec3(1.0), smoothstep(0.22, 0.0, d)*0.7); gl_FragColor = vec4(c, a*vA); }"
+          " float a = 1.0 - smoothstep(0.32, 0.5, d); vec3 c = mix(vC, vec3(1.0), (1.0 - smoothstep(0.0, 0.2, d))*0.65); gl_FragColor = vec4(c, a*vA); }"
       }));
       var funken = new THREE.Points(fGeo, fMat); funken.frustumCulled = false; scene.add(funken);
       var PALETTE = ["#ff5d8f", "#ffd166", "#3fe8ff", "#ffffff", "#7dff8a", "#c79bff", "#ff9a3c"].map(function (h) { var c = new THREE.Color(h); return [c.r, c.g, c.b]; });
@@ -322,21 +319,26 @@
       }
       var raketen = [];
       function rakete(groesse) {
-        var a = Math.random() * Math.PI * 2, r = 8 + Math.random() * 22;
-        var zx = Math.cos(a) * r, zz = Math.sin(a) * r, zy = turmH * (0.75 + Math.random() * 0.45) + 6;
-        raketen.push({ x: zx * 0.6, y: 0.5, z: zz * 0.6, zx: zx, zy: zy, zz: zz, t: 0, dauer: 0.75 + Math.random() * 0.3, g: groesse || 1 });
+        // im Bild verteilen: seitlich vom Turm, leicht zur Kamera hin
+        var rechts = new THREE.Vector3().subVectors(camera.position, blick).setY(0).normalize();
+        var vor = rechts.clone(); rechts.set(-vor.z, 0, vor.x);
+        var abst = camera.position.distanceTo(blick), halbB = abst * Math.tan(vfov / 2) * aspekt;
+        var seite = (Math.random() * 2 - 1) * 0.8 * halbB, tiefe = (Math.random() * 2 - 1) * 0.15 * abst;
+        var zx = rechts.x * seite + vor.x * tiefe, zz = rechts.z * seite + vor.z * tiefe;
+        var zy = turmH * (0.5 + Math.random() * 0.5);
+        raketen.push({ x: zx * 0.7, y: 0.5, z: zz * 0.7, zx: zx, zy: zy, zz: zz, t: 0, dauer: 0.75 + Math.random() * 0.3, g: groesse || 1 });
       }
       function knall(x, y, z, g) {
         var c1 = PALETTE[(Math.random() * PALETTE.length) | 0], c2 = PALETTE[(Math.random() * PALETTE.length) | 0];
-        var n = Math.round((finale ? 130 : 100) * g), sp = (9 + Math.random() * 5) * Math.sqrt(g) * Math.max(1, turmH / 60);
+        var n = Math.round((finale ? 150 : 120) * g), sp = (6.5 + Math.random() * 3) * Math.sqrt(g) * Math.max(1, DEND / 60);
         var ring = Math.random() < 0.3;
         for (var k = 0; k < n; k++) {
           var u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u);
           var dx = s * Math.cos(th), dy = u, dz = s * Math.sin(th), v = ring ? sp : sp * (0.55 + Math.random() * 0.45);
           if (ring) { dx = Math.cos(k / n * Math.PI * 2); dy = Math.sin(k / n * Math.PI * 2); dz = 0.2 * (Math.random() - 0.5); }
-          neuerFunke(x, y, z, dx * v, dy * v, dz * v, k % 3 ? c1 : c2, 1.5 + Math.random() * 0.8, 1.6 + Math.random() * 0.8, 1);
+          neuerFunke(x, y, z, dx * v, dy * v, dz * v, k % 3 ? c1 : c2, 1.5 + Math.random() * 0.8, (0.8 + Math.random() * 0.5) * Math.max(1, DEND / 70), 1);
         }
-        neuerFunke(x, y, z, 0, 0, 0, [1, 1, 0.9], 0.35, 14 * g, 2); // Blitz
+        neuerFunke(x, y, z, 0, 0, 0, [1, 1, 0.9], 0.3, 9 * g * Math.max(1, DEND / 70), 2); // Blitz
       }
 
       // ---------- Kamera-Flug ----------
@@ -346,7 +348,7 @@
         var hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspekt);
         var brauchV = (turmH * 1.12) / (2 * Math.tan(vfov / 2));
         var brauchH = 30 / (2 * Math.tan(hfov / 2));
-        return Math.max(42, brauchV * 1.25, brauchH * 0.9);
+        return Math.max(40, brauchV * (finale ? 0.98 : 1.08), brauchH * 0.9);
       }
       var DEND = endAbstand(), A0 = 0.95;
       function glatt(k) { return k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k); }
@@ -356,17 +358,17 @@
         var p = Math.min(1, t / FLUG), k = glatt(p);
         var a = A0 + k * Math.PI * 1.8 + Math.max(0, t - FLUG) * 0.07;
         var r = 13 + (DEND - 13) * Math.pow(k, 1.6);
-        var hoch = 1.6 + (turmH * 0.78 + 6 - 1.6) * sanft(p * 1.05);
+        var hoch = 1.6 + (turmH * 0.78 + 6 - 1.6) * glatt(Math.min(1, p * 1.08));
         hoch = hoch - Math.max(0, k - 0.75) * 4 * (turmH * 0.12);
         camera.position.set(Math.cos(a) * r, hoch, Math.sin(a) * r);
-        var zielY = turmH * (0.42 + 0.2 * k) + (1 - k) * 4;
+        var zielY = 5 + (turmH * 0.72 - 5) * glatt(Math.min(1, p * 1.25));
         blick.set(0, zielY, 0);
         camera.lookAt(blick);
       }
 
       // ---------- Schleife ----------
-      var start = performance.now(), letzte = start, raf = 0, zeitVersatz = 0, textDa = false, knopfDa = false, zu = false;
-      var naechsteRakete = FLUG - 1.4, raketenAus = FLUG + (finale ? 60 : 40);
+      var letzte = 0, raf = 0, T = 0, textDa = false, knopfDa = false, zu = false;
+      var naechsteRakete = FLUG - 1.0, raketenAus = FLUG + (finale ? 60 : 40);
       function groesse() {
         W = innerWidth; H = innerHeight; renderer.setSize(W, H, false);
         camera.aspect = W / H; aspekt = camera.aspect; camera.updateProjectionMatrix(); DEND = endAbstand();
@@ -378,8 +380,8 @@
       function bild(jetzt) {
         if (zu) return;
         raf = requestAnimationFrame(bild);
-        var dt = Math.min(0.05, (jetzt - letzte) / 1000); letzte = jetzt;
-        var t = (jetzt - start) / 1000 + zeitVersatz;
+        var roh = letzte ? (jetzt - letzte) / 1000 : 0; letzte = jetzt;
+        T += Math.min(0.25, roh); var t = T, dt = Math.min(0.05, roh); ov.dataset.t = t.toFixed(2);
         setzeKamera(t);
 
         if (!textDa && t >= TEXT_AB) { textDa = true; ov.classList.add("text"); sfx(finale ? "levelup" : "konfetti"); }
@@ -400,7 +402,7 @@
         raketen = raketen.filter(function (r) {
           r.t += dt; var k = Math.min(1, r.t / r.dauer), e = 1 - (1 - k) * (1 - k);
           var px = r.x + (r.zx - r.x) * e, py = r.y + (r.zy - r.y) * e, pz = r.z + (r.zz - r.z) * e;
-          neuerFunke(px, py, pz, (Math.random() - 0.5) * 1.5, -2, (Math.random() - 0.5) * 1.5, [1, 0.85, 0.45], 0.5, 1.4, 0);
+          neuerFunke(px, py, pz, (Math.random() - 0.5) * 1.5, -2, (Math.random() - 0.5) * 1.5, [1, 0.85, 0.45], 0.45, 0.7 * Math.max(1, DEND / 70), 0);
           if (k >= 1) { knall(r.zx, r.zy, r.zz, r.g); return false; }
           return true;
         });
@@ -419,7 +421,10 @@
 
         renderer.render(scene, camera);
       }
-      raf = requestAnimationFrame(bild); window.__lc3d = { scene: scene, renderer: renderer, camera: camera };
+      // Shader vorab bauen, damit der Flug nicht ruckelt; die Uhr startet erst mit dem ersten echten Bild
+      setzeKamera(0);
+      try { renderer.compile(scene, camera); renderer.render(scene, camera); } catch (e) {}
+      raf = requestAnimationFrame(bild);
 
       // ---------- Bedienung ----------
       function schliessen() {
@@ -446,10 +451,10 @@
       }
       function tipp(e) {
         if (e.target && e.target.closest && e.target.closest(".t3-knopf")) return;
-        var t = (performance.now() - start) / 1000 + zeitVersatz;
-        if (t < TEXT_AB) { zeitVersatz += TEXT_AB - t + 0.05; naechsteRakete = Math.min(naechsteRakete, TEXT_AB); sfx("tap"); }
+        var t = T;
+        if (t < TEXT_AB) { T = TEXT_AB + 0.05; naechsteRakete = Math.min(naechsteRakete, TEXT_AB); sfx("tap"); }
         else if (knopfDa) schliessen();
-        else { zeitVersatz += KNOPF_AB - t; }
+        else { T = KNOPF_AB; }
       }
       ov.addEventListener("pointerdown", tipp);
       ov.querySelector(".t3-knopf").addEventListener("click", function (e) { e.stopPropagation(); schliessen(); });

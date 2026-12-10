@@ -110,6 +110,7 @@
   // ---------- HUD ----------
   function hud() {
     $("#m-wert").textContent = fmt(S.muenzen);
+    if ($("#b-wert")) $("#b-wert").textContent = fmt(S.bausteine || 0); // Sandmonster-Bausteine
     $("#stufe").textContent = S.stufe;
     const a = D.stufenXP[S.stufe - 1] || 0, b = D.stufenXP[S.stufe] || a + 2000;
     $("#xp-balken").style.width = Math.min(100, (S.xp - a) / (b - a) * 100) + "%";
@@ -201,16 +202,18 @@
 
   function turmBlatt() {
     const st = S.turm.stufe, next = D.turm.stufen[st];
+    const steine = (next && next.bausteine) || 0, fehlenSteine = Math.max(0, steine - (S.bausteine || 0)); // Bausteine ab Etage 3
     if (S.turm.bauEnde) { sprich("bauleiter", "Am Mega-Turm wird gerade gebaut. Gleich ist die neue Etage fertig!"); return; }
     blatt(`<div class="info-kopf"><span class="k-icon gross">🗼</span><div><h2>Mega-Turm</h2><p class="leise">Etage ${st} von ${D.turm.stufen.length} · Ziel: höher als jeder Turm der Welt</p></div></div>
       <div class="turm-leiter">${D.turm.stufen.map((s, i) => `<span class="${i < st ? "fertig" : i === st ? "jetzt" : ""}"></span>`).join("")}</div>
-      ${next ? `<p>Nächste Etage: <b>${next.titel}</b></p><button class="knopf gold" id="turm-bau" ${S.muenzen < next.kosten ? "disabled" : ""}>Etage ${st + 1} bauen · 🪙 ${fmt(next.kosten)}</button>
-      ${S.muenzen < next.kosten ? `<p class="leise">Dir fehlen noch ${fmt(next.kosten - S.muenzen)} Münzen.</p>` : ""}` : `<p class="ok">Dein Turm ist höher als jeder Turm der Welt! 🏆</p>`}`);
+      ${next ? `<p>Nächste Etage: <b>${next.titel}</b></p><button class="knopf gold" id="turm-bau" ${S.muenzen < next.kosten || fehlenSteine ? "disabled" : ""}>Etage ${st + 1} bauen · 🪙 ${fmt(next.kosten)}${steine ? ` + 🧱 ${steine}` : ""}</button>
+      ${S.muenzen < next.kosten ? `<p class="leise">Dir fehlen noch ${fmt(next.kosten - S.muenzen)} Münzen.</p>` : ""}
+      ${fehlenSteine ? `<p class="leise">Dir fehlen noch ${fehlenSteine} 🧱 ${fehlenSteine === 1 ? "Baustein" : "Bausteine"}. Die bekommst du, wenn du Sandmonster entzauberst oder Aufträge erfüllst.</p>` : steine ? `<p class="leise">Ab Etage 3 braucht der Turm auch 🧱 Bausteine. Du hast ${fmt(S.bausteine || 0)}.</p>` : ""}` : `<p class="ok">Dein Turm ist höher als jeder Turm der Welt! 🏆</p>`}`);
     const b = $("#turm-bau");
     if (b) b.onclick = () => {
       zu();
       frage({ titel: `🗼 Etage ${st + 1}: ${next.titel}`, unter: `Der Bauleiter hat eine Frage an dich!`, kontext: {}, bonus: Math.round(next.kosten * 0.2 / 10) * 10 }, bonus => {
-        S.muenzen -= next.kosten; if (bonus) plusMuenzen(bonus, R.W / 2, R.H * 0.5);
+        S.muenzen -= next.kosten; S.bausteine = Math.max(0, (S.bausteine || 0) - steine); if (bonus) plusMuenzen(bonus, R.W / 2, R.H * 0.5);
         S.turm.bauEnde = Date.now() + (12 + st * 3) * 1000; S.turm.bauDauer = 12 + st * 3; plusXP(Math.round(next.kosten / 4)); hud(); dirty = true; A.sfx("bauen_start");
       });
     };
@@ -222,14 +225,15 @@
     { typ: "sammeln", von: "hueseyin", ziele: [80, 150, 300, 600], text: n => `Sammle ${fmt(n)} Münzen von deinen Gebäuden ein.` },
     { typ: "rechnen", von: "bauleiter", ziele: [1, 2, 3], text: n => n === 1 ? "Beantworte eine Bauleiter-Frage richtig." : `Beantworte ${n} Bauleiter-Fragen richtig.` },
     { typ: "ausbauen", von: "bauleiter", ziele: [1, 2], text: n => n === 1 ? "Bau ein Gebäude aus." : `Bau ${n} Gebäude aus.`, ab: 2 },
-    { typ: "lambo", von: "hueseyin", ziele: [1], text: () => "Finde meinen Lambo und tipp ihn an, wenn er vorbeifährt!" }
+    { typ: "lambo", von: "hueseyin", ziele: [1], text: () => "Finde meinen Lambo und tipp ihn an, wenn er vorbeifährt!" },
+    { typ: "monster", von: "yagmur", ziele: [1, 2], text: n => n === 1 ? "Entzaubere ein Sandmonster." : `Entzaubere ${n} Sandmonster.`, ab: 2, bausteine: n => 2 + n }
   ];
   function auftraegeAuffuellen() {
     while (S.auftraege.length < 3) {
       const moeglich = VORLAGEN.filter(v => (v.ab || 1) <= S.stufe && !S.auftraege.some(a => a.typ === v.typ));
       const v = moeglich[Math.floor(Math.random() * moeglich.length)] || VORLAGEN[0];
       const z = v.ziele[Math.min(v.ziele.length - 1, Math.floor(Math.random() * Math.min(v.ziele.length, 1 + Math.floor(S.stufe / 2))))];
-      S.auftraege.push({ typ: v.typ, von: v.von, ziel: z, stand: 0, text: v.text(z), muenzen: Math.round((40 + z * (v.typ === "sammeln" ? 0.4 : 30)) * (1 + S.stufe * 0.35) / 5) * 5, xp: 15 + S.stufe * 5 });
+      S.auftraege.push({ typ: v.typ, von: v.von, ziel: z, stand: 0, text: v.text(z), muenzen: Math.round((40 + z * (v.typ === "sammeln" ? 0.4 : 30)) * (1 + S.stufe * 0.35) / 5) * 5, xp: 15 + S.stufe * 5, bausteine: v.bausteine ? v.bausteine(z) : v.typ === "rechnen" ? z : 0 });
     }
     hud();
   }
@@ -243,12 +247,12 @@
     blatt(`<h2>Aufträge</h2><div class="auftraege">${S.auftraege.map((a, i) => {
       const f = FIG[a.von], fertig = a.stand >= a.ziel;
       return `<div class="auftrag${fertig ? " fertig" : ""}"><span class="a-bild">${f.svg}</span><div class="a-text"><b>${f.name}</b><p>${a.text}</p>
-        <div class="a-balken"><i style="width:${Math.min(100, a.stand / a.ziel * 100)}%"></i></div><span class="leise">${fmt(a.stand)} / ${fmt(a.ziel)} · Belohnung 🪙 ${fmt(a.muenzen)} + ${a.xp} XP</span></div>
+        <div class="a-balken"><i style="width:${Math.min(100, a.stand / a.ziel * 100)}%"></i></div><span class="leise">${fmt(a.stand)} / ${fmt(a.ziel)} · Belohnung 🪙 ${fmt(a.muenzen)}${a.bausteine ? ` + 🧱 ${a.bausteine}` : ""} + ${a.xp} XP</span></div>
         ${fertig ? `<button class="knopf klein gold" data-hol="${i}">Abholen</button>` : ""}</div>`;
     }).join("")}</div><p class="leise">Erledigte Aufträge werden sofort durch neue ersetzt.</p>`);
     document.querySelectorAll("[data-hol]").forEach(b => b.onclick = () => {
       const a = S.auftraege[+b.dataset.hol], r = b.getBoundingClientRect();
-      S.auftraege.splice(+b.dataset.hol, 1); plusMuenzen(a.muenzen, r.left + r.width / 2, r.top); plusXP(a.xp); burst(r.left + r.width / 2, r.top, 20, ["#ffd166", "#7be08a", "#fff"]);
+      S.auftraege.splice(+b.dataset.hol, 1); if (a.bausteine) S.bausteine = (S.bausteine || 0) + a.bausteine; plusMuenzen(a.muenzen, r.left + r.width / 2, r.top); plusXP(a.xp); burst(r.left + r.width / 2, r.top, 20, ["#ffd166", "#7be08a", "#fff"]);
       auftraegeAuffuellen(); auftraegeBlatt();
     });
     if (S.tut === 2) { S.tut = 3; setTimeout(() => { zu(); sprich("yagmur", "Und jetzt das Wichtigste: Siehst du die Baustelle in der Mitte? Dort baust du deinen Mega-Turm. Tipp ihn an!", 8000); }, 2500); }
@@ -300,7 +304,7 @@
         el.querySelector(".m-info").innerHTML = versuche === 0 ? `<b class="ok">Richtig! ${o.bonus ? `+${fmt(o.bonus)} Bonus-Münzen` : "Turbo an!"}</b>` : `<b class="ok">Jetzt stimmt's! Weiter geht's …</b>`;
         el.querySelectorAll("button").forEach(x => x.disabled = true);
         const r = b.getBoundingClientRect(); burst(r.left + r.width / 2, r.top, 22, ["#ffd166", "#7be08a", "#ffffff"]);
-        setTimeout(() => { el.hidden = true; weiter(versuche === 0 ? (jokerBenutzt ? Math.round(o.bonus / 2) : o.bonus) : 0); }, 1100);
+        setTimeout(() => { el.hidden = true; weiter(versuche === 0 ? (jokerBenutzt ? Math.round(o.bonus / 2) : o.bonus) : 0, true); }, 1100);
       } else {
         versuche++; b.classList.add("falsch"); b.disabled = true; A.sfx("falsch");
         if (versuche === 1) { M.werte(S, a, false); el.querySelector(".m-info").innerHTML = `Fast! Tipp: ${a.tipp}`; }
@@ -308,7 +312,7 @@
           const rb = el.querySelector(`[data-i="${a.richtigIndex}"]`); rb.classList.add("richtig");
           el.querySelector(".m-info").innerHTML = `Die Lösung ist <b>${a.anzeige[a.richtigIndex]}</b>. Beim nächsten Mal klappt's! Weiter geht's …`;
           el.querySelectorAll("button").forEach(x => x.disabled = true);
-          setTimeout(() => { el.hidden = true; weiter(0); }, 2600);
+          setTimeout(() => { el.hidden = true; weiter(0, false); }, 2600);
         }
       }
     });
@@ -324,6 +328,7 @@
       <p class="leise" id="geheim-msg">Den Geheimcode findest du unter dem Rubbelfeld der Geheimcode-Karte.</p>
       <h3>🧠 Rechen-Profi</h3><p class="leise">${st.richtig} richtig · ${st.falsch} falsch</p>
       <div class="themen">${Object.entries(S.mathe || {}).map(([k, v]) => `<span>${themen[k] || k}: <span class="sterne">${"★".repeat(v.lvl)}${"☆".repeat(5 - v.lvl)}</span></span>`).join("") || `<span class="leise">Noch keine Aufgaben gelöst.</span>`}</div>
+      ${window.LC_MONSTER ? window.LC_MONSTER.menuHtml() : ""}
       <h3>💾 Spielstand</h3><p class="leise">${SP.online() ? "Wird online gespeichert – auf jedem Handy gleich." : "Wird auf diesem Gerät gespeichert."}</p>
       <button class="knopf hell" id="abmelden">Anderen Spielcode eingeben</button>`);
     $("#geheim-form").onsubmit = async e => {
@@ -360,6 +365,7 @@
     if (!S) return;
     for (const c of coinsAnStellen) if (Math.hypot(sx - c.x, sy - c.y) < 28) { einsammeln(c.k, c.x, c.y); return; }
     if (lambo) { const [lx, ly] = R.iso(lambo.x, lambo.y); if (Math.hypot(sx - lx, sy - ly) < 34) { plusMuenzen(25 + S.stufe * 5, lx, ly); burst(lx, ly, 14, ["#ffd166", "#ffffff", "#16b5b0"]); A.sfx("lambo"); ereignis("lambo", 1); sprich("hueseyin", "Hey Leon! 👋 Gut aufgepasst – hier ist eine Lieferung Münzen für dich!"); lambo = null; return; } }
+    if (window.LC_MONSTER && window.LC_MONSTER.tippe(sx, sy)) return;
     const objs = welt.gebaeude().map(o => ({ ...o, base: R.iso(o.x + 0.5, o.y + 0.5) })).sort((a, b) => (b.x + b.y) - (a.x + a.y));
     for (const o of objs) {
       const top = lastTops[o.x + "," + o.y] ?? o.base[1] - R.th() * 2;
@@ -445,6 +451,7 @@
       ctx.save();
       if (wackeln > 0) { wackeln -= dt; ctx.translate((Math.random() - 0.5) * 6 * wackeln * 4, (Math.random() - 0.5) * 6 * wackeln * 4); }
       R.szene(welt, t, { auswahl, autos, leute: leute.filter(p => !welt.gesperrt(Math.floor(p.x), Math.floor(p.y))), nacht, hinweisFeld: tutorialFeld() });
+      if (window.LC_MONSTER) { window.LC_MONSTER.update(dt); window.LC_MONSTER.zeichne(ctx); }
       coinsAnStellen = [];
       welt.gebaeude().forEach(o => { const g = o.turm ? S.turm : S.felder[o.x + "," + o.y]; const k = fortschritt(g); if (k !== null) R.kran(o.x, o.y, t, k); });
       Object.entries(S.felder).forEach(([k, g]) => {
@@ -491,6 +498,13 @@
     };
     if (window.LC_TURM3D) window.LC_TURM3D.zeige(st, s.titel).then(zeigeBlatt, zeigeBlatt); else zeigeBlatt();
   }
+
+  // ---------- Schnittstelle für Zusatz-Module (z. B. js/monster.js) ----------
+  const spielApi = {
+    get S() { return S; }, welt, frei, N, TURM, lastTops, fmt, frage, plusMuenzen, plusXP, burst, konfetti, sprich, toast, ereignis, hud, blatt, zu,
+    ertragProMin, sfx: A.sfx, dirty: () => { dirty = true; }, offen: () => $("#blatt").hidden && $("#mathe").hidden
+  };
+  if (window.LC_MONSTER) window.LC_MONSTER.init(spielApi);
 
   // ---------- Los ----------
   function los() {

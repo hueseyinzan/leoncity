@@ -11,6 +11,7 @@
   let walker = [];            // Sandfreunde, die herumlaufen (nur zur Laufzeit)
   let krumen = [];            // Sand- und Münzkrümel (Bildschirm-Partikel)
   const rt = new WeakMap();   // Laufzeit-Daten pro Monster (Animation)
+  const GROSS = 0.8, KLEIN = 0.6; // Körperradius in Kachelhöhen: verzaubertes Monster / Sandfreund
 
   // Gold / Sandorange – kein Braun
   const C = { hell: "#ffcf6b", mitte: "#f5b942", schatten: "#e09a2b", glanz: "#ffe7a3", auge: "#2b2550", backe: "#ff9ec4", lila: "#b48cff", tuerkis: "#4fe0d8" };
@@ -62,7 +63,7 @@
   function spawnFeld() {
     const N = api.N, gesp = [], frei = [], nah = [];
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-      if (!platzOk(i, j)) continue;
+      if (!platzOk(i, j) || Math.abs(i - j) > 6) continue; // ganz links/rechts liegt außerhalb des Handy-Bildschirms
       if (api.welt.gesperrt(i, j)) gesp.push([i, j]);
       else if (api.frei(i, j)) { frei.push([i, j]); if (nachbarGebaeude({ x: i, y: j }).length) nah.push([i, j]); }
     }
@@ -138,7 +139,7 @@
   function naschKrume(m, k) {
     const [bx, by] = k.split(",").map(Number), Rr = R();
     const [px, py] = Rr.iso(bx + 0.5, by + 0.5), top = (api.lastTops[k] ?? py - Rr.th() * 2);
-    const [mx, my] = Rr.iso(m.x + 0.5, m.y + 0.5), r = Rr.th() * 0.62;
+    const [mx, my] = Rr.iso(m.x + 0.5, m.y + 0.5), r = Rr.th() * GROSS;
     krumen.push({ typ: "muenze", x0: px, y0: (top + py) / 2, x1: mx, y1: my - r * 0.55, k: 0, l: 0.8 });
     krumen.push({ typ: "text", txt: "nom!", x: mx + r * 0.9, y: my - r * 1.9, l: 0.9 });
   }
@@ -204,7 +205,7 @@
       const g = 1 + (o.glanz || 0) * 1.6, al = 1 - (o.glanz || 0);
       for (let k = 0; k < 7; k++) {
         const a = t * 0.9 + k * Math.PI * 2 / 7, rr = r * (0.42 + 0.1 * Math.sin(t * 2 + k)) * g;
-        ctx.fillStyle = k % 2 ? `rgba(79,224,216,${0.3 * al * auf})` : `rgba(180,140,255,${0.34 * al * auf})`;
+        ctx.fillStyle = k % 2 ? `rgba(79,224,216,${0.4 * al * auf})` : `rgba(180,140,255,${0.45 * al * auf})`;
         ctx.beginPath(); ctx.arc(cx + Math.cos(a) * r * 1.25 * g, cy - r * 0.1 + Math.sin(a) * r * 0.75 * g, rr, 0, 7); ctx.fill();
       }
     }
@@ -236,7 +237,7 @@
     ell(ctx, -r * 0.45, -r * 0.5, r * 0.18, r * 0.1, "rgba(255,255,255,.65)");
 
     // Riesige Kulleraugen
-    const ey = -r * 0.12, ex = r * 0.37, erx = r * 0.31, ery = r * 0.37;
+    const ey = -r * 0.1, ex = r * 0.38, erx = r * 0.34, ery = r * 0.41;
     const offen = o.zu > 0 ? 0.12 : 1;
     const blick = (o.blick || 0) * r * 0.1;
     [-1, 1].forEach(s => {
@@ -245,20 +246,24 @@
       ctx.fillStyle = "#fff"; ctx.strokeStyle = "rgba(43,37,80,.35)"; ctx.lineWidth = Math.max(1, r * 0.05);
       ctx.beginPath(); ctx.ellipse(0, 0, erx, ery, 0, 0, 7); ctx.fill(); ctx.stroke();
       ctx.save(); ctx.beginPath(); ctx.ellipse(0, 0, erx, ery, 0, 0, 7); ctx.clip();
-      const pr = r * (o.verzaubert ? 0.15 : 0.18);
-      const pxo = blick + (o.verzaubert ? r * 0.08 * Math.sin(t * 0.7) : 0), pyo = r * 0.05;
+      const pr = r * (o.verzaubert ? 0.17 : 0.2);
+      const pxo = blick + (o.verzaubert ? r * (0.07 + 0.05 * Math.sin(t * 0.7)) : 0), pyo = r * 0.05;
       ell(ctx, pxo, pyo, pr, pr * 1.08, C.auge);
       ell(ctx, pxo - pr * 0.35, pyo - pr * 0.4, pr * 0.38, pr * 0.38, "#fff");
       ell(ctx, pxo + pr * 0.4, pyo + pr * 0.35, pr * 0.16, pr * 0.16, "#fff");
       if (o.verzaubert) {
-        // schelmischer Blick: halb geschlossenes, schräges Lid
-        ctx.fillStyle = C.mitte; ctx.beginPath();
-        ctx.moveTo(-erx * 1.2, -ery * 1.2); ctx.lineTo(erx * 1.2, -ery * 1.2);
-        ctx.lineTo(erx * 1.2, -ery * (s > 0 ? 0.05 : 0.3)); ctx.lineTo(-erx * 1.2, -ery * (s > 0 ? 0.3 : 0.05)); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = C.schatten; ctx.lineWidth = Math.max(1.2, r * 0.07); ctx.beginPath();
-        ctx.moveTo(-erx * 1.2, -ery * (s > 0 ? 0.05 : 0.3) * 1); ctx.lineTo(erx * 1.2, -ery * (s > 0 ? 0.3 : 0.05)); ctx.stroke();
+        // schelmischer Blick: linkes Auge halb zu (Lid leicht schräg)
+        if (s < 0) {
+          ctx.fillStyle = C.mitte; ctx.beginPath();
+          ctx.moveTo(-erx * 1.2, -ery * 1.2); ctx.lineTo(erx * 1.2, -ery * 1.2); ctx.lineTo(erx * 1.2, -ery * 0.12); ctx.lineTo(-erx * 1.2, -ery * 0.3); ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = C.schatten; ctx.lineWidth = Math.max(1.2, r * 0.07); ctx.beginPath(); ctx.moveTo(-erx * 1.2, -ery * 0.3); ctx.lineTo(erx * 1.2, -ery * 0.12); ctx.stroke();
+        }
       }
       ctx.restore(); ctx.restore();
+      if (o.verzaubert && s > 0 && offen > 0.5) { // hochgezogene Augenbraue
+        ctx.strokeStyle = C.schatten; ctx.lineWidth = Math.max(1.3, r * 0.08); ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(x - erx * 0.7, ey - ery * 1.2); ctx.quadraticCurveTo(x, ey - ery * 1.6 - Math.abs(Math.sin(t * 1.5)) * r * 0.06, x + erx * 0.8, ey - ery * 1.25); ctx.stroke();
+      }
     });
 
     // Mund
@@ -266,8 +271,9 @@
     if (o.verzaubert) {
       // verschmitztes Grinsen
       ctx.strokeStyle = C.auge; ctx.lineWidth = Math.max(1.4, r * 0.075);
-      ctx.beginPath(); ctx.moveTo(-r * 0.2, r * 0.42); ctx.quadraticCurveTo(r * 0.05, r * 0.52, r * 0.26, r * 0.3); ctx.stroke();
-      if (o.kichern > 0) { ell(ctx, r * 0.02, r * 0.46, r * 0.1, r * 0.07, "#ff7aa8"); }
+      ell(ctx, r * 0.12, r * 0.47, r * 0.09, r * 0.11, "#ff7aa8"); // Zunge raus – frech!
+      ctx.beginPath(); ctx.moveTo(-r * 0.22, r * 0.4); ctx.quadraticCurveTo(r * 0.02, r * 0.5, r * 0.28, r * 0.3); ctx.stroke();
+      if (o.kichern > 0) { ell(ctx, r * 0.02, r * 0.5, r * 0.13, r * 0.09, "#ff7aa8"); }
     } else {
       ell(ctx, -r * 0.64, r * 0.3, r * 0.17, r * 0.1, "rgba(255,158,196,.85)");
       ell(ctx, r * 0.64, r * 0.3, r * 0.17, r * 0.1, "rgba(255,158,196,.85)");
@@ -342,9 +348,9 @@
     const liste = [];
     z.liste.forEach(m => {
       const r = lauf(m);
-      if (r.warte > 0 && r.auf === 0) { liste.push({ d: m.x + m.y + 1, f: () => { const [px, py] = Rr.iso(m.x + 0.5, m.y + 0.5); const rr = T0 * 0.62; ell(ctx, px, py, rr * 0.9, rr * 0.3, C.mitte); } }); return; }
+      if (r.warte > 0 && r.auf === 0) { liste.push({ d: m.x + m.y + 1, f: () => { const [px, py] = Rr.iso(m.x + 0.5, m.y + 0.5); const rr = T0 * GROSS; ell(ctx, px, py, rr * 0.9, rr * 0.3, C.mitte); } }); return; }
       liste.push({ d: m.x + m.y + 1, f: () => {
-        const [px, py] = Rr.iso(m.x + 0.5, m.y + 0.5), rr = T0 * 0.62;
+        const [px, py] = Rr.iso(m.x + 0.5, m.y + 0.5), rr = T0 * GROSS;
         let blick = 0;
         if (r.nasch) { const [bx, by] = r.nasch.split(",").map(Number); blick = Math.sign((bx - by) - (m.x - m.y)) || 0; }
         const glanz = r.ent !== null ? Math.min(1, r.ent / 1.2) : 0;
@@ -355,7 +361,7 @@
       } });
     });
     walker.forEach(w => liste.push({ d: w.x + w.y, f: () => {
-      const [px, py] = Rr.iso(w.x, w.y), rr = T0 * 0.48;
+      const [px, py] = Rr.iso(w.x, w.y), rr = T0 * KLEIN;
       const laeuft = w.winken <= 0;
       const hopp = laeuft ? Math.abs(Math.sin(w.phase * 7)) * rr * 0.35 : 0;
       const cy = monster(ctx, px, py, rr, { verzaubert: false, auf: 1, zu: (w.phase % 3.3) < 0.13 ? 1 : 0, blick: w.blick * 0.6, winken: !laeuft, acc: w.acc, phase: w.phase, hopp });
@@ -389,14 +395,14 @@
     const ms = z.liste.slice().sort((a, b) => (b.x + b.y) - (a.x + a.y));
     for (const m of ms) {
       const r = lauf(m); if (r.auf < 0.3) continue;
-      const [px, py] = Rr.iso(m.x + 0.5, m.y + 0.5), rr = T0 * 0.62;
+      const [px, py] = Rr.iso(m.x + 0.5, m.y + 0.5), rr = T0 * GROSS;
       if (Math.hypot(sx - px, sy - (py - rr * 0.85)) < Math.max(26, rr * 1.5)) {
         if (aktiv || r.ent !== null) return true;
         api.sfx("tap"); raetsel(m); return true;
       }
     }
     for (const w of walker.slice().sort((a, b) => (b.x + b.y) - (a.x + a.y))) {
-      const [px, py] = Rr.iso(w.x, w.y), rr = T0 * 0.48;
+      const [px, py] = Rr.iso(w.x, w.y), rr = T0 * KLEIN;
       if (Math.hypot(sx - px, sy - (py - rr * 0.9)) < Math.max(22, rr * 1.6)) {
         if (w.geschenk <= 0) {
           const n = 8 + api.S.stufe * 4;
@@ -472,13 +478,14 @@
   function svg(o = {}) {
     const id = "mg" + (svgNr++), v = !!o.verzaubert;
     const augen = [38, 62].map((x, i) => {
-      const lid = v ? `<path d="M${x - 13} 36 L${x + 13} 36 L${x + 13} ${i ? 49 : 53} L${x - 13} ${i ? 53 : 49} Z" fill="${C.mitte}" clip-path="url(#${id}e${i})"/><path d="M${x - 12} ${i ? 53 : 49} L${x + 12} ${i ? 49 : 53}" stroke="${C.schatten}" stroke-width="2.4" stroke-linecap="round"/>` : "";
+      const lid = v && !i ? `<path d="M${x - 13} 36 L${x + 13} 36 L${x + 13} 50.5 L${x - 13} 48 Z" fill="${C.mitte}" clip-path="url(#${id}e${i})"/><path d="M${x - 12} 48 L${x + 12} 50.5" stroke="${C.schatten}" stroke-width="2.4" stroke-linecap="round"/>`
+        : v ? `<path d="M${x - 8} 36 Q${x} 30 ${x + 9} 35" fill="none" stroke="${C.schatten}" stroke-width="2.6" stroke-linecap="round"/>` : "";
       const px = x + (v ? 3 : 0);
       return `<clipPath id="${id}e${i}"><ellipse cx="${x}" cy="52" rx="11" ry="13"/></clipPath>
         <ellipse cx="${x}" cy="52" rx="11" ry="13" fill="#fff" stroke="rgba(43,37,80,.3)" stroke-width="1.5"/>
         <circle cx="${px}" cy="54" r="${v ? 5.5 : 6.5}" fill="${C.auge}"/><circle cx="${px - 2.2}" cy="51.5" r="2.4" fill="#fff"/><circle cx="${px + 2.4}" cy="56.5" r="1" fill="#fff"/>${lid}`;
     }).join("");
-    const mund = v ? `<path d="M43 69 Q51 73 58 64" fill="none" stroke="${C.auge}" stroke-width="2.6" stroke-linecap="round"/>`
+    const mund = v ? `<ellipse cx="54" cy="71" rx="3.2" ry="4" fill="#ff7aa8"/><path d="M42 69 Q51 73 59 64" fill="none" stroke="${C.auge}" stroke-width="2.6" stroke-linecap="round"/>`
       : `<ellipse cx="27" cy="64" rx="5.5" ry="3.4" fill="${C.backe}" opacity=".9"/><ellipse cx="73" cy="64" rx="5.5" ry="3.4" fill="${C.backe}" opacity=".9"/><path d="M43 65 Q50 78 57 65 Z" fill="${C.auge}"/><ellipse cx="50" cy="70.5" rx="3.4" ry="2" fill="#ff7aa8"/>`;
     const wolke = v ? `<circle cx="18" cy="40" r="11" fill="${C.lila}" opacity=".35"/><circle cx="84" cy="36" r="12" fill="${C.tuerkis}" opacity=".35"/><circle cx="82" cy="74" r="9" fill="${C.lila}" opacity=".3"/><circle cx="16" cy="76" r="9" fill="${C.tuerkis}" opacity=".3"/>
       <path d="M86 18l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#c9a6ff"/><path d="M14 20l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z" fill="#7ff3ff"/><path d="M90 56l1.2 3 3 1.2-3 1.2-1.2 3-1.2-3-3-1.2 3-1.2z" fill="#fff"/>` : "";
