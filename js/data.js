@@ -24,19 +24,20 @@ window.LC_DATA = {
   ],
 
   // Mega-Turm: steht in der Mitte der Insel und wächst Stufe für Stufe.
+  // bausteine = zusätzlich nötige Bausteine (gibt es fürs Entzaubern von Sandmonstern und aus Aufträgen).
   turm: {
     feld: [5, 5],
     stufen: [
       { kosten: 1200, titel: "Fundament aus Goldsand" },
       { kosten: 3200, titel: "Erdgeschoss mit Sprudel-Automat" },
-      { kosten: 5600, titel: "Der Pizza-Stock" },
-      { kosten: 8800, titel: "Kamel-Parkhaus" },
-      { kosten: 12800, titel: "Die Spaghetti-Etage" },
-      { kosten: 17600, titel: "Rutsche nach ganz unten" },
-      { kosten: 24000, titel: "Fenster mit Wüstenblick" },
-      { kosten: 32000, titel: "Der Burger-Balkon" },
-      { kosten: 41600, titel: "Wolken-Lounge" },
-      { kosten: 56000, titel: "Höher als jeder Turm der Welt!" }
+      { kosten: 5600, titel: "Der Pizza-Stock", bausteine: 2 },
+      { kosten: 8800, titel: "Kamel-Parkhaus", bausteine: 3 },
+      { kosten: 12800, titel: "Die Spaghetti-Etage", bausteine: 4 },
+      { kosten: 17600, titel: "Rutsche nach ganz unten", bausteine: 5 },
+      { kosten: 24000, titel: "Fenster mit Wüstenblick", bausteine: 6 },
+      { kosten: 32000, titel: "Der Burger-Balkon", bausteine: 8 },
+      { kosten: 41600, titel: "Wolken-Lounge", bausteine: 10 },
+      { kosten: 56000, titel: "Höher als jeder Turm der Welt!", bausteine: 12 }
     ]
   },
 
