@@ -1026,8 +1026,9 @@
     const kTex = W.tex(kcv); kTex.wrapS = kTex.wrapT = THREE.RepeatWrapping; kTex.repeat.set(2, 2);
 
     const R = 0.5;
-    const mKoerper = std("#ffffff", { map: kTex, vertexColors: true, roughness: 0.92, emissive: W.farbe("#ff9a1a"), emissiveIntensity: 0.05 });
-    const mHand = std(SAND.koerperMitte, { map: kTex, roughness: 0.9, emissive: W.farbe("#ff9a1a"), emissiveIntensity: 0.05 });
+    // sandig-weiche Oberfläche: Körnung als Farbe und Relief, warmer Schimmer an den Rändern (wie Licht, das durch Sand scheint)
+    const mKoerper = mitRand(std("#ffffff", { map: kTex, bumpMap: kTex, bumpScale: 0.022, vertexColors: true, roughness: 0.92, emissive: W.farbe("#ff9a1a"), emissiveIntensity: 0.06 }), W.farbe("#ffb257"), 0.36);
+    const mHand = mitRand(std(SAND.koerperMitte, { map: kTex, bumpMap: kTex, bumpScale: 0.022, roughness: 0.9, emissive: W.farbe("#ff9a1a"), emissiveIntensity: 0.06 }), W.farbe("#ffb257"), 0.32);
     const mHuegel = std("#ffffff", { map: kTex, vertexColors: true, roughness: 1 });
 
     const sprung = new THREE.Group(); root.add(sprung);        // für Auftauchen/Hüpfen
@@ -1056,7 +1057,9 @@
     [-1, 1].forEach(s => { const f = mesh(kugel(0.11, 14, 10), mHand, s * 0.2, -R * 0.84, 0.2); f.scale.set(1.1, 0.6, 1.2); koerper.add(f); });
 
     // Riesige Kulleraugen (3D)
-    const mWeiss = std("#ffffff", { roughness: 0.25 }), mIris = std("#5a3a8a", { roughness: 0.25 }), mGlanz = merk(new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    // glänzende Augen mit Klarlack: spiegeln den Abendhimmel
+    const glasAuge = hex => merk(new THREE.MeshPhysicalMaterial({ color: W.farbe(hex), roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.2 }));
+    const mWeiss = glasAuge("#ffffff"), mIris = glasAuge("#5a3a8a"), mGlanz = merk(new THREE.MeshBasicMaterial({ color: 0xffffff }));
     const augen = [];
     [-1, 1].forEach(s => {
       const a = new THREE.Group(); a.position.set(s * 0.2, 0.13, R * 0.78); a.rotation.y = s * 0.3; koerper.add(a);
@@ -1272,6 +1275,12 @@
       T += dt;
       const a = root.anim; a.t += dt * a.tempo;
       P[a.name](a.t);
+      // bei Bewegung rieselt feiner Sand vom Körper
+      if (a.name !== "sitzen" && root.visible && Math.random() < dt * 9) {
+        const w = Math.random() * TAU, h = 0.2 + Math.random() * 0.5;
+        sand.emit({ x: Math.cos(w) * R * 0.95, y: koerper.position.y + sprung.position.y + h - 0.35, z: Math.sin(w) * R * 0.85, vx: Math.cos(w) * 0.2, vy: -0.1, vz: Math.sin(w) * 0.2,
+          farbe: [SAND.hell, SAND.mitte, SAND.glanz][Math.floor(Math.random() * 3)], groesse: 0.025 + Math.random() * 0.025, leben: 0.6 + Math.random() * 0.4, schwerkraft: 4, typ: 0 });
+      }
       // Entzaubern: Effekte zeitgesteuert
       if (entzT >= 0) {
         const vorher = entzT; entzT += dt * a.tempo;
