@@ -1,0 +1,461 @@
+/* LeonCity – Turm-Feier in 3D (nur in besonderen Momenten).
+ * window.LC_TURM3D.zeige(stufe, titel) -> Promise (löst nach dem Schließen auf, nie reject).
+ * three.js r128 wird erst beim ersten Aufruf geladen. Ohne Netz / ohne WebGL: Promise löst sofort auf,
+ * das Spiel zeigt dann einfach die bekannte 2D-Feier. */
+(function () {
+  "use strict";
+  var THREE_URL = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";
+  var LADE_TIMEOUT = 5000;
+  var ladeVersprechen = null, laeuft = null;
+
+  function ladeThree() {
+    if (window.THREE && window.THREE.WebGLRenderer) return Promise.resolve(window.THREE);
+    if (ladeVersprechen) return ladeVersprechen;
+    ladeVersprechen = new Promise(function (ok, fehl) {
+      var s = document.createElement("script");
+      s.src = THREE_URL; s.async = true; s.crossOrigin = "anonymous";
+      s.onload = function () { window.THREE ? ok(window.THREE) : fehl(new Error("kein THREE")); };
+      s.onerror = function () { s.remove(); ladeVersprechen = null; fehl(new Error("laden fehlgeschlagen")); };
+      document.head.appendChild(s);
+    });
+    return ladeVersprechen;
+  }
+  function mitTimeout(p, ms) {
+    return new Promise(function (ok, fehl) {
+      var id = setTimeout(function () { fehl(new Error("timeout")); }, ms);
+      p.then(function (v) { clearTimeout(id); ok(v); }, function (e) { clearTimeout(id); fehl(e); });
+    });
+  }
+  function sfx(n) { try { window.LC_AUDIO && window.LC_AUDIO.sfx(n); } catch (e) {} }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+
+  var CSS = "" +
+    "#lc3d{position:fixed;inset:0;z-index:2147483000;background:#ffcf6b;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;animation:lc3dEin .35s ease-out}" +
+    "#lc3d canvas{position:absolute;inset:0;width:100%;height:100%;display:block}" +
+    "#lc3d .t3-oben{position:absolute;left:0;right:0;top:calc(30px + env(safe-area-inset-top));text-align:center;padding:0 16px;pointer-events:none;opacity:0}" +
+    "#lc3d.text .t3-oben{opacity:1}" +
+    "#lc3d .t3-gross{font:700 46px/1.02 Fredoka,system-ui,sans-serif;color:#fff;letter-spacing:.5px;text-shadow:0 3px 0 #0b7a76,0 0 2px #0b7a76,0 6px 18px rgba(11,122,118,.55)}" +
+    "#lc3d.text .t3-gross{animation:lc3dPop .6s cubic-bezier(.2,1.6,.4,1) both}" +
+    "#lc3d .t3-titel{display:inline-block;margin-top:12px;background:linear-gradient(180deg,#ffe58a,#ffc531);color:#063b3a;border:3px solid #fff;border-radius:99px;padding:7px 18px;font:700 21px Fredoka,system-ui,sans-serif;box-shadow:0 4px 0 rgba(217,154,18,.9),0 8px 22px rgba(255,93,143,.35)}" +
+    "#lc3d.text .t3-titel{animation:lc3dPop .6s .25s cubic-bezier(.2,1.6,.4,1) both}" +
+    "#lc3d .t3-meter{margin-top:12px;font:600 19px Fredoka,system-ui,sans-serif;color:#fff;text-shadow:0 2px 0 #0b7a76,0 0 10px rgba(11,122,118,.6)}" +
+    "#lc3d .t3-meter b{color:#ffe58a;font-size:24px}" +
+    "#lc3d.text .t3-meter{animation:lc3dPop .6s .5s cubic-bezier(.2,1.6,.4,1) both}" +
+    "#lc3d .t3-unten{position:absolute;left:0;right:0;bottom:calc(28px + env(safe-area-inset-bottom));display:flex;justify-content:center;padding:0 16px;opacity:0;pointer-events:none;transition:opacity .3s}" +
+    "#lc3d.knopf-da .t3-unten{opacity:1;pointer-events:auto}" +
+    "#lc3d .t3-knopf{border:3px solid #fff;border-radius:20px;padding:15px 34px;background:linear-gradient(180deg,#ffd75e,#ffc531);color:#063b3a;font:700 22px Fredoka,system-ui,sans-serif;box-shadow:0 5px 0 #d99a12,0 10px 24px rgba(11,122,118,.35);animation:lc3dWipp 1.2s ease-in-out infinite}" +
+    "#lc3d .t3-knopf:active{transform:translateY(3px);box-shadow:0 2px 0 #d99a12}" +
+    "#lc3d .t3-tipp{position:absolute;right:14px;bottom:calc(12px + env(safe-area-inset-bottom));font:600 13px Fredoka,system-ui,sans-serif;color:rgba(255,255,255,.9);text-shadow:0 1px 2px rgba(11,122,118,.8);pointer-events:none;transition:opacity .3s}" +
+    "#lc3d.knopf-da .t3-tipp{opacity:0}" +
+    "#lc3d.weg{animation:lc3dAus .35s ease-in forwards}" +
+    "@keyframes lc3dEin{from{opacity:0}}@keyframes lc3dAus{to{opacity:0}}" +
+    "@keyframes lc3dPop{from{opacity:0;transform:scale(.4)}}" +
+    "@keyframes lc3dWipp{50%{transform:scale(1.06)}}";
+
+  function cssEinmal() {
+    if (document.getElementById("lc3d-css")) return;
+    var st = document.createElement("style"); st.id = "lc3d-css"; st.textContent = CSS; document.head.appendChild(st);
+  }
+
+  function leinwand(w, h, mal) { var c = document.createElement("canvas"); c.width = w; c.height = h; mal(c.getContext("2d"), w, h); return c; }
+
+  function zeige(stufe, titel) {
+    if (laeuft) return laeuft;
+    stufe = Math.max(1, Math.min(10, stufe | 0 || 1));
+    laeuft = mitTimeout(ladeThree(), LADE_TIMEOUT)
+      .then(function (THREE) { return spiele(THREE, stufe, titel); })
+      .catch(function (e) { try { console.info("LeonCity: 3D-Feier übersprungen (" + (e && e.message) + ")"); } catch (x) {} return false; })
+      .then(function (r) { laeuft = null; return r; });
+    return laeuft;
+  }
+
+  function spiele(THREE, stufe, titel) {
+    return new Promise(function (fertig) {
+      cssEinmal();
+      var finale = stufe >= 10;
+      var meter = stufe * 85;
+
+      // ---------- DOM ----------
+      var ov = document.createElement("div"); ov.id = "lc3d";
+      ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "Turm-Feier");
+      ov.innerHTML =
+        '<div class="t3-oben"><div class="t3-gross">' + (finale ? "Höher als jeder<br>Turm der Welt!" : "Etage " + stufe + " fertig!") + "</div>" +
+        '<div class="t3-titel">' + (finale ? "Etage 10 fertig! 🏆" : esc(titel)) + "</div>" +
+        '<div class="t3-meter">Dein Turm ist jetzt <b>' + meter + " Meter</b> hoch</div></div>" +
+        '<div class="t3-unten"><button class="t3-knopf" type="button">Weiter bauen!</button></div>' +
+        '<div class="t3-tipp">Tippen zum Überspringen</div>';
+      var cv = document.createElement("canvas");
+      ov.insertBefore(cv, ov.firstChild);
+
+      var renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: false, powerPreference: "high-performance" });
+      } catch (e) { fertig(false); return; }
+      document.body.appendChild(ov);
+
+      var W = innerWidth, H = innerHeight;
+      renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+      renderer.setSize(W, H, false);
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+
+      var weg = [];   // alles, was am Ende dispose() braucht
+      function merk(x) { weg.push(x); return x; }
+      function farbe(hex) { return new THREE.Color(hex).convertSRGBToLinear(); }
+      function std(o) { return merk(new THREE.MeshStandardMaterial(o)); }
+
+      var scene = new THREE.Scene();
+      var camera = new THREE.PerspectiveCamera(52, W / H, 0.5, 2500);
+      scene.fog = new THREE.Fog(farbe("#ffd9b0"), 260, 1300);
+
+      // ---------- Himmel: Blau -> Rosa -> Gold, mit Sonnenglanz ----------
+      var sonnenRicht = new THREE.Vector3(-0.55, 0.11, -0.83).normalize();
+      function himmelMat(linear) {
+        return merk(new THREE.ShaderMaterial({
+          side: THREE.BackSide, depthWrite: false, fog: false,
+          uniforms: { uSonne: { value: sonnenRicht }, uLin: { value: linear ? 1 : 0 } },
+          vertexShader: "varying vec3 vP; void main(){ vP = normalize((modelMatrix*vec4(position,1.0)).xyz - cameraPosition); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }",
+          fragmentShader: [
+            "uniform vec3 uSonne; uniform float uLin; varying vec3 vP;",
+            "void main(){",
+            " vec3 d = normalize(vP); float h = d.y;",
+            " vec3 gold = vec3(1.0,0.80,0.40); vec3 rosa = vec3(1.0,0.62,0.76); vec3 blau = vec3(0.26,0.58,0.93); vec3 hell = vec3(1.0,0.93,0.70);",
+            " vec3 c = mix(gold, rosa, smoothstep(0.0, 0.16, h));",
+            " c = mix(c, blau, smoothstep(0.14, 0.62, h));",
+            " c = mix(c, hell, smoothstep(0.02, -0.06, h));",
+            " float s = max(dot(d, uSonne), 0.0);",
+            " c += vec3(1.0,0.75,0.35) * pow(s, 10.0) * 0.45 + vec3(1.0,0.95,0.8) * pow(s, 120.0) * 0.6;",
+            " c = min(c, vec3(1.0));",
+            " if (uLin > 0.5) c = pow(c, vec3(2.2));",
+            " gl_FragColor = vec4(c, 1.0);",
+            "}"].join("\n")
+        }));
+      }
+      var himmelGeo = merk(new THREE.SphereGeometry(1500, 24, 16));
+      scene.add(new THREE.Mesh(himmelGeo, himmelMat(false)));
+
+      // Umgebungs-Reflexion (damit das Gold glänzt)
+      try {
+        var envScene = new THREE.Scene();
+        envScene.add(new THREE.Mesh(himmelGeo, himmelMat(true)));
+        var envMeer = new THREE.Mesh(merk(new THREE.CircleGeometry(1400, 8)), merk(new THREE.MeshBasicMaterial({ color: farbe("#2fd3c6") })));
+        envMeer.rotation.x = -Math.PI / 2; envMeer.position.y = -40; envScene.add(envMeer);
+        var pmrem = new THREE.PMREMGenerator(renderer);
+        var envRT = merk(pmrem.fromScene(envScene, 0, 1, 2000));
+        scene.environment = envRT.texture;
+        pmrem.dispose();
+      } catch (e) {}
+
+      // Sonne
+      var sonneTex = merk(new THREE.CanvasTexture(leinwand(128, 128, function (g, w) {
+        var r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+        r.addColorStop(0, "rgba(255,255,245,1)"); r.addColorStop(0.22, "rgba(255,246,200,1)"); r.addColorStop(0.32, "rgba(255,214,110,.75)"); r.addColorStop(1, "rgba(255,190,120,0)");
+        g.fillStyle = r; g.fillRect(0, 0, w, w);
+      })));
+      var sonne = new THREE.Sprite(merk(new THREE.SpriteMaterial({ map: sonneTex, fog: false, depthWrite: false, transparent: true })));
+      sonne.position.copy(sonnenRicht).multiplyScalar(1200); sonne.scale.set(260, 260, 1); scene.add(sonne);
+
+      // Wölkchen
+      var wolkeTex = merk(new THREE.CanvasTexture(leinwand(128, 64, function (g) {
+        [[34, 40, 22], [60, 30, 26], [88, 38, 22], [64, 44, 20]].forEach(function (b) {
+          var r = g.createRadialGradient(b[0], b[1], 0, b[0], b[1], b[2]);
+          r.addColorStop(0, "rgba(255,255,255,.95)"); r.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = r; g.fillRect(0, 0, 128, 64);
+        });
+      })));
+      for (var w = 0; w < 9; w++) {
+        var wm = merk(new THREE.SpriteMaterial({ map: wolkeTex, fog: false, depthWrite: false, transparent: true, opacity: 0.85, color: w % 2 ? 0xffffff : 0xffe1ec }));
+        var wo = new THREE.Sprite(wm); var wa = w / 9 * Math.PI * 2 + 0.3;
+        wo.position.set(Math.cos(wa) * 700, 70 + (w * 37 % 160), Math.sin(wa) * 700);
+        var ws = 160 + (w * 53 % 120); wo.scale.set(ws, ws / 2, 1); scene.add(wo);
+      }
+
+      // ---------- Licht ----------
+      scene.add(new THREE.HemisphereLight(farbe("#cfe8ff"), farbe("#ffe6a8"), 0.75));
+      var sonnenLicht = new THREE.DirectionalLight(farbe("#ffe2a8"), 2.1);
+      sonnenLicht.position.copy(sonnenRicht).multiplyScalar(100).add(new THREE.Vector3(0, 60, 0));
+      scene.add(sonnenLicht);
+      var fuell = new THREE.DirectionalLight(farbe("#ffd0e6"), 0.6); fuell.position.set(60, 40, 70); scene.add(fuell);
+
+      // ---------- Meer, Lagune, Insel ----------
+      var meer = new THREE.Mesh(merk(new THREE.CircleGeometry(1400, 48)), std({ color: farbe("#14c4c0"), roughness: 0.12, metalness: 0.15, envMapIntensity: 1.1 }));
+      meer.rotation.x = -Math.PI / 2; meer.position.y = -0.6; scene.add(meer);
+      var lagune = new THREE.Mesh(merk(new THREE.CircleGeometry(52, 40)), std({ color: farbe("#6ff0e0"), roughness: 0.2, metalness: 0.05, transparent: true, opacity: 0.9 }));
+      lagune.rotation.x = -Math.PI / 2; lagune.position.y = -0.45; scene.add(lagune);
+      var insel = new THREE.Mesh(merk(new THREE.CylinderGeometry(38, 42, 1.2, 40)), std({ color: farbe("#ffe9b0"), roughness: 0.95 }));
+      insel.position.y = -0.4; scene.add(insel);
+      var platz = new THREE.Mesh(merk(new THREE.CylinderGeometry(12, 12.5, 0.4, 32)), std({ color: farbe("#ffffff"), roughness: 0.6 }));
+      platz.position.y = 0.3; scene.add(platz);
+      var becken = new THREE.Mesh(merk(new THREE.RingGeometry(9.2, 11, 32)), std({ color: farbe("#3fe0e6"), roughness: 0.1, metalness: 0.2 }));
+      becken.rotation.x = -Math.PI / 2; becken.position.y = 0.52; scene.add(becken);
+
+      // ---------- Kleine weiße Hochhäuser ----------
+      var fensterTex = merk(new THREE.CanvasTexture(leinwand(64, 64, function (g) {
+        g.fillStyle = "#ffffff"; g.fillRect(0, 0, 64, 64);
+        g.fillStyle = "#8fe3ea";
+        for (var y = 6; y < 64; y += 16) for (var x = 5; x < 64; x += 16) g.fillRect(x, y, 9, 8);
+      })));
+      fensterTex.wrapS = fensterTex.wrapT = THREE.RepeatWrapping; fensterTex.encoding = THREE.sRGBEncoding;
+      var hausGeo = merk(new THREE.BoxGeometry(1, 1, 1));
+      var dachGold = std({ color: farbe("#ffc531"), metalness: 0.85, roughness: 0.3 });
+      var dachTurk = std({ color: farbe("#16b5b0"), metalness: 0.2, roughness: 0.4 });
+      var hausMats = {};
+      function hausMat(rx, ry) {
+        var k = rx + "x" + ry; if (hausMats[k]) return hausMats[k];
+        var t = merk(fensterTex.clone()); t.needsUpdate = true; t.repeat.set(rx, ry);
+        return (hausMats[k] = std({ map: t, roughness: 0.45, metalness: 0.05 }));
+      }
+      var haeuser = [[16, 0.4, 3.2, 9], [18, 1.3, 2.6, 6], [21, 2.2, 3.6, 13], [17, 3.0, 2.8, 7], [24, 3.7, 3.4, 11], [19, 4.4, 2.6, 5.5], [22, 5.1, 3.8, 15], [17, 5.8, 3, 8], [26, 0.9, 2.8, 7], [27, 4.9, 3, 9.5]];
+      haeuser.forEach(function (h, i) {
+        var bx = h[2], hh = h[3];
+        var m = new THREE.Mesh(hausGeo, hausMat(Math.max(1, Math.round(bx / 1.6)), Math.max(1, Math.round(hh / 1.6))));
+        m.scale.set(bx, hh, bx); m.position.set(Math.cos(h[1]) * h[0], hh / 2 + 0.2, Math.sin(h[1]) * h[0]); m.rotation.y = h[1]; scene.add(m);
+        var d = new THREE.Mesh(hausGeo, i % 2 ? dachGold : dachTurk);
+        d.scale.set(bx * 0.6, 0.6, bx * 0.6); d.position.set(m.position.x, hh + 0.5, m.position.z); d.rotation.y = h[1]; scene.add(d);
+      });
+
+      // ---------- Palmen ----------
+      var stammGeo = merk(new THREE.CylinderGeometry(0.22, 0.34, 1, 6)); stammGeo.translate(0, 0.5, 0);
+      var stammMat = std({ color: farbe("#f0c878"), roughness: 0.9 });
+      var blattGeo = merk(new THREE.ConeGeometry(0.75, 3.6, 4)); blattGeo.translate(0, 1.8, 0); blattGeo.scale(1, 1, 0.25);
+      var blattMat = std({ color: farbe("#2fd27a"), roughness: 0.6, flatShading: true });
+      for (var p = 0; p < 16; p++) {
+        var pa = p / 16 * Math.PI * 2 + (p % 3) * 0.17, pr = 31 + (p % 4) * 1.6, ph = 4.2 + (p % 3) * 0.9;
+        var palme = new THREE.Group();
+        var stamm = new THREE.Mesh(stammGeo, stammMat); stamm.scale.set(1, ph, 1); stamm.rotation.z = 0.12 * (p % 2 ? 1 : -1); palme.add(stamm);
+        var krone = new THREE.Group(); krone.position.set(-Math.sin(stamm.rotation.z) * ph, ph, 0);
+        for (var b = 0; b < 6; b++) {
+          var bl = new THREE.Mesh(blattGeo, blattMat); bl.rotation.order = "YXZ"; bl.rotation.y = b / 6 * Math.PI * 2; bl.rotation.x = 1.15 + (b % 2) * 0.25; krone.add(bl);
+        }
+        palme.add(krone);
+        palme.position.set(Math.cos(pa) * pr, 0.1, Math.sin(pa) * pr); palme.rotation.y = -pa;
+        scene.add(palme);
+      }
+
+      // ---------- Der goldene Mega-Turm ----------
+      var turm = new THREE.Group(); scene.add(turm);
+      var goldMat = std({ color: farbe("#ffc531"), metalness: 0.95, roughness: 0.22, envMapIntensity: 1.25 });
+      var goldHell = std({ color: farbe("#ffe58a"), metalness: 0.8, roughness: 0.3 });
+      var glasMat = std({ color: farbe("#bff6ff"), emissive: farbe("#5fe6f0"), emissiveIntensity: 0.35, metalness: 0.4, roughness: 0.08 });
+      var neuMat = std({ color: farbe("#ffd75e"), metalness: 0.9, roughness: 0.2, emissive: farbe("#ffb020"), emissiveIntensity: 0.0, envMapIntensity: 1.3 });
+      var sockel1 = new THREE.Mesh(merk(new THREE.CylinderGeometry(7.6, 8.2, 1.2, 12)), goldHell); sockel1.position.y = 1.0; turm.add(sockel1);
+      var sockel2 = new THREE.Mesh(merk(new THREE.CylinderGeometry(6.2, 6.6, 1.2, 12)), std({ color: farbe("#ffffff"), roughness: 0.4 })); sockel2.position.y = 2.2; turm.add(sockel2);
+      var SEG = 7, y0 = 2.8, y = y0;
+      function radius(i) { return 4.7 - i * 0.29; }
+      for (var i = 0; i < stufe; i++) {
+        var rb = radius(i), rt = radius(i) - 0.22;
+        var seg = new THREE.Mesh(merk(new THREE.CylinderGeometry(rt, rb, SEG, 12)), i === stufe - 1 ? neuMat : goldMat);
+        seg.position.y = y + SEG / 2; turm.add(seg);
+        [0.3, 0.62].forEach(function (f) {
+          var rr = rb + (rt - rb) * f + 0.06;
+          var band = new THREE.Mesh(merk(new THREE.CylinderGeometry(rr, rr, 1.15, 12, 1, true)), glasMat);
+          band.position.y = y + SEG * f; turm.add(band);
+        });
+        var kante = new THREE.Mesh(merk(new THREE.CylinderGeometry(rt + 0.45, rt + 0.45, 0.4, 12)), goldHell);
+        kante.position.y = y + SEG - 0.1; turm.add(kante);
+        y += SEG;
+      }
+      var dachY = y;
+      // Spitze
+      var rTop = radius(stufe) - 0.1;
+      var krone1 = new THREE.Mesh(merk(new THREE.CylinderGeometry(rTop * 0.55, rTop, 2.4, 12)), goldMat); krone1.position.y = dachY + 1.2; turm.add(krone1);
+      var spitze = new THREE.Mesh(merk(new THREE.ConeGeometry(rTop * 0.5, 9 + stufe * 0.5, 12)), goldHell);
+      var spitzH = 9 + stufe * 0.5; spitze.position.y = dachY + 2.4 + spitzH / 2; turm.add(spitze);
+      var nadel = new THREE.Mesh(merk(new THREE.CylinderGeometry(0.06, 0.12, 5, 6)), goldHell); nadel.position.y = dachY + 2.4 + spitzH + 2.2; turm.add(nadel);
+      var spitzeY = dachY + 2.4 + spitzH + 4.8;
+      var glanzTex = merk(new THREE.CanvasTexture(leinwand(128, 128, function (g) {
+        var r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+        r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(0.18, "rgba(255,240,170,.95)"); r.addColorStop(0.45, "rgba(255,200,80,.35)"); r.addColorStop(1, "rgba(255,180,60,0)");
+        g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+        g.fillStyle = "rgba(255,255,255,.8)"; g.fillRect(62, 4, 4, 120); g.fillRect(4, 62, 120, 4);
+      })));
+      var glanz = new THREE.Sprite(merk(new THREE.SpriteMaterial({ map: glanzTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })));
+      glanz.position.y = spitzeY; glanz.scale.set(9, 9, 1); turm.add(glanz);
+      var spitzLicht = new THREE.PointLight(farbe("#ffe08a"), 2.2, 40, 2); spitzLicht.position.y = spitzeY - 1; turm.add(spitzLicht);
+      var turmH = spitzeY;
+
+      // Leon ganz oben (nur Finale)
+      var leon = null;
+      if (finale && window.LC_FIGUREN && window.LC_FIGUREN.leon) {
+        var lc = document.createElement("canvas"); lc.width = lc.height = 256;
+        var leonTex = merk(new THREE.CanvasTexture(lc)); leonTex.encoding = THREE.sRGBEncoding;
+        var img = new Image();
+        img.onload = function () {
+          var g = lc.getContext("2d");
+          g.beginPath(); g.arc(128, 128, 124, 0, 7); g.fillStyle = "#ffffff"; g.fill();
+          g.save(); g.beginPath(); g.arc(128, 128, 114, 0, 7); g.clip(); g.drawImage(img, 14, 14, 228, 228); g.restore();
+          g.lineWidth = 10; g.strokeStyle = "#ffc531"; g.beginPath(); g.arc(128, 128, 118, 0, 7); g.stroke();
+          leonTex.needsUpdate = true; if (leon) leon.visible = true;
+        };
+        img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(window.LC_FIGUREN.leon.svg.replace("<svg ", '<svg width="256" height="256" '));
+        leon = new THREE.Sprite(merk(new THREE.SpriteMaterial({ map: leonTex, depthWrite: false, transparent: true, fog: false })));
+        leon.visible = false; leon.scale.set(9, 9, 1); leon.position.y = spitzeY + 6.5; turm.add(leon);
+        turmH = spitzeY + 11;
+      }
+
+      // ---------- Feuerwerk ----------
+      var MAXP = finale ? 3200 : 1800;
+      var fPos = new Float32Array(MAXP * 3), fVel = new Float32Array(MAXP * 3), fCol = new Float32Array(MAXP * 3);
+      var fA = new Float32Array(MAXP), fS = new Float32Array(MAXP), fL = new Float32Array(MAXP), fL0 = new Float32Array(MAXP), fTyp = new Uint8Array(MAXP);
+      var naechstFrei = 0;
+      var fGeo = merk(new THREE.BufferGeometry());
+      var aPos = new THREE.BufferAttribute(fPos, 3), aCol = new THREE.BufferAttribute(fCol, 3), aA = new THREE.BufferAttribute(fA, 1), aS = new THREE.BufferAttribute(fS, 1);
+      [aPos, aCol, aA, aS].forEach(function (a) { a.setUsage(THREE.DynamicDrawUsage); });
+      fGeo.setAttribute("position", aPos); fGeo.setAttribute("aColor", aCol); fGeo.setAttribute("aAlpha", aA); fGeo.setAttribute("aSize", aS);
+      var fMat = merk(new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, fog: false,
+        uniforms: { uScale: { value: 1 } },
+        vertexShader: "uniform float uScale; attribute vec3 aColor; attribute float aAlpha; attribute float aSize; varying vec3 vC; varying float vA;" +
+          "void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0); gl_Position = projectionMatrix*mv; gl_PointSize = max(1.0, aSize*uScale/-mv.z); vC = aColor; vA = aAlpha; }",
+        fragmentShader: "varying vec3 vC; varying float vA; void main(){ float d = length(gl_PointCoord-0.5); if (d > 0.5 || vA <= 0.0) discard;" +
+          " float a = smoothstep(0.5, 0.15, d); vec3 c = mix(vC, vec3(1.0), smoothstep(0.22, 0.0, d)*0.7); gl_FragColor = vec4(c, a*vA); }"
+      }));
+      var funken = new THREE.Points(fGeo, fMat); funken.frustumCulled = false; scene.add(funken);
+      var PALETTE = ["#ff5d8f", "#ffd166", "#3fe8ff", "#ffffff", "#7dff8a", "#c79bff", "#ff9a3c"].map(function (h) { var c = new THREE.Color(h); return [c.r, c.g, c.b]; });
+      function neuerFunke(x, y, z, vx, vy, vz, c, life, size, typ) {
+        var i = naechstFrei; naechstFrei = (naechstFrei + 1) % MAXP;
+        fPos[i * 3] = x; fPos[i * 3 + 1] = y; fPos[i * 3 + 2] = z;
+        fVel[i * 3] = vx; fVel[i * 3 + 1] = vy; fVel[i * 3 + 2] = vz;
+        fCol[i * 3] = c[0]; fCol[i * 3 + 1] = c[1]; fCol[i * 3 + 2] = c[2];
+        fL[i] = fL0[i] = life; fS[i] = size; fA[i] = 1; fTyp[i] = typ || 0;
+        return i;
+      }
+      var raketen = [];
+      function rakete(groesse) {
+        var a = Math.random() * Math.PI * 2, r = 8 + Math.random() * 22;
+        var zx = Math.cos(a) * r, zz = Math.sin(a) * r, zy = turmH * (0.75 + Math.random() * 0.45) + 6;
+        raketen.push({ x: zx * 0.6, y: 0.5, z: zz * 0.6, zx: zx, zy: zy, zz: zz, t: 0, dauer: 0.75 + Math.random() * 0.3, g: groesse || 1 });
+      }
+      function knall(x, y, z, g) {
+        var c1 = PALETTE[(Math.random() * PALETTE.length) | 0], c2 = PALETTE[(Math.random() * PALETTE.length) | 0];
+        var n = Math.round((finale ? 130 : 100) * g), sp = (9 + Math.random() * 5) * Math.sqrt(g) * Math.max(1, turmH / 60);
+        var ring = Math.random() < 0.3;
+        for (var k = 0; k < n; k++) {
+          var u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u);
+          var dx = s * Math.cos(th), dy = u, dz = s * Math.sin(th), v = ring ? sp : sp * (0.55 + Math.random() * 0.45);
+          if (ring) { dx = Math.cos(k / n * Math.PI * 2); dy = Math.sin(k / n * Math.PI * 2); dz = 0.2 * (Math.random() - 0.5); }
+          neuerFunke(x, y, z, dx * v, dy * v, dz * v, k % 3 ? c1 : c2, 1.5 + Math.random() * 0.8, 1.6 + Math.random() * 0.8, 1);
+        }
+        neuerFunke(x, y, z, 0, 0, 0, [1, 1, 0.9], 0.35, 14 * g, 2); // Blitz
+      }
+
+      // ---------- Kamera-Flug ----------
+      var FLUG = finale ? 6.6 : 5.4, TEXT_AB = FLUG - 0.5, KNOPF_AB = FLUG + 0.5;
+      var aspekt = W / H, vfov = camera.fov * Math.PI / 180;
+      function endAbstand() {
+        var hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspekt);
+        var brauchV = (turmH * 1.12) / (2 * Math.tan(vfov / 2));
+        var brauchH = 30 / (2 * Math.tan(hfov / 2));
+        return Math.max(42, brauchV * 1.25, brauchH * 0.9);
+      }
+      var DEND = endAbstand(), A0 = 0.95;
+      function glatt(k) { return k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k); }
+      function sanft(k) { return k < 0 ? 0 : k > 1 ? 1 : 1 - Math.pow(1 - k, 3); }
+      var blick = new THREE.Vector3();
+      function setzeKamera(t) {
+        var p = Math.min(1, t / FLUG), k = glatt(p);
+        var a = A0 + k * Math.PI * 1.8 + Math.max(0, t - FLUG) * 0.07;
+        var r = 13 + (DEND - 13) * Math.pow(k, 1.6);
+        var hoch = 1.6 + (turmH * 0.78 + 6 - 1.6) * sanft(p * 1.05);
+        hoch = hoch - Math.max(0, k - 0.75) * 4 * (turmH * 0.12);
+        camera.position.set(Math.cos(a) * r, hoch, Math.sin(a) * r);
+        var zielY = turmH * (0.42 + 0.2 * k) + (1 - k) * 4;
+        blick.set(0, zielY, 0);
+        camera.lookAt(blick);
+      }
+
+      // ---------- Schleife ----------
+      var start = performance.now(), letzte = start, raf = 0, zeitVersatz = 0, textDa = false, knopfDa = false, zu = false;
+      var naechsteRakete = FLUG - 1.4, raketenAus = FLUG + (finale ? 60 : 40);
+      function groesse() {
+        W = innerWidth; H = innerHeight; renderer.setSize(W, H, false);
+        camera.aspect = W / H; aspekt = camera.aspect; camera.updateProjectionMatrix(); DEND = endAbstand();
+        fMat.uniforms.uScale.value = renderer.getDrawingBufferSize(new THREE.Vector2()).y / (2 * Math.tan(vfov / 2));
+      }
+      groesse();
+      addEventListener("resize", groesse);
+
+      function bild(jetzt) {
+        if (zu) return;
+        raf = requestAnimationFrame(bild);
+        var dt = Math.min(0.05, (jetzt - letzte) / 1000); letzte = jetzt;
+        var t = (jetzt - start) / 1000 + zeitVersatz;
+        setzeKamera(t);
+
+        if (!textDa && t >= TEXT_AB) { textDa = true; ov.classList.add("text"); sfx(finale ? "levelup" : "konfetti"); }
+        if (!knopfDa && t >= KNOPF_AB) { knopfDa = true; ov.classList.add("knopf-da"); }
+
+        // neue Etage pulsiert
+        neuMat.emissiveIntensity = 0.25 + 0.25 * Math.sin(t * 5);
+        glanz.material.rotation = t * 0.6; var gs = 8 + Math.sin(t * 4) * 1.2; glanz.scale.set(gs, gs, 1);
+        if (leon) leon.position.y = spitzeY + 6.5 + Math.sin(t * 3) * 0.6;
+
+        // Raketen starten
+        if (t >= naechsteRakete && t < raketenAus) {
+          var serie = finale ? 3 : 2;
+          for (var s = 0; s < serie; s++) rakete(finale && Math.random() < 0.35 ? 1.6 : 1);
+          naechsteRakete = t + (finale ? 0.45 : 0.75) + Math.random() * 0.4;
+          if (Math.random() < 0.5) sfx("konfetti");
+        }
+        raketen = raketen.filter(function (r) {
+          r.t += dt; var k = Math.min(1, r.t / r.dauer), e = 1 - (1 - k) * (1 - k);
+          var px = r.x + (r.zx - r.x) * e, py = r.y + (r.zy - r.y) * e, pz = r.z + (r.zz - r.z) * e;
+          neuerFunke(px, py, pz, (Math.random() - 0.5) * 1.5, -2, (Math.random() - 0.5) * 1.5, [1, 0.85, 0.45], 0.5, 1.4, 0);
+          if (k >= 1) { knall(r.zx, r.zy, r.zz, r.g); return false; }
+          return true;
+        });
+        // Funken bewegen
+        for (var i = 0; i < MAXP; i++) {
+          if (fA[i] <= 0) continue;
+          fL[i] -= dt;
+          if (fL[i] <= 0) { fA[i] = 0; continue; }
+          var j = i * 3, typ = fTyp[i];
+          if (typ === 1) { var drag = Math.pow(0.35, dt); fVel[j] *= drag; fVel[j + 1] = fVel[j + 1] * drag - 5.5 * dt; fVel[j + 2] *= drag; }
+          fPos[j] += fVel[j] * dt; fPos[j + 1] += fVel[j + 1] * dt; fPos[j + 2] += fVel[j + 2] * dt;
+          var rest = fL[i] / fL0[i];
+          fA[i] = typ === 2 ? rest * 0.9 : typ === 1 ? Math.min(1, rest * 1.6) * (0.75 + 0.25 * Math.sin(i + t * 30)) : rest;
+        }
+        aPos.needsUpdate = aCol.needsUpdate = aA.needsUpdate = aS.needsUpdate = true;
+
+        renderer.render(scene, camera);
+      }
+      raf = requestAnimationFrame(bild); window.__lc3d = { scene: scene, renderer: renderer, camera: camera };
+
+      // ---------- Bedienung ----------
+      function schliessen() {
+        if (zu) return; zu = true;
+        cancelAnimationFrame(raf);
+        removeEventListener("resize", groesse);
+        ov.removeEventListener("pointerdown", tipp);
+        sfx("tap");
+        ov.classList.add("weg");
+        setTimeout(aufraeumen, 360);
+      }
+      function aufraeumen() {
+        try {
+          scene.traverse(function (o) { if (o.isLight && o.dispose) o.dispose(); });
+          weg.forEach(function (x) { try { x.dispose && x.dispose(); } catch (e) {} });
+          scene.clear && scene.clear();
+          renderer.renderLists && renderer.renderLists.dispose();
+          renderer.dispose();
+          renderer.forceContextLoss && renderer.forceContextLoss();
+        } catch (e) {}
+        weg.length = 0; hausMats = null;
+        ov.remove();
+        fertig(true);
+      }
+      function tipp(e) {
+        if (e.target && e.target.closest && e.target.closest(".t3-knopf")) return;
+        var t = (performance.now() - start) / 1000 + zeitVersatz;
+        if (t < TEXT_AB) { zeitVersatz += TEXT_AB - t + 0.05; naechsteRakete = Math.min(naechsteRakete, TEXT_AB); sfx("tap"); }
+        else if (knopfDa) schliessen();
+        else { zeitVersatz += KNOPF_AB - t; }
+      }
+      ov.addEventListener("pointerdown", tipp);
+      ov.querySelector(".t3-knopf").addEventListener("click", function (e) { e.stopPropagation(); schliessen(); });
+      cv.addEventListener("webglcontextlost", function (e) { e.preventDefault(); if (!zu) schliessen(); }, { once: true });
+    });
+  }
+
+  window.LC_TURM3D = { zeige: zeige };
+})();

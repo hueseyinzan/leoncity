@@ -214,7 +214,7 @@
     // Sonne / Mond
     const sx = W * 0.8, sy = horizont * 0.45;
     ctx.fillStyle = nacht > 0.5 ? "rgba(255,246,201,.95)" : "rgba(255,246,201,.9)"; ctx.beginPath(); ctx.arc(sx, sy, 28, 0, 7); ctx.fill();
-    if (nacht > 0.5) { ctx.fillStyle = mix("ffe58a", "26357e", nacht); ctx.beginPath(); ctx.arc(sx + 11, sy - 6, 24, 0, 7); ctx.fill(); }
+    if (nacht > 0.5) { ctx.fillStyle = mix("ffe58a", "3a3d92", nacht); ctx.beginPath(); ctx.arc(sx + 11, sy - 6, 24, 0, 7); ctx.fill(); }
     // Wolken
     for (let k = 0; k < 5; k++) { const x = ((k * 260 + t * 8) % (W + 300)) - 150, y = horizont * (0.25 + (k % 3) * 0.2), s2 = 0.7 + (k % 3) * 0.25; ctx.fillStyle = nacht > 0.5 ? "rgba(140,150,210,.35)" : "rgba(255,255,255,.75)"; ctx.beginPath(); ctx.ellipse(x, y, 50 * s2, 14 * s2, 0, 0, 7); ctx.ellipse(x - 22 * s2, y - 9 * s2, 24 * s2, 17 * s2, 0, 0, 7); ctx.ellipse(x + 16 * s2, y - 11 * s2, 28 * s2, 20 * s2, 0, 0, 7); ctx.fill(); }
     // Vögel

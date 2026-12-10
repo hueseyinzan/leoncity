@@ -37,6 +37,8 @@
   function fortschritt(g) { if (!g || !g.bauEnde) return null; const k = 1 - (g.bauEnde - Date.now()) / (g.bauDauer * 1000); return k >= 1 ? null : Math.max(0.05, k); }
   const ertragProMin = g => defs[g.id].ertrag * (1 + 0.6 * ((g.lvl || 1) - 1));
   const lagerMax = g => ertragProMin(g) * defs[g.id].lager;
+  // Jedes weitere gleiche Gebäude kostet 20 % mehr (Balancing für mehrere Wochen Spielzeit)
+  const kostenFuer = id => { const d = defs[id]; if (!d.kosten) return 0; const n = Object.values(S.felder).filter(f => f.id === id).length; return Math.round(d.kosten * Math.pow(1.2, n) / 10) * 10; };
   const ausbauKosten = g => Math.round(defs[g.id].kosten * 1.5 * (g.lvl || 1) / 10) * 10 || 100;
 
   function neuerStand() {
@@ -156,28 +158,28 @@
     auswahl = [i, j];
     const liste = D.gebaeude.filter(g => !g.geheim || S.geheim.includes(g.id)).filter(g => !(g.geheim && Object.values(S.felder).some(f => f.id === g.id)));
     blatt(`<h2>Was möchtest du bauen?</h2><div class="karten">${liste.map(g => {
-      const gesp = !g.geheim && S.stufe < g.ab, teuer = S.muenzen < g.kosten;
+      const gesp = !g.geheim && S.stufe < g.ab, teuer = S.muenzen < kostenFuer(g.id);
       return `<button class="karte${gesp ? " zu" : teuer ? " teuer" : ""}${g.geheim ? " geheim" : ""}" data-bau="${g.id}" ${gesp ? "disabled" : ""}>
         <span class="k-icon">${gesp ? "🔒" : g.icon}</span><b>${g.name}</b>
-        <span class="k-info">${gesp ? "ab Stufe " + g.ab : g.kosten ? `🪙 ${fmt(g.kosten)} · +${g.ertrag}/Min.` : "Geschenk! 🎁"}</span></button>`;
+        <span class="k-info">${gesp ? "ab Stufe " + g.ab : g.kosten ? `🪙 ${fmt(kostenFuer(g.id))} · +${g.ertrag}/Min.` : "Geschenk! 🎁"}</span></button>`;
     }).join("")}</div>`);
     document.querySelectorAll("[data-bau]").forEach(b => b.onclick = () => waehleBau(b.dataset.bau));
   }
 
   function waehleBau(id) {
-    const def = defs[id], [i, j] = auswahl;
-    if (S.muenzen < def.kosten) { A.sfx("fehler"); sprich("yagmur", `Dir fehlen noch ${fmt(def.kosten - S.muenzen)} Münzen. Sammle Münzen von deinen Gebäuden ein oder erfülle Aufträge!`); return; }
+    const def = defs[id], [i, j] = auswahl, preis = kostenFuer(id);
+    if (S.muenzen < preis) { A.sfx("fehler"); sprich("yagmur", `Dir fehlen noch ${fmt(preis - S.muenzen)} Münzen. Sammle Münzen von deinen Gebäuden ein oder erfülle Aufträge!`); return; }
     const bauen = bonus => {
-      S.muenzen -= def.kosten; if (bonus) plusMuenzen(bonus, R.W / 2, R.H * 0.5);
+      S.muenzen -= preis; if (bonus) plusMuenzen(bonus, R.W / 2, R.H * 0.5);
       S.felder[i + "," + j] = { id, lvl: 1, lager: 0, bauEnde: Date.now() + def.bauzeit * 1000, bauDauer: def.bauzeit };
-      S.gebaut = (S.gebaut || 0) + 1; plusXP(Math.max(10, Math.round(def.kosten / 5))); ereignis("bauen", 1); hud(); dirty = true; zu();
+      S.gebaut = (S.gebaut || 0) + 1; plusXP(Math.max(10, Math.round(preis / 5))); ereignis("bauen", 1); hud(); dirty = true; zu();
       const [px, py] = R.iso(i + 0.5, j + 0.5); burst(px, py, 16, ["#ffd166", "#ffffff"]); A.sfx("bauen_start"); wackeln = 0.15;
       if (S.tut === 0) { S.tut = 1; setTimeout(() => sprich("bauleiter", "Der Kran legt los! Wenn du ungeduldig bist: Tipp die Baustelle an – mit einer Rechenaufgabe geht's im Turbo.", 7000), 400); }
     };
     if (def.geheim) { bauen(0); return; }
     if (true) {
       zu(); auswahl = [i, j];
-      frage({ titel: `${def.icon} ${def.name} bauen`, unter: `Kosten: ${fmt(def.kosten)} Münzen · Du hast: ${fmt(S.muenzen)}`, kontext: { kosten: def.kosten, hast: S.muenzen, name: def.name, thema: Math.random() < 0.6 ? "plusminus" : undefined }, bonus: Math.max(10, Math.round(def.kosten * 0.15 / 5) * 5) }, bauen);
+      frage({ titel: `${def.icon} ${def.name} bauen`, unter: `Kosten: ${fmt(preis)} Münzen · Du hast: ${fmt(S.muenzen)}`, kontext: { kosten: preis, hast: S.muenzen, name: def.name, thema: Math.random() < 0.6 ? "plusminus" : undefined }, bonus: Math.max(10, Math.round(preis * 0.15 / 5) * 5) }, bauen);
     } else bauen(0);
   }
 
@@ -483,8 +485,11 @@
   }
   function stufenTurm() {
     const st = S.turm.stufe, s = D.turm.stufen[st - 1];
-    blatt(`<div class="feier"><div class="feier-stern">🗼</div><h2>Etage ${st} fertig!</h2><p><b>${s.titel}</b></p><p>Dein Mega-Turm ist jetzt ${st * 85} Meter hoch!</p><button class="knopf gold" id="weiter-ok">Weiter bauen!</button></div>`);
-    $("#weiter-ok").onclick = zu;
+    const zeigeBlatt = () => {
+      blatt(`<div class="feier"><div class="feier-stern">🗼</div><h2>Etage ${st} fertig!</h2><p><b>${s.titel}</b></p><p>Dein Mega-Turm ist jetzt ${st * 85} Meter hoch!</p><button class="knopf gold" id="weiter-ok">Weiter bauen!</button></div>`);
+      $("#weiter-ok").onclick = zu;
+    };
+    if (window.LC_TURM3D) window.LC_TURM3D.zeige(st, s.titel).then(zeigeBlatt, zeigeBlatt); else zeigeBlatt();
   }
 
   // ---------- Los ----------

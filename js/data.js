@@ -27,16 +27,16 @@ window.LC_DATA = {
   turm: {
     feld: [5, 5],
     stufen: [
-      { kosten: 150, titel: "Fundament aus Goldsand" },
-      { kosten: 400, titel: "Erdgeschoss mit Sprudel-Automat" },
-      { kosten: 700, titel: "Der Pizza-Stock" },
-      { kosten: 1100, titel: "Kamel-Parkhaus" },
-      { kosten: 1600, titel: "Die Spaghetti-Etage" },
-      { kosten: 2200, titel: "Rutsche nach ganz unten" },
-      { kosten: 3000, titel: "Fenster mit Wüstenblick" },
-      { kosten: 4000, titel: "Der Burger-Balkon" },
-      { kosten: 5200, titel: "Wolken-Lounge" },
-      { kosten: 7000, titel: "Höher als jeder Turm der Welt!" }
+      { kosten: 1200, titel: "Fundament aus Goldsand" },
+      { kosten: 3200, titel: "Erdgeschoss mit Sprudel-Automat" },
+      { kosten: 5600, titel: "Der Pizza-Stock" },
+      { kosten: 8800, titel: "Kamel-Parkhaus" },
+      { kosten: 12800, titel: "Die Spaghetti-Etage" },
+      { kosten: 17600, titel: "Rutsche nach ganz unten" },
+      { kosten: 24000, titel: "Fenster mit Wüstenblick" },
+      { kosten: 32000, titel: "Der Burger-Balkon" },
+      { kosten: 41600, titel: "Wolken-Lounge" },
+      { kosten: 56000, titel: "Höher als jeder Turm der Welt!" }
     ]
   },
 
