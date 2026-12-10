@@ -702,8 +702,143 @@
   }
 
   // ---------- Mega-Turm ----------
-  const SEG = 0.95, PODEST = 0.3;
-  const segF = i => 0.31 - i * 0.018;
+  // Vorbild: der höchste Turm der Welt. Y-förmiger Grundriss (drei Flügel um einen sechseckigen Kern),
+  // die Flügel springen spiralförmig in vielen Stufen zurück und enden auf unterschiedlichen Höhen,
+  // darüber verjüngt sich der Kern, ganz oben sitzt eine lange, sehr schlanke Nadelspitze.
+  // Maße in Kachelhöhen th() bzw. im Grundriss in Feld-Einheiten (Mitte des Feldes = 0,0).
+  const MT = { HB: 11.0, KRONE: 0.5, NADEL: 3.3, S: 0.17, L0: 0.33 };
+  const FL_WINKEL = [60, 180, 300];   // Flügelrichtungen im Grundriss (Grad); 60° zeigt zum Betrachter
+  const MT_PLAN = (() => {
+    const N = 7, h0 = 0.09, h1 = 0.64, reihe = [1, 2, 0], fl = [[], [], []], stand = [0, 0, 0], hAlt = [0, 0, 0];
+    const laenge = k => MT.L0 * Math.max(0, 1 - Math.pow(k / N, 1.35));
+    for (let j = 0; j < 3 * N; j++) {           // 21 Rücksprünge, reihum an den drei Flügeln (Spirale)
+      const w = reihe[j % 3], h = h0 + (h1 - h0) * j / (3 * N - 1);
+      fl[w].push([hAlt[w], h, laenge(stand[w])]); hAlt[w] = h; stand[w]++;
+    }
+    const kern = [[0, 0.7, MT.S], [0.7, 0.77, 0.15], [0.77, 0.84, 0.13], [0.84, 0.9, 0.112], [0.9, 0.95, 0.094], [0.95, 1, 0.078]];
+    return { fl, kern };
+  })();
+  const MT_GL = ["fffbe6", "fff1b8", "ffd75e", "ffc531"].map(hexRGB);   // Lichtseite (oben -> unten)
+  const MT_GS = ["ffd3a6", "f5b27e", "eb9f6c", "e0a325"].map(hexRGB);   // Schattenseite: warmes Gold / Rosé
+  const MT_LICHT = [0.944, -0.33];
+  const gradR = g => g * PI / 180;
+  const hexP = (s, a) => [s * Math.cos(gradR(a)), s * Math.sin(gradR(a))];
+  const rgbHex = c => c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("");
+  const sichtbar = (P, Q) => (Q[1] - P[1]) - (Q[0] - P[0]) > 1e-6;   // Außennormale zeigt zum Betrachter (+x,+y)
+
+  function mtCtx(cx, cy, z0) {
+    const T = th(), [px, py] = iso(cx, cy);
+    return { T, px, py, z0, H: T * MT.HB, S: (u, v, z) => { const p = iso(cx + u, cy + v); return [p[0], p[1] - z0 - z]; }, grad: new Map(), polys: [] };
+  }
+  function mtFarbe(C, k) {
+    const kk = Math.round(k * 10) / 10;
+    let g = C.grad.get(kk); if (g) return g;
+    g = ctx.createLinearGradient(0, C.py - C.z0 - C.H, 0, C.py - C.z0);
+    [0, 0.3, 0.72, 1].forEach((s, i) => g.addColorStop(s, shade(rgbHex(mixA(MT_GS[i], MT_GL[i], kk)))));
+    C.grad.set(kk, g); return g;
+  }
+  // eine senkrechte Glaswand von P nach Q (Grundriss) zwischen z0 und z1
+  function mtWand(C, P, Q, z0, z1) {
+    if (!sichtbar(P, Q)) return;
+    const nx = Q[1] - P[1], ny = P[0] - Q[0], nl = Math.hypot(nx, ny) || 1;
+    const k = Math.max(0, Math.min(1, 0.5 + 0.5 * (nx * MT_LICHT[0] + ny * MT_LICHT[1]) / nl));
+    const a = C.S(P[0], P[1], z0), b = C.S(Q[0], Q[1], z0), c = C.S(Q[0], Q[1], z1), d = C.S(P[0], P[1], z1), T = C.T;
+    const poly = [a, b, c, d]; quad(poly, mtFarbe(C, k)); C.polys.push(poly);
+    const at = (s, dz) => [lerp(a[0], b[0], s), lerp(a[1], b[1], s) - dz];
+    if (nq > 0.3) {   // Fensterbänder leuchten warm
+      const E = T * 0.2, seed = Math.round((P[0] + P[1]) * 97);
+      ctx.fillStyle = `rgba(255,${Math.round(205 + 20 * k)},120,${Math.min(0.95, nq * 1.05)})`;
+      for (let z = z0 + E * 0.3, r = 0; z + E * 0.5 < z1; z += E, r++) {
+        if ((r * 5 + seed) % 7 === 0) continue;
+        pfad([at(0.06, z - z0), at(0.94, z - z0), at(0.94, z - z0 + E * 0.42), at(0.06, z - z0 + E * 0.42)]); ctx.fill();
+      }
+    }
+    // feine senkrechte Lisenen
+    const n = Math.max(2, Math.min(12, Math.round(Math.abs(b[0] - a[0]) / 3.2))), hz = z1 - z0;
+    ctx.lineWidth = Math.max(0.45, T * 0.016);
+    ctx.strokeStyle = k > 0.5 ? "rgba(255,255,255,.5)" : "rgba(255,240,225,.42)"; ctx.beginPath();
+    for (let i = 1; i < n; i++) { const p = at(i / n, 0), q = at(i / n, hz); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); }
+    ctx.stroke();
+    ctx.strokeStyle = k > 0.5 ? "rgba(224,163,37,.2)" : "rgba(214,128,110,.18)"; ctx.beginPath();
+    for (let i = 0; i < n; i++) { const p = at((i + 0.5) / n, 0), q = at((i + 0.5) / n, hz); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); }
+    ctx.stroke();
+    const kb = Math.min(hz, T * 0.07);   // helle Kante am Rücksprung
+    quad([at(0, hz - kb), at(1, hz - kb), at(1, hz), at(0, hz)], shade(k > 0.5 ? "fffaf0" : "ffe9d6"));
+    if (k > 0.7) { ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = Math.max(0.6, T * 0.03); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(d[0], d[1]); ctx.stroke(); }
+  }
+  function mtPrisma(C, pts, z0, z1, zLo, zHi) {
+    const a = Math.max(z0, zLo), b = Math.min(z1, zHi); if (b - a < 0.05) return;
+    const n = pts.length;
+    for (let i = 0; i < n; i++) mtWand(C, pts[i], pts[(i + 1) % n], a, b);
+    const p = pts.map(q => C.S(q[0], q[1], b));
+    quad(p, shade("fff5d2")); C.polys.push(p);
+    ctx.strokeStyle = shade("ffffff", 1, 0.95); ctx.lineWidth = Math.max(0.7, C.T * 0.035); ctx.lineJoin = "round"; ctx.beginPath();
+    for (let i = 0; i < n; i++) if (sichtbar(pts[i], pts[(i + 1) % n])) { ctx.moveTo(p[i][0], p[i][1]); ctx.lineTo(p[(i + 1) % n][0], p[(i + 1) % n][1]); }
+    ctx.stroke();
+  }
+  const mtHex = s => [0, 1, 2, 3, 4, 5].map(i => hexP(s, -30 + 60 * i));
+  function mtFluegel(C, w, zLo, zHi) {
+    const f = FL_WINKEL[w], b1 = hexP(MT.S, f - 30), b2 = hexP(MT.S, f + 30), dx = Math.cos(gradR(f)), dy = Math.sin(gradR(f));
+    MT_PLAN.fl[w].forEach(([h0, h1, L]) => { if (L > 0.004) mtPrisma(C, [b1, [b1[0] + dx * L, b1[1] + dy * L], [b2[0] + dx * L, b2[1] + dy * L], b2], h0 * C.H, h1 * C.H, zLo, zHi); });
+  }
+  // Turmkörper zwischen zLo und zHi (Pixel über dem Grundstück). Reihenfolge: hintere Flügel, Kern, vorderer Flügel.
+  function mtKoerper(C, zLo, zHi) {
+    mtFluegel(C, 1, zLo, zHi); mtFluegel(C, 2, zLo, zHi);
+    MT_PLAN.kern.forEach(([h0, h1, s]) => mtPrisma(C, mtHex(s), h0 * C.H, h1 * C.H, zLo, zHi));
+    mtFluegel(C, 0, zLo, zHi);
+  }
+  // Glanzstreifen über alle Glasflächen (schräg, durchgehend)
+  function mtGlanz(C) {
+    if (!C.polys.length) return;
+    ctx.save(); ctx.beginPath();
+    C.polys.forEach(p => { p.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath(); });
+    ctx.clip();
+    const T = C.T, al = nachtAn() ? 0.12 : 1, x0 = C.px - T * 1.5, x1 = C.px + T * 1.5, yb = C.py - C.z0;
+    [[0.1, 0.5, 0.32], [0.2, 0.16, 0.22], [0.38, 0.7, 0.26], [0.5, 0.22, 0.2], [0.66, 0.6, 0.28], [0.82, 0.3, 0.22]].forEach(([h, w, A]) => {
+      const y = yb - C.H * h;
+      quad([[x0, y], [x1, y - T * 1.1], [x1, y - T * 1.1 - T * w], [x0, y - T * w]], `rgba(255,255,255,${A * al})`);
+    });
+    // weicher Lichtschein entlang der hellen Kante
+    const g = ctx.createLinearGradient(C.px - T * 0.2, 0, C.px + T * 0.5, 0);
+    g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(0.45, `rgba(255,255,250,${0.22 * al})`); g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g; ctx.fillRect(C.px - T * 0.2, yb - C.H - T, T * 0.7, C.H + T * 2);
+    ctx.restore();
+  }
+  // Krone und lange Nadelspitze
+  function mtNadel(C) {
+    const T = C.T, H = C.H;
+    mtPrisma(C, mtHex(0.062), H, H + T * 0.26, -1, 1e9);
+    mtPrisma(C, mtHex(0.047), H + T * 0.26, H + T * MT.KRONE, -1, 1e9);
+    const [bx, by] = C.S(0, 0, H + T * MT.KRONE), w0 = Math.max(1.3, 0.047 * tw() * 0.78), sh = T * MT.NADEL, yt = by - sh;
+    quad([[bx - w0, by], [bx, by + w0 * 0.35], [bx, yt]], shade(rgbHex(MT_GS[1])));
+    quad([[bx, by + w0 * 0.35], [bx + w0, by], [bx, yt]], shade(rgbHex(MT_GL[0])));
+    ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = Math.max(0.5, T * 0.02); ctx.beginPath();
+    [0.08, 0.17, 0.27, 0.38, 0.5].forEach(u => { const w = w0 * (1 - u) * 1.05, y = by - sh * u; ctx.moveTo(bx - w, y); ctx.lineTo(bx + w, y); });
+    ctx.moveTo(bx + w0 * 0.35, by); ctx.lineTo(bx, yt); ctx.stroke();
+    topNote(yt);
+  }
+  // aktueller Grundriss-Umriss auf Höhe hf (Anteil der Körperhöhe)
+  function mtUmriss(hf) {
+    const kr = MT_PLAN.kern.find(r => hf < r[1]) || MT_PLAN.kern[MT_PLAN.kern.length - 1], s = kr[2], out = [];
+    for (let e = 0; e < 6; e++) {
+      const phi = e * 60, w = FL_WINKEL.indexOf(phi), v1 = hexP(s, phi - 30), v2 = hexP(s, phi + 30);
+      let L = 0; if (w >= 0) { const t = MT_PLAN.fl[w].find(r => hf >= r[0] && hf < r[1]); if (t) L = t[2]; }
+      if (L > 0.004) { const dx = Math.cos(gradR(phi)) * L, dy = Math.sin(gradR(phi)) * L; out.push(v1, [v1[0] + dx, v1[1] + dy], [v2[0] + dx, v2[1] + dy]); }
+      else out.push(v1);
+    }
+    return out;
+  }
+  // Baugerüst um die oberste Bau-Etage
+  function mtGeruest(C, zA, zB, hf) {
+    const T = C.T, pts = mtUmriss(hf).map(([u, v]) => { const r = Math.hypot(u, v) || 1; return [u + u / r * 0.03, v + v / r * 0.03]; }), n = pts.length;
+    ctx.strokeStyle = "rgba(255,150,40,.95)"; ctx.lineWidth = Math.max(0.8, T * 0.035); ctx.lineCap = "round"; ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const P = pts[i], Q = pts[(i + 1) % n]; if (!sichtbar(P, Q)) continue;
+      [P, Q].forEach(R => { const p = C.S(R[0], R[1], zA), q = C.S(R[0], R[1], zB); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); topNote(q[1]); });
+      for (let z = zA; z <= zB + 0.1; z += T * 0.22) { const p = C.S(P[0], P[1], z), q = C.S(Q[0], Q[1], z); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); }
+    }
+    ctx.stroke(); ctx.lineCap = "butt";
+  }
   function turmPlatz(x, y) {
     const T = th(), cx = x + 0.5, cy = y + 0.5, GZ = gruendstueck(x, y, "fffaf0", { rand: "ffe7a3" }), [px, py] = iso(cx, cy);
     const r = 0.46 * tw() * 0.7071, ry = 0.46 * th() * 0.7071;
@@ -711,18 +846,7 @@
     [[0.44, 0], [0, 0.44], [0.33, 0.33]].forEach(([u, v]) => { const [a, b] = iso(cx + u, cy + v); busch(a, b - GZ, T * 0.08, "45bb5c"); });
     return GZ;
   }
-  function turmSegment(cx, cy, i, z, h, voll) {
-    const T = th(), f = segF(i), [A, B, C, D] = ecken(cx, cy, f, f);
-    quader(cx, cy, f + 0.035, f + 0.035, T * 0.06, "ffffff", { z, kante: shade("ffd166", 1.05) });
-    if (i % 3 === 2) [[-0.8, 1], [0, 1], [0.8, 1], [1, 0], [1, -0.8]].forEach(([u, v]) => { const [a, b] = iso(cx + u * (f + 0.02), cy + v * (f + 0.02)); ell(a, b - z - T * 0.08, T * 0.05, T * 0.04, shade("4cc462")); });
-    const z0 = z + T * 0.06;
-    glasWand(D, C, z0, z0 + h, { basis: "f7c443", hell: "fff1b8", seite: 0.95, cols: 3, seed: i, E: T * 0.24, linie: "fff6d0", linieA: 0.55, warm: true });
-    glasWand(C, B, z0, z0 + h, { basis: "ffd65a", hell: "fffbe6", seite: 1.02, cols: 3, seed: i + 5, E: T * 0.24, linie: "ffffff", linieA: 0.6, warm: true });
-    if (voll) quad([A, B, C, D].map(p => hoch(p, z0 + h)), shade("fff4c8"));
-    linie(hoch(C, z0), hoch(C, z0 + h), shade("fffbe6", 1.1), Math.max(1, T * 0.045));
-    return z0 + h;
-  }
-  const turmZ = stufe => th() * 0.05 + th() * PODEST + stufe * th() * (SEG + 0.06);
+  const mtHoehe = stufe => th() * MT.HB * Math.min(10, stufe) / 10;
   function turmKoerper(stufe, x, y) {
     minY = Infinity;
     const T = th(), cx = x + 0.5, cy = y + 0.5, GZ = turmPlatz(x, y), [px, py] = iso(cx, cy);
@@ -734,59 +858,43 @@
       schild(px, py - GZ - T * 0.75, "Mega-Turm", "ffb020", "🏗️", 1.05);
       return minY;
     }
-    quader(cx, cy, 0.38, 0.38, T * PODEST, "fffaf0", { z: GZ, kante: shade("ffd166", 1.05) });
-    const P = ecken(cx, cy, 0.38, 0.38);
-    glasWand(P[3], P[2], GZ + T * 0.04, GZ + T * PODEST - T * 0.06, { basis: "bdeeff", hell: "ffffff", seite: 0.9, cols: 6, glanz: false, warm: true });
-    glasWand(P[2], P[1], GZ + T * 0.04, GZ + T * PODEST - T * 0.06, { basis: "bdeeff", hell: "ffffff", seite: 1, cols: 6, glanz: false, warm: true });
-    let z = GZ + T * PODEST;
-    for (let i = 0; i < stufe; i++) z = turmSegment(cx, cy, i, z, T * SEG, true);
-    if (stufe >= 10) {
-      const f = segF(10);
-      quader(cx, cy, f, f, T * 0.4, "ffd65a", { z, kante: shade("fffbe6") });
-      z += T * 0.4;
-      const sh = T * 2.6;
-      quad([[px - f * tw() * 0.5, py - z], [px, py - z + f * th() * 0.5], [px, py - z - sh]], shade("f7c443", 0.95));
-      quad([[px, py - z + f * th() * 0.5], [px + f * tw() * 0.5, py - z], [px, py - z - sh]], shade("fff1b8", 1.05));
-      for (let i = 1; i < 4; i++) { const u = i / 4, w = (1 - u) * f * tw() * 0.5, yy = py - z - sh * u; ctx.strokeStyle = shade("ffffff", 1, 0.8); ctx.lineWidth = Math.max(0.8, T * 0.03); ctx.beginPath(); ctx.moveTo(px - w, yy); ctx.lineTo(px, yy + w * 0.5); ctx.lineTo(px + w, yy); ctx.stroke(); }
-      topNote(py - z - sh);
-    } else {
-      const f = segF(stufe);
-      for (let i = 0; i < 3; i++) quader(cx - f * 0.5 + i * f * 0.4, cy + f * 0.2, 0.02, f * 0.6, T * 0.04, "ffb020", { z: z + i * T * 0.04 });
-    }
+    const C = mtCtx(cx, cy, GZ), zCut = mtHoehe(stufe);
+    mtKoerper(C, -1, zCut);
+    mtGlanz(C);
+    if (stufe >= 10) mtNadel(C);
+    else mtGeruest(C, Math.max(0, zCut - T * 0.66), zCut + T * 0.22, zCut / C.H - 0.002);
     return minY;
   }
   function zeichneTurm(stufe, x, y, t, fortschritt) {
-    const T = th(), cx = x + 0.5, cy = y + 0.5, [px, py] = iso(cx, cy);
+    const T = th(), cx = x + 0.5, cy = y + 0.5, [px, py] = iso(cx, cy), GZ = T * 0.05;
     stufe = Math.max(0, Math.min(10, stufe | 0));
     let top;
-    if (ctx === mainCtx && !ovr) top = sprite("turm|" + stufe + "|" + x + "," + y, cx, cy, () => turmKoerper(stufe, x, y));
+    if (ctx === mainCtx && !ovr) top = sprite("mturm|" + stufe + "|" + x + "," + y, cx, cy, () => turmKoerper(stufe, x, y));
     else top = turmKoerper(stufe, x, y);
-    let zTop = stufe > 0 ? turmZ(stufe) : T * 0.05;
+    let zTop = stufe > 0 ? mtHoehe(stufe) : 0;
     if (fortschritt !== null && fortschritt !== undefined && stufe < 10) {
-      const k = Math.max(0.03, Math.min(1, fortschritt));
+      // die nächste Etage wächst live (nicht im Sprite)
+      const k = Math.max(0.03, Math.min(1, fortschritt)), C = mtCtx(cx, cy, GZ), zNeu = zTop + T * MT.HB / 10 * k;
       minY = Infinity;
-      let z = zTop;
-      if (stufe === 0) { quader(cx, cy, 0.38, 0.38, T * PODEST * Math.min(1, k * 2), "fffaf0", { z, kante: shade("ffd166") }); z += T * PODEST * Math.min(1, k * 2); }
-      if (stufe > 0 || k > 0.5) {
-        const kk = stufe === 0 ? (k - 0.5) * 2 : k, f = segF(stufe), [A, B, C, D] = ecken(cx, cy, f + 0.03, f + 0.03), hh = T * (SEG + 0.06);
-        turmSegment(cx, cy, stufe, z, T * SEG * Math.max(0.02, kk), false);
-        ctx.strokeStyle = "rgba(255,160,40,.9)"; ctx.lineWidth = Math.max(1, T * 0.035); ctx.beginPath();
-        [D, C, B].forEach(p => { ctx.moveTo(p[0], p[1] - z); ctx.lineTo(p[0], p[1] - z - hh); });
-        for (let zz = T * 0.24; zz <= hh + 0.1; zz += T * 0.24) { ctx.moveTo(D[0], D[1] - z - zz); ctx.lineTo(C[0], C[1] - z - zz); ctx.lineTo(B[0], B[1] - z - zz); }
-        ctx.stroke(); z += hh;
-      }
-      zTop = z; top = Math.min(top, minY, py - z);
+      mtKoerper(C, zTop, zNeu); mtGlanz(C);
+      mtGeruest(C, zTop, zTop + T * MT.HB / 10 + T * 0.15, zNeu / C.H - 0.002);
+      zTop = zNeu; top = Math.min(top, minY, py - GZ - zNeu);
     }
     if (stufe < 10) {
-      const f = stufe > 0 || (fortschritt != null) ? segF(stufe) : 0.3, [kx, ky] = iso(cx + f * 0.55, cy - f * 0.55);
-      const kt = dachKran(kx, ky - zTop, t, stufe > 0 ? 1 : 0.8);
+      const baut = stufe > 0 || fortschritt != null, [kx, ky] = baut ? iso(cx + 0.03, cy - 0.07) : iso(cx + 0.165, cy - 0.165);
+      const kt = dachKran(kx, ky - (baut ? GZ + zTop : 0), t, baut ? 1 : 0.8);
       top = Math.min(top, kt);
       if (nacht > 0.3 && Math.sin(t * 3) > 0) { ctx.globalCompositeOperation = "lighter"; lichtFleck(kx, kt, T * 0.35, "pink"); ctx.globalCompositeOperation = "source-over"; }
     } else {
       const sp = top, s = 1 + 0.25 * Math.sin(t * 3);
-      ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.8; lichtFleck(px, sp + 2, T * 0.9 * s); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
-      ctx.save(); ctx.translate(px, sp + 1); ctx.rotate(t * 0.6); funkel(0, 0, T * 0.45 * s, 1); ctx.restore();
-      glitzer(px, sp + T * 2.2, T * 0.6, t, 7, 5);
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = 0.16 + 0.06 * Math.sin(t * 1.3); lichtFleck(px, py - GZ - T * MT.HB * 0.8, T * 1.3);   // dezentes Leuchten
+      ctx.globalAlpha = 0.75; lichtFleck(px, sp + 2, T * 0.7 * s);
+      if (nacht > 0.3 && Math.sin(t * 4) > 0.1) { ctx.globalAlpha = Math.min(1, nacht * 1.3); lichtFleck(px, sp + 2, T * 0.6, "pink"); }
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+      if (nacht > 0.3 && Math.sin(t * 4) > 0.1) ell(px, sp + 2, 1.8 * cam.zoom, 1.8 * cam.zoom, "#ff6f8f");
+      ctx.save(); ctx.translate(px, sp + 1); ctx.rotate(t * 0.6); funkel(0, 0, T * 0.42 * s, 1); ctx.restore();
+      glitzer(px, sp + T * 3.6, T * 0.5, t, 7, 5);
     }
     return top;
   }

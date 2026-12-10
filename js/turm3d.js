@@ -187,9 +187,9 @@
       lagune.rotation.x = -Math.PI / 2; lagune.position.y = -0.45; scene.add(lagune);
       var insel = new THREE.Mesh(merk(new THREE.CylinderGeometry(38, 42, 1.2, 40)), std({ color: farbe("#ffd98a"), roughness: 0.95, envMapIntensity: 0.6 }));
       insel.position.y = -0.4; scene.add(insel);
-      var platz = new THREE.Mesh(merk(new THREE.CylinderGeometry(12, 12.5, 0.4, 32)), std({ color: farbe("#ffffff"), roughness: 0.6 }));
+      var platz = new THREE.Mesh(merk(new THREE.CylinderGeometry(14, 14.5, 0.4, 40)), std({ color: farbe("#ffffff"), roughness: 0.6 }));
       platz.position.y = 0.3; scene.add(platz);
-      var becken = new THREE.Mesh(merk(new THREE.RingGeometry(9.2, 11, 32)), std({ color: farbe("#3fe0e6"), roughness: 0.1, metalness: 0.2 }));
+      var becken = new THREE.Mesh(merk(new THREE.RingGeometry(11.6, 13.2, 40)), std({ color: farbe("#3fe0e6"), roughness: 0.1, metalness: 0.2 }));
       becken.rotation.x = -Math.PI / 2; becken.position.y = 0.52; scene.add(becken);
 
       // ---------- Kleine weiße Hochhäuser ----------
@@ -210,9 +210,9 @@
       }
       var haeuser = [[16, 0.4, 3.2, 9], [18, 1.3, 2.6, 6], [21, 2.2, 3.6, 13], [17, 3.0, 2.8, 7], [24, 3.7, 3.4, 11], [19, 4.4, 2.6, 5.5], [22, 5.1, 3.8, 15], [17, 5.8, 3, 8], [26, 0.9, 2.8, 7], [27, 4.9, 3, 9.5]];
       haeuser.forEach(function (h, i) {
-        var bx = h[2], hh = h[3];
+        var bx = h[2], hh = h[3], hr = h[0] * 0.7 + 9; // etwas Abstand zum breiteren Turmsockel
         var m = new THREE.Mesh(hausGeo, hausMat(Math.max(1, Math.round(bx / 1.6)), Math.max(1, Math.round(hh / 1.6))));
-        m.scale.set(bx, hh, bx); m.position.set(Math.cos(h[1]) * h[0], hh / 2 + 0.2, Math.sin(h[1]) * h[0]); m.rotation.y = h[1]; scene.add(m);
+        m.scale.set(bx, hh, bx); m.position.set(Math.cos(h[1]) * hr, hh / 2 + 0.2, Math.sin(h[1]) * hr); m.rotation.y = h[1]; scene.add(m);
         var d = new THREE.Mesh(hausGeo, i % 2 ? dachGold : dachTurk);
         d.scale.set(bx * 0.6, 0.6, bx * 0.6); d.position.set(m.position.x, hh + 0.5, m.position.z); d.rotation.y = h[1]; scene.add(d);
       });
@@ -236,36 +236,137 @@
       }
 
       // ---------- Der goldene Mega-Turm ----------
+      // Y-Grundriss: drei Flügel mit runden Enden um einen sechseckigen Kern. Die Flügel springen
+      // nacheinander (spiralförmig im Uhrzeigersinn) zurück, darüber ein schlanker Schaft und die lange Nadel.
       var turm = new THREE.Group(); scene.add(turm);
-      var goldMat = std({ color: farbe("#ffc531"), metalness: 0.95, roughness: 0.22, envMapIntensity: 1.25 });
-      var goldHell = std({ color: farbe("#ffe58a"), metalness: 0.8, roughness: 0.3 });
-      var glasMat = std({ color: farbe("#5fe0ea"), emissive: farbe("#16b5b0"), emissiveIntensity: 0.25, metalness: 0.5, roughness: 0.1 });
-      var neuMat = std({ color: farbe("#ffd75e"), metalness: 0.9, roughness: 0.2, emissive: farbe("#ffb020"), emissiveIntensity: 0.0, envMapIntensity: 1.3 });
-      var sockel1 = new THREE.Mesh(merk(new THREE.CylinderGeometry(7.6, 8.2, 1.2, 12)), goldHell); sockel1.position.y = 1.0; turm.add(sockel1);
-      var sockel2 = new THREE.Mesh(merk(new THREE.CylinderGeometry(6.2, 6.6, 1.2, 12)), std({ color: farbe("#ffffff"), roughness: 0.4 })); sockel2.position.y = 2.2; turm.add(sockel2);
-      var SEG = 7, y0 = 2.8, y = y0;
-      function radius(i) { return 4.7 - i * 0.29; }
-      for (var i = 0; i < stufe; i++) {
-        var rb = radius(i), rt = radius(i) - 0.22;
-        var seg = new THREE.Mesh(merk(new THREE.CylinderGeometry(rt, rb, SEG, 12)), i === stufe - 1 ? neuMat : goldMat);
-        seg.position.y = y + SEG / 2; turm.add(seg);
-        [0.3, 0.62].forEach(function (f) {
-          var rr = rb + (rt - rb) * f + 0.06;
-          var band = new THREE.Mesh(merk(new THREE.CylinderGeometry(rr, rr, 1.15, 12, 1, true)), glasMat);
-          band.position.y = y + SEG * f; turm.add(band);
-        });
-        var kante = new THREE.Mesh(merk(new THREE.CylinderGeometry(rt + 0.45, rt + 0.45, 0.4, 12)), goldHell);
-        kante.position.y = y + SEG - 0.1; turm.add(kante);
-        y += SEG;
+      var maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1);
+      var fassTex = merk(new THREE.CanvasTexture(leinwand(128, 128, function (g, w, h) {
+        for (var fy = 0; fy < h; fy += 32) { // Fensterbänder
+          var lg = g.createLinearGradient(0, fy, 0, fy + 32);
+          lg.addColorStop(0, "#ffe9a0"); lg.addColorStop(0.4, "#ffd24f"); lg.addColorStop(0.6, "#efaa22"); lg.addColorStop(0.78, "#ffc531"); lg.addColorStop(1, "#ffe08a");
+          g.fillStyle = lg; g.fillRect(0, fy, w, 32);
+        }
+        for (var fx = 0; fx < w; fx += 32) { // Lisenen
+          g.fillStyle = "#fff6d2"; g.fillRect(fx, 0, 4, h);
+          g.fillStyle = "rgba(230,160,40,.45)"; g.fillRect(fx + 4, 0, 2, h);
+        }
+      })));
+      fassTex.wrapS = fassTex.wrapT = THREE.RepeatWrapping; fassTex.encoding = THREE.sRGBEncoding; fassTex.anisotropy = maxAniso;
+      fassTex.repeat.set(0.5, 0.42);
+      var goldFass = std({ map: fassTex, color: farbe("#ffffff"), vertexColors: true, metalness: 0.85, roughness: 0.25, envMapIntensity: 1.1 });
+      var goldDeck = std({ color: farbe("#ffe58a"), vertexColors: true, metalness: 0.8, roughness: 0.3, envMapIntensity: 1.1 });
+      var neuMat = std({ map: fassTex, color: farbe("#ffffff"), vertexColors: true, metalness: 0.85, roughness: 0.22, envMapIntensity: 1.3, emissive: farbe("#ffb020"), emissiveIntensity: 0 });
+      var neuDeck = std({ color: farbe("#ffe58a"), vertexColors: true, metalness: 0.8, roughness: 0.3, emissive: farbe("#ffb020"), emissiveIntensity: 0 });
+      var goldHell = std({ color: farbe("#ffe58a"), metalness: 0.8, roughness: 0.28, envMapIntensity: 1.2 });
+      var neuNadel = std({ color: farbe("#ffd75e"), metalness: 0.85, roughness: 0.22, envMapIntensity: 1.3, emissive: farbe("#ffb020"), emissiveIntensity: 0 });
+      var altMats = [goldDeck, goldFass], neuMats = [neuDeck, neuMat];
+
+      var S60 = Math.sin(Math.PI / 3), DRITTEL = Math.PI * 2 / 3;
+      var WINKEL = [Math.PI / 2, Math.PI / 2 + DRITTEL, Math.PI / 2 + 2 * DRITTEL];
+      // L: Flügellänge (Mitte bis Flügelende) je Flügel, w: halbe Flügelbreite
+      function yForm(L, w) {
+        var R = 1.35 * w, tt = w / (R * S60), s = new THREE.Shape();
+        for (var i = 0; i < 3; i++) {
+          var a = WINKEL[i], dx = Math.cos(a), dy = Math.sin(a), nx = -dy, ny = dx;
+          var cl = Math.max(L[i], 1.85 * w) - w, cx = dx * cl, cy = dy * cl;
+          var b = a - Math.PI / 3, b2 = a + Math.PI / 3;
+          var px = R * dx + tt * (R * Math.cos(b) - R * dx), py = R * dy + tt * (R * Math.sin(b) - R * dy);
+          if (i === 0) s.moveTo(px, py); else s.lineTo(px, py);
+          s.lineTo(cx - nx * w, cy - ny * w);
+          s.absarc(cx, cy, w, a - Math.PI / 2, a + Math.PI / 2, false);
+          s.lineTo(R * dx + tt * (R * Math.cos(b2) - R * dx), R * dy + tt * (R * Math.sin(b2) - R * dy));
+          s.lineTo(R * Math.cos(b2), R * Math.sin(b2)); // Kern-Sechseck schaut in der Kerbe heraus
+        }
+        return s;
       }
-      var dachY = y;
-      // Spitze
-      var rTop = radius(stufe) - 0.1;
-      var krone1 = new THREE.Mesh(merk(new THREE.CylinderGeometry(rTop * 0.55, rTop, 2.4, 12)), goldMat); krone1.position.y = dachY + 1.2; turm.add(krone1);
-      var spitze = new THREE.Mesh(merk(new THREE.ConeGeometry(rTop * 0.5, 9 + stufe * 0.5, 12)), goldHell);
-      var spitzH = 9 + stufe * 0.5; spitze.position.y = dachY + 2.4 + spitzH / 2; turm.add(spitze);
-      var nadel = new THREE.Mesh(merk(new THREE.CylinderGeometry(0.06, 0.12, 5, 6)), goldHell); nadel.position.y = dachY + 2.4 + spitzH + 2.2; turm.add(nadel);
-      var spitzeY = dachY + 2.4 + spitzH + 4.8;
+      function prisma(L, w, y0, hoehe, mats) {
+        var geo = merk(new THREE.ExtrudeGeometry(yForm(L, w), { depth: hoehe, bevelEnabled: false, curveSegments: 4 }));
+        // etwas Schatten in den Kerben zwischen den Flügeln, damit die Y-Form gut lesbar ist
+        var pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
+        for (var v = 0; v < pos.count; v++) {
+          var r = Math.sqrt(pos.getX(v) * pos.getX(v) + pos.getY(v) * pos.getY(v));
+          var k = Math.min(1, Math.max(0, (r - 1.2 * w) / (2.2 * w))), f = 0.5 + 0.5 * k * k * (3 - 2 * k);
+          col[v * 3] = f; col[v * 3 + 1] = f * 0.97; col[v * 3 + 2] = f * 0.9;
+        }
+        geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+        var m = new THREE.Mesh(geo, mats); m.rotation.x = -Math.PI / 2; m.position.y = y0; turm.add(m); return m;
+      }
+
+      // Maße (Einheiten): Sockel bis 1.9, Flügel bis 72, Schaft bis 96, Nadel bis 120 (= 1/5 der Höhe)
+      var BASIS = 1.9, FL_ENDE = 72, KOERPER = 96, NADEL = 24, W0 = 2.3, L0 = 8.8;
+      var LMIN = 1.85 * W0, DL = (L0 - LMIN) / 9, REIHE = [0, 2, 1];
+      var abschnitte = [], Lj = [L0, L0, L0], hj = [];
+      for (var j = 1; j <= 27; j++) hj.push(BASIS + 13 + (FL_ENDE - 1.6 - BASIS - 13) * Math.pow((j - 1) / 26, 0.92));
+      abschnitte.push({ a: BASIS, b: hj[0], L: Lj.slice(), w: W0 });
+      for (j = 0; j < 27; j++) {
+        Lj[REIHE[j % 3]] -= DL;
+        abschnitte.push({ a: hj[j], b: j < 26 ? hj[j + 1] : FL_ENDE, L: Lj.slice(), w: W0 });
+      }
+      for (j = 0; j < 8; j++) { // schlanker Schaft, wird stufenweise dünner
+        var ws = W0 * 0.9 * (1 - j / 8 * 0.58);
+        abschnitte.push({ a: FL_ENDE + j * 3, b: FL_ENDE + (j + 1) * 3, L: [0, 0, 0], w: ws });
+      }
+      var schnitt = finale ? Infinity : BASIS + (KOERPER - BASIS) * stufe / 9;
+      var neuAb = BASIS + (KOERPER - BASIS) * (stufe - 1) / 9;
+      var oben = null;
+      abschnitte.forEach(function (s) {
+        [[s.a, Math.min(s.b, neuAb), altMats], [Math.max(s.a, neuAb), s.b, neuMats]].forEach(function (p) {
+          var lo = p[0], hi = Math.min(p[1], schnitt);
+          if (hi - lo < 0.04) return;
+          prisma(s.L, s.w, lo, hi - lo, p[2]);
+          if (hi >= schnitt - 0.01) oben = s;
+        });
+      });
+
+      // Sockel (weiß, etwas größer, gleicher Grundriss)
+      prisma([L0 + 1.5, L0 + 1.5, L0 + 1.5], W0 + 0.9, 0.5, 0.8, std({ color: farbe("#ffffff"), roughness: 0.45 }));
+      prisma([L0 + 0.7, L0 + 0.7, L0 + 0.7], W0 + 0.45, 1.3, 0.6, [goldHell, goldHell]);
+
+      var spitzeY, glanzGr, kran = null;
+      if (finale) {
+        // Nadel: drei Teleskop-Stücke mit feinen Ringen
+        var nadelTeile = [[KOERPER, 10, 0.95, 0.62], [KOERPER + 10, 8, 0.5, 0.3], [KOERPER + 18, NADEL - 18, 0.24, 0.05]];
+        var ringGeo = merk(new THREE.CylinderGeometry(1, 1, 0.25, 10));
+        nadelTeile.forEach(function (n, k) {
+          var c = new THREE.Mesh(merk(new THREE.CylinderGeometry(n[3], n[2], n[1], 10)), k === 0 ? neuNadel : goldHell);
+          c.position.y = n[0] + n[1] / 2; turm.add(c);
+          var r = new THREE.Mesh(ringGeo, goldHell); r.scale.set(n[2] * 1.25, 1, n[2] * 1.25); r.position.y = n[0] + 0.12; turm.add(r);
+        });
+        spitzeY = KOERPER + NADEL; glanzGr = 10;
+      } else {
+        // Baustelle: Gerüst um die oberste Etage + Turmdrehkran
+        var gerTex = merk(new THREE.CanvasTexture(leinwand(64, 64, function (g) {
+          g.strokeStyle = "#ffffff"; g.lineWidth = 5; g.strokeRect(2, 2, 60, 60);
+          g.lineWidth = 3; g.beginPath(); g.moveTo(2, 62); g.lineTo(62, 2); g.stroke();
+        })));
+        gerTex.wrapS = gerTex.wrapT = THREE.RepeatWrapping; gerTex.repeat.set(0.8, 0.8);
+        var gerMat = std({ map: gerTex, alphaTest: 0.5, transparent: true, side: THREE.DoubleSide, roughness: 0.6, color: farbe("#fff6e0") });
+        var unsichtbar = merk(new THREE.MeshBasicMaterial({ visible: false }));
+        var gH = 3.2, ow = oben.w + 0.45;
+        prisma(oben.L.map(function (l) { return Math.max(l, 1.85 * oben.w) + 0.5; }), ow, schnitt - gH + 0.6, gH, [unsichtbar, gerMat]);
+
+        var gitter = function (rx, ry) {
+          var t = merk(new THREE.CanvasTexture(leinwand(32, 32, function (g) {
+            g.strokeStyle = "#ff8a3d"; g.lineWidth = 4; g.strokeRect(2, 2, 28, 28);
+            g.lineWidth = 2.5; g.beginPath(); g.moveTo(2, 30); g.lineTo(30, 2); g.stroke();
+          })));
+          t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
+          return std({ map: t, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.2 });
+        };
+        kran = new THREE.Group(); kran.position.y = schnitt; turm.add(kran);
+        var mastH = 10;
+        var mast = new THREE.Mesh(hausGeo, gitter(1, mastH / 0.7)); mast.scale.set(0.7, mastH, 0.7); mast.position.y = mastH / 2; kran.add(mast);
+        var arm = new THREE.Mesh(hausGeo, gitter(15 / 0.6, 1)); arm.scale.set(15, 0.6, 0.6); arm.position.set(5.2, mastH + 0.3, 0); kran.add(arm);
+        var kranVoll = std({ color: farbe("#ff8a3d"), roughness: 0.5, metalness: 0.2 });
+        var weiss = std({ color: farbe("#ffffff"), roughness: 0.5 });
+        var kabine = new THREE.Mesh(hausGeo, std({ color: farbe("#16b5b0"), roughness: 0.3, metalness: 0.3 })); kabine.scale.set(1.1, 1, 1.1); kabine.position.set(0.9, mastH - 0.6, 0); kran.add(kabine);
+        var gewicht = new THREE.Mesh(hausGeo, weiss); gewicht.scale.set(1.6, 1.2, 1.1); gewicht.position.set(-1.6, mastH - 0.3, 0); kran.add(gewicht);
+        var kopf = new THREE.Mesh(merk(new THREE.ConeGeometry(0.55, 2.6, 4)), kranVoll); kopf.position.y = mastH + 1.9; kran.add(kopf);
+        var seil = new THREE.Mesh(hausGeo, weiss); seil.scale.set(0.07, 5.5, 0.07); seil.position.set(10, mastH - 2.75, 0); kran.add(seil);
+        var haken = new THREE.Mesh(hausGeo, kranVoll); haken.scale.set(0.6, 0.5, 0.6); haken.position.set(10, mastH - 5.6, 0); kran.add(haken);
+        var traeger = new THREE.Mesh(hausGeo, goldHell); traeger.scale.set(3.6, 0.4, 0.5); traeger.position.set(10, mastH - 6.1, 0); kran.add(traeger);
+        spitzeY = schnitt + mastH + 3.3; glanzGr = 6;
+      }
       var glanzTex = merk(new THREE.CanvasTexture(leinwand(128, 128, function (g) {
         var r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
         r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(0.18, "rgba(255,240,170,.95)"); r.addColorStop(0.45, "rgba(255,200,80,.35)"); r.addColorStop(1, "rgba(255,180,60,0)");
@@ -273,7 +374,7 @@
         g.fillStyle = "rgba(255,255,255,.8)"; g.fillRect(62, 4, 4, 120); g.fillRect(4, 62, 120, 4);
       })));
       var glanz = new THREE.Sprite(merk(new THREE.SpriteMaterial({ map: glanzTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })));
-      glanz.position.y = spitzeY; glanz.scale.set(9, 9, 1); turm.add(glanz);
+      glanz.position.y = spitzeY; glanz.scale.set(glanzGr, glanzGr, 1); turm.add(glanz);
       var spitzLicht = new THREE.PointLight(farbe("#ffe08a"), 2.2, 40, 2); spitzLicht.position.y = spitzeY - 1; turm.add(spitzLicht);
       var turmH = spitzeY;
 
@@ -292,8 +393,8 @@
         };
         img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(window.LC_FIGUREN.leon.svg.replace("<svg ", '<svg width="256" height="256" '));
         leon = new THREE.Sprite(merk(new THREE.SpriteMaterial({ map: leonTex, depthWrite: false, transparent: true, fog: false })));
-        leon.visible = false; leon.scale.set(9, 9, 1); leon.position.y = spitzeY + 6.5; turm.add(leon);
-        turmH = spitzeY + 11;
+        leon.visible = false; leon.scale.set(13, 13, 1); leon.position.y = spitzeY + 9; turm.add(leon);
+        turmH = spitzeY + 16;
       }
 
       // ---------- Feuerwerk ----------
@@ -354,16 +455,16 @@
         var hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspekt);
         var brauchV = (turmH * 1.12) / (2 * Math.tan(vfov / 2));
         var brauchH = 30 / (2 * Math.tan(hfov / 2));
-        return Math.max(40, brauchV * (finale ? 0.98 : 1.08), brauchH * 0.9);
+        return Math.max(40, brauchV * (finale ? 1.1 : 1.08), brauchH * 0.9);
       }
-      var DEND = endAbstand(), A0 = 0.95;
+      var DEND = endAbstand(), A0 = -0.05; // Start in der Lücke zwischen den kleinen Hochhäusern
       function glatt(k) { return k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k); }
       function sanft(k) { return k < 0 ? 0 : k > 1 ? 1 : 1 - Math.pow(1 - k, 3); }
       var blick = new THREE.Vector3();
       function setzeKamera(t) {
         var p = Math.min(1, t / FLUG), k = glatt(p);
-        var a = A0 + k * Math.PI * 1.8 + Math.max(0, t - FLUG) * 0.07;
-        var r = 17 + (DEND - 17) * Math.pow(k, 1.6);
+        var a = A0 + k * Math.PI * 2.1 + Math.max(0, t - FLUG) * 0.07;
+        var r = 17.5 + (DEND - 17.5) * Math.pow(k, 1.6);
         var hoch = 1.6 + (turmH * 0.78 + 6 - 1.6) * glatt(Math.min(1, p * 1.08));
         hoch = hoch - Math.max(0, k - 0.75) * 4 * (turmH * 0.12);
         camera.position.set(Math.cos(a) * r, hoch, Math.sin(a) * r);
@@ -394,9 +495,10 @@
         if (!knopfDa && t >= KNOPF_AB) { knopfDa = true; ov.classList.add("knopf-da"); }
 
         // neue Etage pulsiert
-        neuMat.emissiveIntensity = 0.25 + 0.25 * Math.sin(t * 5);
-        glanz.material.rotation = t * 0.6; var gs = 8 + Math.sin(t * 4) * 1.2; glanz.scale.set(gs, gs, 1);
-        if (leon) leon.position.y = spitzeY + 6.5 + Math.sin(t * 3) * 0.6;
+        neuMat.emissiveIntensity = neuDeck.emissiveIntensity = neuNadel.emissiveIntensity = 0.22 + 0.22 * Math.sin(t * 5);
+        if (kran) kran.rotation.y = Math.sin(t * 0.5) * 0.9;
+        glanz.material.rotation = t * 0.6; var gs = glanzGr * (1 + Math.sin(t * 4) * 0.15); glanz.scale.set(gs, gs, 1);
+        if (leon) leon.position.y = spitzeY + 9 + Math.sin(t * 3) * 0.6;
 
         // Raketen starten
         if (t >= naechsteRakete && t < raketenAus) {
