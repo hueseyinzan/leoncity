@@ -66,9 +66,11 @@
     inp.value = "";
     inp.oninput = () => {
       let v = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+      // "L" oder "LC" gerade getippt: so stehen lassen, sonst würde "LC-LC…" entstehen
+      if (v.length <= 2 && "LC".startsWith(v)) { inp.value = v; return; }
       if (v.startsWith("LC")) v = v.slice(2);
       v = v.slice(0, 8);
-      inp.value = v.length ? "LC-" + v.slice(0, 4) + (v.length > 4 ? "-" + v.slice(4) : "") : "";
+      inp.value = "LC-" + v.slice(0, 4) + (v.length > 4 ? "-" + v.slice(4) : "");
     };
     $("#login-form").onsubmit = async e => {
       e.preventDefault();
@@ -149,7 +151,7 @@
     auswahl = [i, j];
     const liste = D.gebaeude.filter(g => !g.geheim || S.geheim.includes(g.id)).filter(g => !(g.geheim && Object.values(S.felder).some(f => f.id === g.id)));
     blatt(`<h2>Was möchtest du bauen?</h2><div class="karten">${liste.map(g => {
-      const gesp = S.stufe < g.ab, teuer = S.muenzen < g.kosten;
+      const gesp = !g.geheim && S.stufe < g.ab, teuer = S.muenzen < g.kosten;
       return `<button class="karte${gesp ? " zu" : teuer ? " teuer" : ""}${g.geheim ? " geheim" : ""}" data-bau="${g.id}" ${gesp ? "disabled" : ""}>
         <span class="k-icon">${gesp ? "🔒" : g.icon}</span><b>${g.name}</b>
         <span class="k-info">${gesp ? "ab Stufe " + g.ab : g.kosten ? `🪙 ${fmt(g.kosten)} · +${g.ertrag}/Min.` : "Geschenk! 🎁"}</span></button>`;
@@ -170,7 +172,7 @@
     if (def.geheim) { bauen(0); return; }
     if ((S.gebaut || 0) < 2 || Math.random() < 0.45) {
       zu(); auswahl = [i, j];
-      frage({ titel: `${def.icon} ${def.name} bauen`, unter: `Kosten: ${fmt(def.kosten)} Münzen · Du hast: ${fmt(S.muenzen)}`, kontext: { kosten: def.kosten, name: def.name, thema: Math.random() < 0.6 ? "plusminus" : undefined }, bonus: Math.max(10, Math.round(def.kosten * 0.15 / 5) * 5) }, bauen);
+      frage({ titel: `${def.icon} ${def.name} bauen`, unter: `Kosten: ${fmt(def.kosten)} Münzen · Du hast: ${fmt(S.muenzen)}`, kontext: { kosten: def.kosten, hast: S.muenzen, name: def.name, thema: Math.random() < 0.6 ? "plusminus" : undefined }, bonus: Math.max(10, Math.round(def.kosten * 0.15 / 5) * 5) }, bauen);
     } else bauen(0);
   }
 
@@ -185,7 +187,7 @@
     const b = $("#ausbau");
     if (b) b.onclick = () => {
       const los = bonus => { S.muenzen -= kosten; if (bonus) plusMuenzen(bonus, R.W / 2, R.H * 0.5); g.lvl = (g.lvl || 1) + 1; g.bauEnde = Date.now() + def.bauzeit * 800 * g.lvl; g.bauDauer = def.bauzeit * 0.8 * g.lvl; plusXP(Math.round(kosten / 5)); ereignis("ausbauen", 1); hud(); dirty = true; zu(); A.sfx("bauen_start"); };
-      if (Math.random() < 0.45) { zu(); frage({ titel: `${def.icon} ${def.name} ausbauen`, unter: `Kosten: ${fmt(kosten)} · Du hast: ${fmt(S.muenzen)}`, kontext: { kosten, name: def.name }, bonus: Math.max(10, Math.round(kosten * 0.15 / 5) * 5) }, los); }
+      if (Math.random() < 0.45) { zu(); frage({ titel: `${def.icon} ${def.name} ausbauen`, unter: `Kosten: ${fmt(kosten)} · Du hast: ${fmt(S.muenzen)}`, kontext: { kosten, hast: S.muenzen, name: def.name }, bonus: Math.max(10, Math.round(kosten * 0.15 / 5) * 5) }, los); }
       else los(0);
     };
   }
@@ -247,14 +249,13 @@
 
   // ---------- Tagesbonus ----------
   function tagesbonus() {
-    S.serie = S.tag === gestern() ? Math.min(7, (S.serie || 0) + 1) : 1;
-    S.tag = heute();
-    const bonus = [0, 50, 80, 120, 160, 220, 300, 500][S.serie];
-    blatt(`<div class="feier"><span class="t-bild gross">${FIG.yagmur.svg}</span><h2>Tagesbonus!</h2><p>Schön, dass du da bist! Tag <b>${S.serie}</b> hintereinander.</p>
-      <div class="tage">${[1, 2, 3, 4, 5, 6, 7].map(d => `<span class="${d < S.serie ? "alt" : d === S.serie ? "heute" : ""}">${d === 7 ? "🎁" : "🪙"}<small>Tag ${d}</small></span>`).join("")}</div>
+    const serie = S.tag === gestern() ? Math.min(7, (S.serie || 0) + 1) : 1;
+    const bonus = [0, 50, 80, 120, 160, 220, 300, 500][serie];
+    blatt(`<div class="feier"><span class="t-bild gross">${FIG.yagmur.svg}</span><h2>Tagesbonus!</h2><p>Schön, dass du da bist! Tag <b>${serie}</b> hintereinander.</p>
+      <div class="tage">${[1, 2, 3, 4, 5, 6, 7].map(d => `<span class="${d < serie ? "alt" : d === serie ? "heute" : ""}">${d === 7 ? "🎁" : "🪙"}<small>Tag ${d}</small></span>`).join("")}</div>
       <button class="knopf gold" id="bonus-hol">🪙 ${bonus} Münzen abholen</button><p class="leise">Komm morgen wieder – dann gibt es mehr!</p></div>`);
-    $("#bonus-hol").onclick = e => { const r = e.target.getBoundingClientRect(); plusMuenzen(bonus, r.left + r.width / 2, r.top); zu(); dirty = true; };
-    dirty = true;
+    // Erst beim Abholen zählt der Tag – wer das Fenster nur schließt, bekommt den Bonus beim nächsten Start.
+    $("#bonus-hol").onclick = e => { if (S.tag === heute()) return; S.serie = serie; S.tag = heute(); const r = e.target.getBoundingClientRect(); plusMuenzen(bonus, r.left + r.width / 2, r.top); zu(); dirty = true; };
   }
 
   // ---------- Rechenaufgabe ----------
@@ -269,7 +270,7 @@
     el.querySelectorAll("[data-i]").forEach(b => b.onclick = () => {
       const i = +b.dataset.i, richtig = i === a.richtigIndex;
       if (richtig) {
-        b.classList.add("richtig"); b.textContent += " ✓"; M.werte(S, a, versuche === 0); plusXP(5); A.sfx("richtig");
+        b.classList.add("richtig"); b.textContent += " ✓"; if (versuche === 0) M.werte(S, a, true); plusXP(5); A.sfx("richtig");
         if (versuche === 0) ereignis("rechnen", 1);
         el.querySelector(".m-info").innerHTML = versuche === 0 ? `<b class="ok">Richtig! ${o.bonus ? `+${fmt(o.bonus)} Bonus-Münzen` : "Turbo an!"}</b>` : `<b class="ok">Jetzt stimmt's! Weiter geht's …</b>`;
         el.querySelectorAll("button").forEach(x => x.disabled = true);
@@ -450,7 +451,7 @@
   }
   function stufenTurm() {
     const st = S.turm.stufe, s = D.turm.stufen[st - 1];
-    blatt(`<div class="feier"><div class="feier-stern">🗼</div><h2>Etage ${st} fertig!</h2><p><b>${s.titel}</b></p><p>Dein Mega-Turm ist jetzt ${st * 82} Meter hoch!</p><button class="knopf gold" id="weiter-ok">Weiter bauen!</button></div>`);
+    blatt(`<div class="feier"><div class="feier-stern">🗼</div><h2>Etage ${st} fertig!</h2><p><b>${s.titel}</b></p><p>Dein Mega-Turm ist jetzt ${st * 85} Meter hoch!</p><button class="knopf gold" id="weiter-ok">Weiter bauen!</button></div>`);
     $("#weiter-ok").onclick = zu;
   }
 
@@ -469,6 +470,7 @@
     let audioAn = false;
     document.addEventListener("pointerdown", () => { if (audioAn) return; audioAn = true; A.call("init"); if (!(window.LC_AUDIO && window.LC_AUDIO.istStumm && window.LC_AUDIO.istStumm())) A.call("musik", true); }, { capture: true });
     document.addEventListener("visibilitychange", () => { if (document.hidden && S) speichern(); });
+    if (FIG.leon) { $("#avatar").innerHTML = FIG.leon.svg; $("#start-leon").innerHTML = FIG.leon.svg; }
     zeigeStart();
     requestAnimationFrame(schleife);
     window.LC_DEBUG = { get S() { return S; }, plusMuenzen: n => plusMuenzen(n), zeit: x => { t = x; } };
