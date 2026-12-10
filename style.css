@@ -83,3 +83,43 @@ p{margin:0 0 10px;font-size:15px;line-height:1.4}
 #login-fehler{color:#c4482a;font-weight:700;min-height:1em;margin-top:8px}
 #laden{position:fixed;inset:0;display:grid;place-items:center;background:#ffe58a;font:700 20px Fredoka,sans-serif;z-index:41}
 [hidden]{display:none!important}
+
+/* ---- Schritt 2: Dock, Figuren, Aufträge, Feier ---- */
+#dock{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:10px;padding:10px 12px calc(12px + env(safe-area-inset-bottom));pointer-events:none;z-index:10}
+#dock button{pointer-events:auto;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:84px;height:64px;border:0;border-radius:20px;background:#fff;font:700 26px/1 Fredoka,system-ui;color:#063b3a;box-shadow:0 5px 0 rgba(6,59,58,.22),0 8px 18px rgba(6,59,58,.18)}
+#dock button span{font-size:12px;font-family:Nunito,system-ui;font-weight:800}
+#dock button:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(6,59,58,.22)}
+#dock-ton{min-width:64px!important;background:#e9fbfa!important}
+#badge{position:absolute;top:-6px;right:-6px;min-width:24px;height:24px;border-radius:12px;background:#ff5d8f;color:#fff;font:700 14px/24px Fredoka,system-ui;font-style:normal;border:3px solid #fff}
+.wackel{animation:wackel .5s 2}
+@keyframes wackel{25%{transform:rotate(-8deg) scale(1.08)}75%{transform:rotate(8deg) scale(1.08)}}
+#toast{display:flex;align-items:center;gap:10px}
+#toast[hidden]{display:none}
+#toast b{display:block;color:#0b7a76;font-size:13px}
+.t-bild{flex:0 0 52px;width:52px;height:52px;border-radius:50%;overflow:hidden;background:#e9fbfa;border:3px solid #ffc531}
+.t-bild svg,.a-bild svg,.m-avatar svg{width:100%;height:100%;display:block}
+.t-bild.gross{display:block;width:96px;height:96px;margin:0 auto 6px}
+.auftraege{display:grid;gap:10px;margin:10px 0}
+.auftrag{display:flex;align-items:center;gap:10px;background:#f2fbfa;border-radius:18px;padding:10px;border:2px solid transparent}
+.auftrag.fertig{border-color:#ffc531;background:#fff8dc}
+.a-bild{flex:0 0 48px;width:48px;height:48px;border-radius:50%;overflow:hidden;background:#fff;border:2px solid #16b5b0}
+.a-text{flex:1;min-width:0}.a-text p{margin:2px 0 6px;font-size:14px}
+.a-balken{height:10px;background:#d8f2f0;border-radius:6px;overflow:hidden;margin-bottom:3px}.a-balken i{display:block;height:100%;background:linear-gradient(90deg,#16b5b0,#7be08a);border-radius:6px}
+.feier{text-align:center}.feier h2{font-size:30px;margin:4px 0}
+.feier-stern{font-size:64px;animation:huepf 1s infinite}
+@keyframes huepf{50%{transform:translateY(-10px) scale(1.1)}}
+.neu-liste{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px 0}.neu-liste span{background:#e9fbfa;border-radius:12px;padding:6px 10px;font-weight:800}
+.tage{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:12px 0}
+.tage span{display:flex;flex-direction:column;align-items:center;background:#f2fbfa;border-radius:12px;padding:6px 0;font-size:20px;opacity:.6}
+.tage span.alt{opacity:1;background:#d8f2f0}.tage span.heute{opacity:1;background:#ffc531;transform:scale(1.1)}
+.tage small{font-size:10px;font-weight:800}
+.turm-leiter{display:flex;gap:3px;margin:10px 0}.turm-leiter span{flex:1;height:14px;border-radius:4px;background:#d8f2f0}.turm-leiter .fertig{background:#16b5b0}.turm-leiter .jetzt{background:#ffc531;animation:huepf 1s infinite}
+.m-avatar{flex:0 0 52px;width:52px;height:52px;border-radius:50%;overflow:hidden;background:#fff6c9;border:3px solid #ffc531}
+.untertitel{font-weight:800;color:#0b7a76;margin:4px 0 12px}
+.knopf.gross{font-size:22px;padding:16px 20px;width:100%}
+.link{background:none;border:0;color:#0b7a76;text-decoration:underline;font:inherit;cursor:pointer}
+.login-box .logo{animation:huepf 2.4s ease-in-out infinite}
+.knopf.gold{background:linear-gradient(180deg,#ffd75e,#ffc531);color:#063b3a;box-shadow:0 4px 0 #d99a12}
+.knopf.gold:disabled{background:#f3e3ad;box-shadow:0 4px 0 #dcc78a;color:#8a7a4a}
+.sterne{color:#ffb800;letter-spacing:1px}
+.karte.geheim{background:linear-gradient(160deg,#fff6c9,#ffe58a);border:2px solid #ffc531}

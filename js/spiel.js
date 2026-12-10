@@ -1,78 +1,102 @@
-/* LeonCity – Spiellogik Schritt 1: Stadt bauen, Münzen verdienen, Rechenaufgaben beim Bauen. */
+/* LeonCity – Spiellogik: Stadt bauen, Münzen verdienen, Aufträge, Tagesbonus, Rechenaufgaben ab und zu. */
 (function () {
-  const D = window.LC_DATA, M = window.LC_MATHE, SP = window.LC_SPEICHER, R = window.LC_RENDER;
+  const D = window.LC_DATA, M = window.LC_MATHE, SP = window.LC_SPEICHER, R = window.LC_RENDER, FIG = window.LC_FIGUREN;
+  const A = { sfx: n => { try { window.LC_AUDIO && window.LC_AUDIO.sfx(n); } catch (e) {} }, call: (f, ...a) => { try { window.LC_AUDIO && window.LC_AUDIO[f] && window.LC_AUDIO[f](...a); } catch (e) {} } };
   const $ = s => document.querySelector(s);
   const fmt = n => Math.floor(n).toLocaleString("de-DE");
   const defs = Object.fromEntries(D.gebaeude.map(g => [g.id, g]));
   const GEHEIM_HASH = "9806d112c6628c2c96c488430b804eb54ff0439b3530ab24bb26b144c7d5446d";
-  const MAX_LVL = 5;
+  const MAX_LVL = 5, N = D.start.insel, TURM = D.turm.feld;
+  const heute = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const gestern = () => { const d = new Date(Date.now() - 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
-  let code = null, S = null, dirty = false, t = 0, last = 0;
-  const lastTops = {};
-  let auswahl = null, fx = [], pops = [], coinsAnStellen = [], lambo = null, naechsterLambo = 20, naechsterTipp = 25;
+  let code = null, S = null, dirty = false, t = 0, last = 0, nacht = 0, letzteSicherung = 0;
+  const lastTops = {}, popAt = {};
+  let auswahl = null, fx = [], pops = [], coinsAnStellen = [], lambo = null, naechsterLambo = 25, naechsterTipp = 90;
+  const leute = Array.from({ length: 12 }, (_, i) => ({ quer: i % 2 === 0, s: (i * 0.83) % N, v: (0.25 + (i % 4) * 0.07) * (i % 3 ? 1 : -1), spur: i % 2 ? 4.2 : 4.8, farbe: ["ff5d8f", "16b5b0", "ffd166", "5fa8d3", "7be08a", "ff8a5c"][i % 6] }));
 
   // ---------- Welt ----------
-  const N = D.start.insel;
+  const rand = () => S ? (S.stufe < 3 ? 2 : S.stufe < 5 ? 1 : 0) : 2;
   const welt = {
     insel: N,
-    strasse: (i, j) => i >= 0 && j >= 0 && i < N && j < N && (i === 4 || j === 4) && !(i === D.turm.feld[0] && j === D.turm.feld[1]),
+    strasse: (i, j) => i >= 0 && j >= 0 && i < N && j < N && (i === 4 || j === 4) && !(i === TURM[0] && j === TURM[1]),
+    gesperrt: (i, j) => { const r = rand(); return i < r || j < r || i >= N - r || j >= N - r; },
+    rand,
     palmen: [[0, 0], [9, 0], [0, 9], [9, 9], [2, 0], [0, 6], [9, 3], [7, 9]],
     gebaeude: () => {
       const list = Object.entries(S.felder).map(([k, g]) => {
         const [x, y] = k.split(",").map(Number), def = defs[g.id];
-        return { x, y, g, zeichne: () => (lastTops[k] = R.zeichneGebaeude(g, def, x, y, t, fortschritt(g) ?? 1)) };
+        return { x, y, g, pop: popAt[k], zeichne: () => (lastTops[k] = R.zeichneGebaeude(g, def, x, y, t, fortschritt(g) ?? 1)) };
       });
-      const [tx, ty] = D.turm.feld;
-      list.push({ x: tx, y: ty, turm: true, zeichne: () => (lastTops[tx + "," + ty] = R.zeichneTurm(S.turm.stufe, tx, ty, t, S.turm.bauEnde ? fortschritt(S.turm) : null)) });
+      const tk = TURM[0] + "," + TURM[1];
+      list.push({ x: TURM[0], y: TURM[1], turm: true, pop: popAt[tk], zeichne: () => (lastTops[tk] = R.zeichneTurm(S.turm.stufe, TURM[0], TURM[1], t, S.turm.bauEnde ? fortschritt(S.turm) : null)) });
       return list;
     }
   };
-  const frei = (i, j) => i >= 0 && j >= 0 && i < N && j < N && !welt.strasse(i, j) && !S.felder[i + "," + j] && !(i === D.turm.feld[0] && j === D.turm.feld[1]) && !welt.palmen.some(([a, b]) => a === i && b === j);
-  function fortschritt(g) { if (!g.bauEnde) return null; const k = 1 - (g.bauEnde - Date.now()) / (g.bauDauer * 1000); return k >= 1 ? null : Math.max(0.05, k); }
+  const frei = (i, j) => i >= 0 && j >= 0 && i < N && j < N && !welt.strasse(i, j) && !welt.gesperrt(i, j) && !S.felder[i + "," + j] && !(i === TURM[0] && j === TURM[1]) && !welt.palmen.some(([a, b]) => a === i && b === j);
+  function fortschritt(g) { if (!g || !g.bauEnde) return null; const k = 1 - (g.bauEnde - Date.now()) / (g.bauDauer * 1000); return k >= 1 ? null : Math.max(0.05, k); }
   const ertragProMin = g => defs[g.id].ertrag * (1 + 0.6 * ((g.lvl || 1) - 1));
   const lagerMax = g => ertragProMin(g) * defs[g.id].lager;
   const ausbauKosten = g => Math.round(defs[g.id].kosten * 1.5 * (g.lvl || 1) / 10) * 10 || 100;
 
   function neuerStand() {
-    return { v: 1, muenzen: D.start.muenzen, xp: 0, stufe: 1, felder: { "2,2": { id: "sandhaus", lvl: 1, lager: 20 }, "6,2": { id: "palmenpark", lvl: 1, lager: 0 } }, turm: { stufe: 0 }, mathe: {}, statistik: { richtig: 0, falsch: 0 }, geheim: [], zuletzt: Date.now(), gebaut: 0 };
+    return { v: 2, muenzen: D.start.muenzen, xp: 0, stufe: 1, felder: { "2,2": { id: "sandhaus", lvl: 1, lager: 20 }, "6,2": { id: "palmenpark", lvl: 1, lager: 0 } }, turm: { stufe: 0 }, mathe: {}, statistik: { richtig: 0, falsch: 0 }, geheim: [], zuletzt: Date.now(), gebaut: 0, tut: 0, auftraege: [], tag: null, serie: 0 };
   }
 
-  // ---------- Start / Login ----------
-  function zeigeLogin(fehler) {
+  // ---------- Figuren sprechen ----------
+  let toastTimer;
+  function sprich(figur, txt, ms = 4500) {
+    const el = $("#toast"), f = FIG[figur];
+    el.innerHTML = f ? `<span class="t-bild">${f.svg}</span><span><b>${f.name}</b>${txt}</span>` : `<span>${txt}</span>`;
+    el.hidden = false; el.classList.remove("rein"); void el.offsetWidth; el.classList.add("rein");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.hidden = true, ms);
+  }
+  const toast = (txt, ms) => sprich(null, txt, ms);
+
+  // ---------- Startbildschirm ----------
+  function zeigeStart(fehler) {
     $("#login").hidden = false;
+    const c = SP.letzterCode();
+    $("#weiter-box").hidden = !c; $("#login-form").hidden = !!c;
+    if (c) $("#weiter-code").textContent = c.slice(0, 3) + "••••-••••";
     $("#login-fehler").textContent = fehler || "";
+    $("#weiter").onclick = () => { A.sfx("tap"); starte(c); };
+    $("#anderer").onclick = () => { $("#weiter-box").hidden = true; $("#login-form").hidden = false; };
     const inp = $("#code");
     inp.value = "";
     inp.oninput = () => {
       let v = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
       if (v.startsWith("LC")) v = v.slice(2);
       v = v.slice(0, 8);
-      inp.value = "LC-" + v.slice(0, 4) + (v.length > 4 ? "-" + v.slice(4) : "");
+      inp.value = v.length ? "LC-" + v.slice(0, 4) + (v.length > 4 ? "-" + v.slice(4) : "") : "";
     };
     $("#login-form").onsubmit = async e => {
       e.preventDefault();
-      const c = inp.value.trim();
-      if (!/^LC-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(c)) { $("#login-fehler").textContent = "Der Code sieht so aus: LC-XXXX-XXXX. Er steht hinten auf deinem Ausweis."; return; }
-      SP.merkeCode(c); await starte(c);
+      const c2 = inp.value.trim();
+      if (!/^LC-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(c2)) { A.sfx("fehler"); $("#login-fehler").textContent = "Der Code sieht so aus: LC-XXXX-XXXX. Er steht hinten auf deinem Ausweis."; return; }
+      A.sfx("tap"); SP.merkeCode(c2); await starte(c2);
     };
   }
 
   async function starte(c) {
     code = c; $("#login").hidden = true; $("#laden").hidden = false;
     S = (await SP.laden(c)) || neuerStand();
-    $("#laden").hidden = true;
-    // Ertrag während der Abwesenheit
+    S.auftraege = S.auftraege || []; S.tut = S.tut ?? 4; S.geheim = S.geheim || [];
+    $("#laden").hidden = true; $("#hud").hidden = false; $("#dock").hidden = false;
     const weg = Math.min((Date.now() - (S.zuletzt || Date.now())) / 60000, 24 * 60);
     let verdient = 0;
     Object.values(S.felder).forEach(g => { if (!g.bauEnde || g.bauEnde < Date.now()) { const vorher = g.lager || 0; g.lager = Math.min(lagerMax(g), vorher + ertragProMin(g) * weg); verdient += g.lager - vorher; } });
     S.zuletzt = Date.now();
-    hud(); R.zentriere(N);
-    if (S.gebaut === 0) toast("👩 Mama Yagmur: Willkommen, Bürgermeister Leon! Tippe auf ein freies Sandfeld, um dein erstes Gebäude zu bauen.", 7000);
-    else if (verdient >= 5) toast(`Willkommen zurück! Deine Gebäude haben ${fmt(verdient)} Münzen gesammelt. Tipp auf die Münzen!`, 5000);
+    hud(); R.zentriere(N); R.cam.y += 120; flugZiel = { y: R.cam.y - 120 };
+    auftraegeAuffuellen();
+    if (S.tut === 0) setTimeout(() => sprich("yagmur", "Willkommen, Bürgermeister Leon! Das ist dein Bauland. Tippe auf das grüne Feld und bau dein erstes Haus!", 8000), 900);
+    else if (S.tag !== heute()) setTimeout(tagesbonus, 900);
+    else if (verdient >= 5) setTimeout(() => sprich("yagmur", `Willkommen zurück! Deine Gebäude haben ${fmt(verdient)} Münzen gesammelt. Tipp auf die Münzen!`), 900);
     speichern();
   }
+  let flugZiel = null;
 
-  function speichern() { S.zuletzt = Date.now(); SP.speichern(code, S); dirty = false; }
+  function speichern() { S.zuletzt = Date.now(); SP.speichern(code, S); dirty = false; letzteSicherung = t; }
 
   // ---------- HUD ----------
   function hud() {
@@ -80,120 +104,183 @@
     $("#stufe").textContent = S.stufe;
     const a = D.stufenXP[S.stufe - 1] || 0, b = D.stufenXP[S.stufe] || a + 2000;
     $("#xp-balken").style.width = Math.min(100, (S.xp - a) / (b - a) * 100) + "%";
+    const fertig = S.auftraege.filter(x => x.stand >= x.ziel).length;
+    $("#badge").textContent = fertig; $("#badge").hidden = !fertig;
   }
   function plusMuenzen(n, x, y) {
     S.muenzen += n; dirty = true;
     if (x !== undefined) {
       const ziel = $("#m-icon").getBoundingClientRect();
-      for (let i = 0; i < Math.min(8, 2 + n / 20); i++) fx.push({ typ: "fliegen", x, y, tx: ziel.left + ziel.width / 2, ty: ziel.top + ziel.height / 2, k: -i * 0.06 });
+      for (let i = 0; i < Math.min(10, 2 + n / 15); i++) fx.push({ typ: "fliegen", x: x + (Math.random() - 0.5) * 20, y, tx: ziel.left + ziel.width / 2, ty: ziel.top + ziel.height / 2, k: -i * 0.05 });
       pops.push({ x, y: y - 10, txt: "+" + fmt(n), l: 1 });
+      A.sfx(n >= 100 ? "muenzen_viel" : "muenze");
     }
     hud(); $("#muenzen").classList.remove("puls"); void $("#muenzen").offsetWidth; $("#muenzen").classList.add("puls");
   }
   function plusXP(n) {
     S.xp += n;
     while (D.stufenXP[S.stufe] !== undefined && S.xp >= D.stufenXP[S.stufe]) {
+      const randVorher = rand();
       S.stufe++;
       const neu = D.gebaeude.filter(g => g.ab === S.stufe).map(g => g.icon + " " + g.name);
-      konfetti();
-      toast(`⭐ Stufe ${S.stufe}!` + (neu.length ? ` Neu freigeschaltet: ${neu.join(", ")}` : ""), 6000);
+      konfetti(); A.sfx("levelup");
+      setTimeout(() => stufenFenster(S.stufe, neu, rand() < randVorher), 600);
     }
     hud(); dirty = true;
   }
+  function stufenFenster(st, neu, land) {
+    blatt(`<div class="feier"><div class="feier-stern">⭐</div><h2>Stufe ${st}!</h2>
+      ${neu.length ? `<p>Neu freigeschaltet:</p><div class="neu-liste">${neu.map(n => `<span>${n}</span>`).join("")}</div>` : ""}
+      ${land ? `<p class="ok">🏝️ Neues Bauland! Deine Insel ist größer geworden.</p>` : ""}
+      <button class="knopf" id="weiter-ok">Super!</button></div>`);
+    $("#weiter-ok").onclick = zu;
+  }
 
   // ---------- Effekte ----------
-  function burst(x, y, n, farben) { for (let i = 0; i < n; i++) { const a = Math.random() * 7, v = 60 + Math.random() * 160; fx.push({ typ: "punkt", x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 80, l: 1, c: farben[i % farben.length] }); } }
-  function konfetti() { for (let i = 0; i < 6; i++) setTimeout(() => burst(R.W * (0.15 + 0.7 * Math.random()), R.H * 0.3, 30, ["#ff5d8f", "#ffd166", "#16b5b0", "#7be08a", "#ffffff"]), i * 150); }
-  let toastTimer;
-  function toast(txt, ms = 3500) { const el = $("#toast"); el.textContent = txt; el.hidden = false; el.classList.remove("rein"); void el.offsetWidth; el.classList.add("rein"); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.hidden = true, ms); }
+  function burst(x, y, n, farben) { for (let i = 0; i < n; i++) { const a = Math.random() * 7, v = 60 + Math.random() * 160; fx.push({ typ: "punkt", x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 80, l: 1, c: farben[i % farben.length], r: 2.5 + Math.random() * 3 }); } }
+  function konfetti() { A.sfx("konfetti"); for (let i = 0; i < 6; i++) setTimeout(() => burst(R.W * (0.15 + 0.7 * Math.random()), R.H * 0.3, 30, ["#ff5d8f", "#ffd166", "#16b5b0", "#7be08a", "#ffffff"]), i * 150); }
+  let wackeln = 0;
 
-  // ---------- Blätter (Bottom Sheets) ----------
-  function blatt(html) { $("#blatt-inhalt").innerHTML = html; $("#blatt").hidden = false; }
-  function zu() { $("#blatt").hidden = true; auswahl = null; }
+  // ---------- Blätter ----------
+  function blatt(html) { $("#blatt-inhalt").innerHTML = html; $("#blatt").hidden = false; A.sfx("oeffnen"); }
+  function zu() { if (!$("#blatt").hidden) A.sfx("schliessen"); $("#blatt").hidden = true; auswahl = null; }
 
   function bauMenue(i, j) {
     auswahl = [i, j];
     const liste = D.gebaeude.filter(g => !g.geheim || S.geheim.includes(g.id)).filter(g => !(g.geheim && Object.values(S.felder).some(f => f.id === g.id)));
     blatt(`<h2>Was möchtest du bauen?</h2><div class="karten">${liste.map(g => {
-      const zu = S.stufe < g.ab, teuer = S.muenzen < g.kosten;
-      return `<button class="karte${zu ? " zu" : teuer ? " teuer" : ""}" data-bau="${g.id}" ${zu ? "disabled" : ""}>
-        <span class="k-icon">${zu ? "🔒" : g.icon}</span><b>${g.name}</b>
-        <span class="k-info">${zu ? "ab Stufe " + g.ab : `🪙 ${fmt(g.kosten)} · +${g.ertrag}/Min.`}</span></button>`;
+      const gesp = S.stufe < g.ab, teuer = S.muenzen < g.kosten;
+      return `<button class="karte${gesp ? " zu" : teuer ? " teuer" : ""}${g.geheim ? " geheim" : ""}" data-bau="${g.id}" ${gesp ? "disabled" : ""}>
+        <span class="k-icon">${gesp ? "🔒" : g.icon}</span><b>${g.name}</b>
+        <span class="k-info">${gesp ? "ab Stufe " + g.ab : g.kosten ? `🪙 ${fmt(g.kosten)} · +${g.ertrag}/Min.` : "Geschenk! 🎁"}</span></button>`;
     }).join("")}</div>`);
     document.querySelectorAll("[data-bau]").forEach(b => b.onclick = () => waehleBau(b.dataset.bau));
   }
 
   function waehleBau(id) {
     const def = defs[id], [i, j] = auswahl;
-    if (S.muenzen < def.kosten) { toast(`Dir fehlen noch ${fmt(def.kosten - S.muenzen)} Münzen. Sammle Münzen von deinen Gebäuden ein!`); return; }
+    if (S.muenzen < def.kosten) { A.sfx("fehler"); sprich("yagmur", `Dir fehlen noch ${fmt(def.kosten - S.muenzen)} Münzen. Sammle Münzen von deinen Gebäuden ein oder erfülle Aufträge!`); return; }
     const bauen = bonus => {
-      S.muenzen -= def.kosten; if (bonus) plusMuenzen(bonus);
+      S.muenzen -= def.kosten; if (bonus) plusMuenzen(bonus, R.W / 2, R.H * 0.5);
       S.felder[i + "," + j] = { id, lvl: 1, lager: 0, bauEnde: Date.now() + def.bauzeit * 1000, bauDauer: def.bauzeit };
-      S.gebaut = (S.gebaut || 0) + 1; plusXP(Math.max(10, Math.round(def.kosten / 5))); hud(); dirty = true; zu();
-      const [px, py] = R.iso(i + 0.5, j + 0.5); burst(px, py, 14, ["#ffd166", "#ffffff"]);
+      S.gebaut = (S.gebaut || 0) + 1; plusXP(Math.max(10, Math.round(def.kosten / 5))); ereignis("bauen", 1); hud(); dirty = true; zu();
+      const [px, py] = R.iso(i + 0.5, j + 0.5); burst(px, py, 16, ["#ffd166", "#ffffff"]); A.sfx("bauen_start"); wackeln = 0.15;
+      if (S.tut === 0) { S.tut = 1; setTimeout(() => sprich("bauleiter", "Der Kran legt los! Wenn du ungeduldig bist: Tipp die Baustelle an – mit einer Rechenaufgabe geht's im Turbo.", 7000), 400); }
     };
-    // Aufgaben nur ab und zu: die ersten 2 Bauten immer (zum Kennenlernen), danach etwa jedes zweite Mal
-    if ((S.gebaut || 0) < 2 || Math.random() < 0.5) {
+    if (def.geheim) { bauen(0); return; }
+    if ((S.gebaut || 0) < 2 || Math.random() < 0.45) {
       zu(); auswahl = [i, j];
-      frage({ titel: `${def.icon} ${def.name} bauen`, unter: `Kosten: ${fmt(def.kosten)} Münzen · Du hast: ${fmt(S.muenzen)}`, kontext: { kosten: def.kosten, name: def.name, thema: Math.random() < 0.5 ? "plusminus" : undefined }, bonus: Math.max(10, Math.round(def.kosten * 0.15 / 5) * 5) }, bauen);
+      frage({ titel: `${def.icon} ${def.name} bauen`, unter: `Kosten: ${fmt(def.kosten)} Münzen · Du hast: ${fmt(S.muenzen)}`, kontext: { kosten: def.kosten, name: def.name, thema: Math.random() < 0.6 ? "plusminus" : undefined }, bonus: Math.max(10, Math.round(def.kosten * 0.15 / 5) * 5) }, bauen);
     } else bauen(0);
   }
 
   function infoBlatt(k) {
     const g = S.felder[k], def = defs[g.id];
     const kosten = ausbauKosten(g), max = (g.lvl || 1) >= MAX_LVL;
-    blatt(`<div class="info-kopf"><span class="k-icon gross">${def.icon}</span><div><h2>${def.name}</h2><p class="leise">Stufe ${g.lvl || 1} von ${MAX_LVL} · +${fmt(ertragProMin(g))} Münzen pro Minute</p></div></div>
+    const sterne = "★".repeat(g.lvl || 1) + "☆".repeat(MAX_LVL - (g.lvl || 1));
+    blatt(`<div class="info-kopf"><span class="k-icon gross">${def.icon}</span><div><h2>${def.name}</h2><p class="leise"><span class="sterne">${sterne}</span> · +${fmt(ertragProMin(g))} Münzen pro Minute</p></div></div>
       <p>${def.text}</p>
-      ${max ? `<p class="ok">Voll ausgebaut! ⭐</p>` : `<button class="knopf" id="ausbau" ${S.muenzen < kosten ? "disabled" : ""}>Ausbauen auf Stufe ${(g.lvl || 1) + 1} · 🪙 ${fmt(kosten)}</button>`}
+      ${max ? `<p class="ok">Voll ausgebaut! ⭐</p>` : `<button class="knopf" id="ausbau" ${S.muenzen < kosten ? "disabled" : ""}>Ausbauen auf ${(g.lvl || 1) + 1} Sterne · 🪙 ${fmt(kosten)}</button>`}
       ${S.muenzen < kosten && !max ? `<p class="leise">Dir fehlen noch ${fmt(kosten - S.muenzen)} Münzen.</p>` : ""}`);
     const b = $("#ausbau");
     if (b) b.onclick = () => {
-      const los = bonus => { S.muenzen -= kosten; if (bonus) plusMuenzen(bonus); g.lvl = (g.lvl || 1) + 1; g.bauEnde = Date.now() + def.bauzeit * 800 * g.lvl; g.bauDauer = def.bauzeit * 0.8 * g.lvl; plusXP(Math.round(kosten / 5)); hud(); dirty = true; zu(); };
-      if (Math.random() < 0.5) { zu(); frage({ titel: `${def.icon} ${def.name} ausbauen`, unter: `Kosten: ${fmt(kosten)} · Du hast: ${fmt(S.muenzen)}`, kontext: { kosten, name: def.name }, bonus: Math.max(10, Math.round(kosten * 0.15 / 5) * 5) }, los); }
+      const los = bonus => { S.muenzen -= kosten; if (bonus) plusMuenzen(bonus, R.W / 2, R.H * 0.5); g.lvl = (g.lvl || 1) + 1; g.bauEnde = Date.now() + def.bauzeit * 800 * g.lvl; g.bauDauer = def.bauzeit * 0.8 * g.lvl; plusXP(Math.round(kosten / 5)); ereignis("ausbauen", 1); hud(); dirty = true; zu(); A.sfx("bauen_start"); };
+      if (Math.random() < 0.45) { zu(); frage({ titel: `${def.icon} ${def.name} ausbauen`, unter: `Kosten: ${fmt(kosten)} · Du hast: ${fmt(S.muenzen)}`, kontext: { kosten, name: def.name }, bonus: Math.max(10, Math.round(kosten * 0.15 / 5) * 5) }, los); }
       else los(0);
     };
   }
 
   function turmBlatt() {
     const st = S.turm.stufe, next = D.turm.stufen[st];
-    if (S.turm.bauEnde) { toast("Am Mega-Turm wird gerade gebaut. Gleich ist die neue Etage fertig!"); return; }
-    blatt(`<div class="info-kopf"><span class="k-icon gross">🗼</span><div><h2>Mega-Turm</h2><p class="leise">Etage ${st} von ${D.turm.stufen.length}</p></div></div>
+    if (S.turm.bauEnde) { sprich("bauleiter", "Am Mega-Turm wird gerade gebaut. Gleich ist die neue Etage fertig!"); return; }
+    blatt(`<div class="info-kopf"><span class="k-icon gross">🗼</span><div><h2>Mega-Turm</h2><p class="leise">Etage ${st} von ${D.turm.stufen.length} · Ziel: höher als jeder Turm der Welt</p></div></div>
       <div class="turm-leiter">${D.turm.stufen.map((s, i) => `<span class="${i < st ? "fertig" : i === st ? "jetzt" : ""}"></span>`).join("")}</div>
-      ${next ? `<p>Nächste Etage: <b>${next.titel}</b></p><button class="knopf" id="turm-bau" ${S.muenzen < next.kosten ? "disabled" : ""}>Etage ${st + 1} bauen · 🪙 ${fmt(next.kosten)}</button>
+      ${next ? `<p>Nächste Etage: <b>${next.titel}</b></p><button class="knopf gold" id="turm-bau" ${S.muenzen < next.kosten ? "disabled" : ""}>Etage ${st + 1} bauen · 🪙 ${fmt(next.kosten)}</button>
       ${S.muenzen < next.kosten ? `<p class="leise">Dir fehlen noch ${fmt(next.kosten - S.muenzen)} Münzen.</p>` : ""}` : `<p class="ok">Dein Turm ist höher als jeder Turm der Welt! 🏆</p>`}`);
     const b = $("#turm-bau");
     if (b) b.onclick = () => {
       zu();
       frage({ titel: `🗼 Etage ${st + 1}: ${next.titel}`, unter: `Der Bauleiter hat eine Frage an dich!`, kontext: {}, bonus: Math.round(next.kosten * 0.2 / 10) * 10 }, bonus => {
-        S.muenzen -= next.kosten; if (bonus) plusMuenzen(bonus);
-        S.turm.bauEnde = Date.now() + (12 + st * 3) * 1000; S.turm.bauDauer = 12 + st * 3; plusXP(Math.round(next.kosten / 4)); hud(); dirty = true;
+        S.muenzen -= next.kosten; if (bonus) plusMuenzen(bonus, R.W / 2, R.H * 0.5);
+        S.turm.bauEnde = Date.now() + (12 + st * 3) * 1000; S.turm.bauDauer = 12 + st * 3; plusXP(Math.round(next.kosten / 4)); hud(); dirty = true; A.sfx("bauen_start");
       });
     };
   }
 
-  // ---------- Rechenaufgabe (Bauleiter-Frage) ----------
+  // ---------- Aufträge ----------
+  const VORLAGEN = [
+    { typ: "bauen", von: "yagmur", ziele: [1, 2, 3], text: n => n === 1 ? "Bau ein neues Gebäude." : `Bau ${n} neue Gebäude.` },
+    { typ: "sammeln", von: "hueseyin", ziele: [80, 150, 300, 600], text: n => `Sammle ${fmt(n)} Münzen von deinen Gebäuden ein.` },
+    { typ: "rechnen", von: "bauleiter", ziele: [1, 2, 3], text: n => n === 1 ? "Beantworte eine Bauleiter-Frage richtig." : `Beantworte ${n} Bauleiter-Fragen richtig.` },
+    { typ: "ausbauen", von: "bauleiter", ziele: [1, 2], text: n => n === 1 ? "Bau ein Gebäude aus." : `Bau ${n} Gebäude aus.`, ab: 2 },
+    { typ: "lambo", von: "hueseyin", ziele: [1], text: () => "Finde meinen Lambo und tipp ihn an, wenn er vorbeifährt!" }
+  ];
+  function auftraegeAuffuellen() {
+    while (S.auftraege.length < 3) {
+      const moeglich = VORLAGEN.filter(v => (v.ab || 1) <= S.stufe && !S.auftraege.some(a => a.typ === v.typ));
+      const v = moeglich[Math.floor(Math.random() * moeglich.length)] || VORLAGEN[0];
+      const z = v.ziele[Math.min(v.ziele.length - 1, Math.floor(Math.random() * Math.min(v.ziele.length, 1 + Math.floor(S.stufe / 2))))];
+      S.auftraege.push({ typ: v.typ, von: v.von, ziel: z, stand: 0, text: v.text(z), muenzen: Math.round((40 + z * (v.typ === "sammeln" ? 0.4 : 30)) * (1 + S.stufe * 0.35) / 5) * 5, xp: 15 + S.stufe * 5 });
+    }
+    hud();
+  }
+  function ereignis(typ, menge) {
+    let neuFertig = false;
+    S.auftraege.forEach(a => { if (a.typ === typ && a.stand < a.ziel) { a.stand = Math.min(a.ziel, a.stand + menge); if (a.stand >= a.ziel) neuFertig = true; } });
+    if (neuFertig) { A.sfx("richtig"); $("#dock-auftraege").classList.add("wackel"); setTimeout(() => $("#dock-auftraege").classList.remove("wackel"), 1200); toast("📋 Auftrag erfüllt! Hol dir deine Belohnung ab."); }
+    hud(); dirty = true;
+  }
+  function auftraegeBlatt() {
+    blatt(`<h2>Aufträge</h2><div class="auftraege">${S.auftraege.map((a, i) => {
+      const f = FIG[a.von], fertig = a.stand >= a.ziel;
+      return `<div class="auftrag${fertig ? " fertig" : ""}"><span class="a-bild">${f.svg}</span><div class="a-text"><b>${f.name}</b><p>${a.text}</p>
+        <div class="a-balken"><i style="width:${Math.min(100, a.stand / a.ziel * 100)}%"></i></div><span class="leise">${fmt(a.stand)} / ${fmt(a.ziel)} · Belohnung 🪙 ${fmt(a.muenzen)} + ${a.xp} XP</span></div>
+        ${fertig ? `<button class="knopf klein gold" data-hol="${i}">Abholen</button>` : ""}</div>`;
+    }).join("")}</div><p class="leise">Erledigte Aufträge werden sofort durch neue ersetzt.</p>`);
+    document.querySelectorAll("[data-hol]").forEach(b => b.onclick = () => {
+      const a = S.auftraege[+b.dataset.hol], r = b.getBoundingClientRect();
+      S.auftraege.splice(+b.dataset.hol, 1); plusMuenzen(a.muenzen, r.left + r.width / 2, r.top); plusXP(a.xp); burst(r.left + r.width / 2, r.top, 20, ["#ffd166", "#7be08a", "#fff"]);
+      auftraegeAuffuellen(); auftraegeBlatt();
+    });
+    if (S.tut === 2) { S.tut = 3; setTimeout(() => { zu(); sprich("yagmur", "Und jetzt das Wichtigste: Siehst du die Baustelle in der Mitte? Dort baust du deinen Mega-Turm. Tipp ihn an!", 8000); }, 2500); }
+  }
+
+  // ---------- Tagesbonus ----------
+  function tagesbonus() {
+    S.serie = S.tag === gestern() ? Math.min(7, (S.serie || 0) + 1) : 1;
+    S.tag = heute();
+    const bonus = [0, 50, 80, 120, 160, 220, 300, 500][S.serie];
+    blatt(`<div class="feier"><span class="t-bild gross">${FIG.yagmur.svg}</span><h2>Tagesbonus!</h2><p>Schön, dass du da bist! Tag <b>${S.serie}</b> hintereinander.</p>
+      <div class="tage">${[1, 2, 3, 4, 5, 6, 7].map(d => `<span class="${d < S.serie ? "alt" : d === S.serie ? "heute" : ""}">${d === 7 ? "🎁" : "🪙"}<small>Tag ${d}</small></span>`).join("")}</div>
+      <button class="knopf gold" id="bonus-hol">🪙 ${bonus} Münzen abholen</button><p class="leise">Komm morgen wieder – dann gibt es mehr!</p></div>`);
+    $("#bonus-hol").onclick = e => { const r = e.target.getBoundingClientRect(); plusMuenzen(bonus, r.left + r.width / 2, r.top); zu(); dirty = true; };
+    dirty = true;
+  }
+
+  // ---------- Rechenaufgabe ----------
   function frage(o, weiter) {
     const a = M.neu(S, o.kontext);
     let versuche = 0;
     const el = $("#mathe");
-    el.innerHTML = `<div class="m-karte"><div class="m-kopf"><span class="m-avatar">L</span><div><b>${o.titel}</b><span>${o.unter}</span></div></div>
+    el.innerHTML = `<div class="m-karte"><div class="m-kopf"><span class="m-avatar">${FIG.bauleiter.svg}</span><div><b>${o.titel}</b><span>${o.unter}</span></div></div>
       <p class="m-frage">${a.frage}</p><div class="m-opts">${a.anzeige.map((x, i) => `<button data-i="${i}">${x}</button>`).join("")}</div>
-      <p class="m-info">Richtig = <b>+${fmt(o.bonus)} Bonus-Münzen</b></p></div>`;
-    el.hidden = false;
+      <p class="m-info">${o.bonus ? `Richtig = <b>+${fmt(o.bonus)} Bonus-Münzen</b>` : "Richtig gerechnet = sofort fertig!"}</p></div>`;
+    el.hidden = false; A.sfx("oeffnen");
     el.querySelectorAll("[data-i]").forEach(b => b.onclick = () => {
       const i = +b.dataset.i, richtig = i === a.richtigIndex;
       if (richtig) {
-        b.classList.add("richtig"); b.textContent += " ✓"; M.werte(S, a, versuche === 0); plusXP(5);
-        el.querySelector(".m-info").innerHTML = versuche === 0 ? `<b class="ok">Richtig! Bau startet … +${fmt(o.bonus)} Bonus-Münzen</b>` : `<b class="ok">Jetzt stimmt's! Bau startet …</b>`;
+        b.classList.add("richtig"); b.textContent += " ✓"; M.werte(S, a, versuche === 0); plusXP(5); A.sfx("richtig");
+        if (versuche === 0) ereignis("rechnen", 1);
+        el.querySelector(".m-info").innerHTML = versuche === 0 ? `<b class="ok">Richtig! ${o.bonus ? `+${fmt(o.bonus)} Bonus-Münzen` : "Turbo an!"}</b>` : `<b class="ok">Jetzt stimmt's! Weiter geht's …</b>`;
         el.querySelectorAll("button").forEach(x => x.disabled = true);
-        const r = b.getBoundingClientRect(); burst(r.left + r.width / 2, r.top, 18, ["#ffd166", "#7be08a", "#ffffff"]);
+        const r = b.getBoundingClientRect(); burst(r.left + r.width / 2, r.top, 22, ["#ffd166", "#7be08a", "#ffffff"]);
         setTimeout(() => { el.hidden = true; weiter(versuche === 0 ? o.bonus : 0); }, 1100);
       } else {
-        versuche++; b.classList.add("falsch"); b.disabled = true;
+        versuche++; b.classList.add("falsch"); b.disabled = true; A.sfx("falsch");
         if (versuche === 1) { M.werte(S, a, false); el.querySelector(".m-info").innerHTML = `Fast! Tipp: ${a.tipp}`; }
         else {
           const rb = el.querySelector(`[data-i="${a.richtigIndex}"]`); rb.classList.add("richtig");
-          el.querySelector(".m-info").innerHTML = `Die Lösung ist <b>${a.anzeige[a.richtigIndex]}</b>. Beim nächsten Mal klappt's! Bau startet …`;
+          el.querySelector(".m-info").innerHTML = `Die Lösung ist <b>${a.anzeige[a.richtigIndex]}</b>. Beim nächsten Mal klappt's! Weiter geht's …`;
           el.querySelectorAll("button").forEach(x => x.disabled = true);
           setTimeout(() => { el.hidden = true; weiter(0); }, 2600);
         }
@@ -206,34 +293,36 @@
     const st = S.statistik || { richtig: 0, falsch: 0 };
     const themen = { einmaleins: "Einmaleins", plusminus: "Plus & Minus", malgeteilt: "Mal & Geteilt", flaeche: "Fläche & Umfang", uhrzeit: "Uhrzeit", geld: "Geld", brueche: "Brüche" };
     blatt(`<h2>Menü</h2>
-      <form id="geheim-form" class="zeile"><input id="geheim" placeholder="Geheimcode" autocomplete="off" autocapitalize="characters"><button class="knopf klein">Einlösen</button></form>
+      <h3>🔐 Geheimcode</h3>
+      <form id="geheim-form" class="zeile"><input id="geheim" placeholder="Code eingeben" autocomplete="off" autocapitalize="characters"><button class="knopf klein">Einlösen</button></form>
       <p class="leise" id="geheim-msg">Den Geheimcode findest du unter dem Rubbelfeld der Geheimcode-Karte.</p>
-      <h3>Rechen-Profi</h3><p class="leise">${st.richtig} richtig · ${st.falsch} falsch</p>
-      <div class="themen">${Object.entries(S.mathe || {}).map(([k, v]) => `<span>${themen[k] || k}: ${"★".repeat(v.lvl)}${"☆".repeat(5 - v.lvl)}</span>`).join("") || `<span class="leise">Noch keine Aufgaben gelöst.</span>`}</div>
-      <h3>Spielstand</h3><p class="leise">${SP.online() ? "Wird online gespeichert – auf jedem Handy gleich." : "Wird auf diesem Gerät gespeichert."}</p>
+      <h3>🧠 Rechen-Profi</h3><p class="leise">${st.richtig} richtig · ${st.falsch} falsch</p>
+      <div class="themen">${Object.entries(S.mathe || {}).map(([k, v]) => `<span>${themen[k] || k}: <span class="sterne">${"★".repeat(v.lvl)}${"☆".repeat(5 - v.lvl)}</span></span>`).join("") || `<span class="leise">Noch keine Aufgaben gelöst.</span>`}</div>
+      <h3>💾 Spielstand</h3><p class="leise">${SP.online() ? "Wird online gespeichert – auf jedem Handy gleich." : "Wird auf diesem Gerät gespeichert."}</p>
       <button class="knopf hell" id="abmelden">Anderen Spielcode eingeben</button>`);
     $("#geheim-form").onsubmit = async e => {
       e.preventDefault();
       const v = $("#geheim").value.toUpperCase().replace(/\s/g, "");
-      const h = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v)))).map(b => b.toString(16).padStart(2, "0")).join("");
+      let h = "";
+      try { h = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v)))).map(b => b.toString(16).padStart(2, "0")).join(""); } catch (err) {}
       if (h === GEHEIM_HASH) {
-        if (!S.geheim.includes("palmen_palast")) { S.geheim.push("palmen_palast"); dirty = true; konfetti(); zu(); toast("🌴 Geheimcode richtig! Der Palmen-Palast ist freigeschaltet – tippe auf ein freies Feld und bau ihn gratis!", 7000); }
+        if (!S.geheim.includes("palmen_palast")) { S.geheim.push("palmen_palast"); dirty = true; konfetti(); A.sfx("geheim"); zu(); sprich("hueseyin", "WOW! Der Geheimcode stimmt! Der Palmen-Palast gehört dir – tipp auf ein freies Feld und bau ihn gratis!", 8000); }
         else $("#geheim-msg").textContent = "Diesen Code hast du schon eingelöst. 😉";
-      } else $("#geheim-msg").textContent = "Hmm, dieser Code stimmt nicht. Schau nochmal genau hin!";
+      } else { A.sfx("fehler"); $("#geheim-msg").textContent = "Hmm, dieser Code stimmt nicht. Schau nochmal genau hin!"; }
     };
-    $("#abmelden").onclick = () => { speichern(); SP.vergissCode(); zu(); S = null; zeigeLogin(); };
+    $("#abmelden").onclick = () => { speichern(); SP.vergissCode(); zu(); S = null; $("#hud").hidden = true; $("#dock").hidden = true; zeigeStart(); };
   }
 
-  // ---------- Eingabe: Tippen, Ziehen, Zoomen ----------
+  // ---------- Eingabe ----------
   const zeiger = new Map(); let zug = null;
   function eingabe(cv) {
-    cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); zeiger.set(e.pointerId, { x: e.clientX, y: e.clientY }); zug = { x: e.clientX, y: e.clientY, cx: R.cam.x, cy: R.cam.y, bewegt: false, dist: null, zoom: R.cam.zoom }; if (zeiger.size === 2) { const [a, b] = [...zeiger.values()]; zug.dist = Math.hypot(a.x - b.x, a.y - b.y); } });
+    cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); zeiger.set(e.pointerId, { x: e.clientX, y: e.clientY }); zug = { x: e.clientX, y: e.clientY, cx: R.cam.x, cy: R.cam.y, bewegt: false, dist: null, zoom: R.cam.zoom }; flugZiel = null; if (zeiger.size === 2) { const [a, b] = [...zeiger.values()]; zug.dist = Math.hypot(a.x - b.x, a.y - b.y); } });
     cv.addEventListener("pointermove", e => {
       if (!zeiger.has(e.pointerId) || !zug) return; zeiger.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (zeiger.size === 2 && zug.dist) { const [a, b] = [...zeiger.values()]; R.cam.zoom = Math.max(0.5, Math.min(2.5, zug.zoom * Math.hypot(a.x - b.x, a.y - b.y) / zug.dist)); zug.bewegt = true; return; }
       const dx = e.clientX - zug.x, dy = e.clientY - zug.y;
       if (Math.hypot(dx, dy) > 8) zug.bewegt = true;
-      if (zug.bewegt) { R.cam.x = zug.cx + dx; R.cam.y = zug.cy + dy; }
+      if (zug.bewegt) { R.cam.x = Math.max(-R.W, Math.min(R.W, zug.cx + dx)); R.cam.y = Math.max(-R.H * 1.2, Math.min(R.H * 0.6, zug.cy + dy)); }
     });
     const ende = e => { zeiger.delete(e.pointerId); if (zug && !zug.bewegt && zeiger.size === 0 && e.type === "pointerup") tippen(e.clientX, e.clientY); if (zeiger.size === 0) zug = null; };
     cv.addEventListener("pointerup", ende); cv.addEventListener("pointercancel", ende);
@@ -242,20 +331,16 @@
 
   function tippen(sx, sy) {
     if (!S) return;
-    // 1. Münzen über Dächern
-    for (const c of coinsAnStellen) if (Math.hypot(sx - c.x, sy - c.y) < 26) { einsammeln(c.k, c.x, c.y); return; }
-    // 2. Lambo
-    if (lambo) { const [lx, ly] = R.iso(lambo.x, lambo.y); if (Math.hypot(sx - lx, sy - ly) < 30) { plusMuenzen(25, lx, ly); burst(lx, ly, 12, ["#2b2b2e", "#ffd166"]); toast("🏎️ Hüseyin winkt dir aus dem Lambo zu! +25 Münzen"); lambo = null; return; } }
-    // 3. Gebäude (auch am Körper antippbar), vorderste zuerst
+    for (const c of coinsAnStellen) if (Math.hypot(sx - c.x, sy - c.y) < 28) { einsammeln(c.k, c.x, c.y); return; }
+    if (lambo) { const [lx, ly] = R.iso(lambo.x, lambo.y); if (Math.hypot(sx - lx, sy - ly) < 34) { plusMuenzen(25 + S.stufe * 5, lx, ly); burst(lx, ly, 14, ["#26272b", "#ffd166"]); A.sfx("lambo"); sprich("hueseyin", "Hey Leon! 👋 Gut aufgepasst – hier ist eine Lieferung Münzen für dich!"); ereignis("lambo", 1); lambo = null; return; } }
     const objs = welt.gebaeude().map(o => ({ ...o, base: R.iso(o.x + 0.5, o.y + 0.5) })).sort((a, b) => (b.x + b.y) - (a.x + a.y));
     for (const o of objs) {
-      const top = o.top !== undefined ? o.top : o.base[1] - R.th() * 2;
-      const hit = Math.abs(sx - o.base[0]) < R.tw() * 0.42 && sy <= o.base[1] + R.th() * 0.5 && sy >= (lastTops[o.x + "," + o.y] ?? top) - 6;
-      if (hit) { if (o.turm) turmBlatt(); else feldAntippen(o.x, o.y); return; }
+      const top = lastTops[o.x + "," + o.y] ?? o.base[1] - R.th() * 2;
+      if (Math.abs(sx - o.base[0]) < R.tw() * 0.42 && sy <= o.base[1] + R.th() * 0.5 && sy >= top - 6) { A.sfx("tap"); if (o.turm) { turmBlatt(); if (S.tut === 3) S.tut = 4; } else feldAntippen(o.x, o.y); return; }
     }
-    // 4. leeres Feld
     const [i, j] = R.feldAn(sx, sy);
-    if (frei(i, j)) bauMenue(i, j);
+    if (frei(i, j)) { A.sfx("tap"); bauMenue(i, j); }
+    else if (i >= 0 && j >= 0 && i < N && j < N && welt.gesperrt(i, j)) { A.sfx("fehler"); sprich("bauleiter", `Dieses Gebiet ist noch abgesperrt. Ab Stufe ${S.stufe < 3 ? 3 : 5} wird es zu neuem Bauland!`); }
     else if (welt.strasse(i, j)) toast("Auf der Straße kann man nicht bauen. Such dir ein Sandfeld!");
   }
 
@@ -263,74 +348,91 @@
     const k = x + "," + y, g = S.felder[k];
     if (g.bauEnde && g.bauEnde > Date.now()) {
       const rest = Math.ceil((g.bauEnde - Date.now()) / 1000);
-      blatt(`<h2>${defs[g.id].icon} Hier wird gebaut!</h2><p>Noch <b>${rest} Sekunden</b>. Du kannst den Bauarbeitern helfen: Löse eine Aufgabe und das Gebäude ist sofort fertig.</p><button class="knopf" id="turbo">⚡ Turbo-Bau mit Rechenaufgabe</button>`);
-      $("#turbo").onclick = () => { zu(); frage({ titel: "⚡ Turbo-Bau", unter: "Richtig gerechnet = sofort fertig!", kontext: {}, bonus: 0 }, bonus => { g.bauEnde = Date.now() - 1; dirty = true; }); };
+      blatt(`<div class="info-kopf"><span class="k-icon gross">🏗️</span><div><h2>Hier wird gebaut!</h2><p class="leise">${defs[g.id].name} · noch ${rest} Sekunden</p></div></div><p>Hilf den Bauarbeitern: Löse eine Aufgabe und das Gebäude ist sofort fertig.</p><button class="knopf gold" id="turbo">⚡ Turbo-Bau</button>`);
+      $("#turbo").onclick = () => { zu(); frage({ titel: "⚡ Turbo-Bau", unter: "Richtig gerechnet = sofort fertig!", kontext: {}, bonus: 0 }, () => { g.bauEnde = Date.now() - 1; dirty = true; }); };
       return;
     }
-    if ((g.lager || 0) >= 1) { const [px, py] = R.iso(x + 0.5, y + 0.5); einsammeln(k, px, py - R.th() * 2); return; }
+    if ((g.lager || 0) >= 1) { const [px, py] = R.iso(x + 0.5, y + 0.5); einsammeln(k, px, (lastTops[k] ?? py) - 16); return; }
     infoBlatt(k);
   }
 
   function einsammeln(k, x, y) {
     const g = S.felder[k], n = Math.floor(g.lager || 0);
     if (n < 1) return;
-    g.lager -= n; plusMuenzen(n, x, y); plusXP(Math.max(1, Math.round(n / 10))); burst(x, y, 10, ["#ffd166", "#fff6c9"]);
+    g.lager -= n; plusMuenzen(n, x, y); plusXP(Math.max(1, Math.round(n / 10))); burst(x, y, 12, ["#ffd166", "#fff6c9"]); ereignis("sammeln", n);
+    if (S.tut === 1 || (S.tut === 0 && S.gebaut > 0)) { S.tut = 2; setTimeout(() => sprich("yagmur", "Klasse! So verdienst du Münzen. Unten links bei 📋 warten Aufträge von mir und Hüseyin – mit tollen Belohnungen!", 8000), 600); }
   }
 
   // ---------- Hauptschleife ----------
+  function tutorialFeld() {
+    if (!S || S.tut !== 0) return null;
+    for (const [i, j] of [[3, 6], [3, 5], [5, 6], [6, 6], [2, 5]]) if (frei(i, j)) return [i, j];
+    return null;
+  }
   function schleife(now) {
     const dt = Math.min(0.05, (now - (last || now)) / 1000); last = now; t += dt;
     if (S) {
-      // Produktion und Baustellen
+      // Tag und Nacht: 4 Minuten Tag, 1,5 Minuten Nacht
+      const ph = t % 330, glatt = k => k * k * (3 - 2 * k);
+      const nNeu = ph < 230 ? 0 : ph < 245 ? glatt((ph - 230) / 15) : ph < 315 ? 1 : 1 - glatt((ph - 315) / 15);
+      if ((nNeu > 0.5) !== (nacht > 0.5)) A.call("tag", nNeu > 0.5);
+      nacht = nNeu;
+      if (flugZiel) { R.cam.y += (flugZiel.y - R.cam.y) * Math.min(1, dt * 2.5); if (Math.abs(flugZiel.y - R.cam.y) < 1) flugZiel = null; }
+
       Object.entries(S.felder).forEach(([k, g]) => {
         if (g.bauEnde) {
-          if (g.bauEnde <= Date.now()) { delete g.bauEnde; delete g.bauDauer; const [x, y] = k.split(",").map(Number); const [px, py] = R.iso(x + 0.5, y + 0.5); burst(px, py - R.th() * 1.5, 24, ["#ffd166", "#ffffff", "#16b5b0"]); pops.push({ x: px, y: py - R.th() * 2.5, txt: defs[g.id].name + " fertig!", l: 1.4 }); dirty = true; }
+          if (g.bauEnde <= Date.now()) { delete g.bauEnde; delete g.bauDauer; popAt[k] = t; const [x, y] = k.split(",").map(Number); const [px, py] = R.iso(x + 0.5, y + 0.5); burst(px, py - R.th() * 1.5, 26, ["#ffd166", "#ffffff", "#16b5b0"]); pops.push({ x: px, y: py - R.th() * 2.5, txt: defs[g.id].name + " fertig!", l: 1.4 }); A.sfx("bauen_fertig"); dirty = true; }
           return;
         }
         g.lager = Math.min(lagerMax(g), (g.lager || 0) + ertragProMin(g) * dt / 60);
       });
       if (S.turm.bauEnde && S.turm.bauEnde <= Date.now()) {
-        delete S.turm.bauEnde; delete S.turm.bauDauer; S.turm.stufe++; dirty = true; konfetti();
-        toast(`🗼 Etage ${S.turm.stufe} fertig: ${D.turm.stufen[S.turm.stufe - 1].titel}!`, 5000);
+        delete S.turm.bauEnde; delete S.turm.bauDauer; S.turm.stufe++; dirty = true; konfetti(); A.sfx("turm"); popAt[TURM[0] + "," + TURM[1]] = t; wackeln = 0.4;
+        const [px, py] = R.iso(TURM[0] + 0.5, TURM[1] + 0.5); for (let i = 0; i < 4; i++) setTimeout(() => burst(px + (Math.random() - 0.5) * 120, py - R.th() * (2 + S.turm.stufe), 40, ["#ff5d8f", "#ffd166", "#7ff3ff", "#ffffff"]), i * 250);
+        setTimeout(() => stufenTurm(), 900);
       }
-      // Lambo fährt die Straße entlang
       naechsterLambo -= dt;
-      if (!lambo && naechsterLambo <= 0) { lambo = { s: -1, quer: Math.random() < 0.5 }; naechsterLambo = 35 + Math.random() * 30; }
-      if (lambo) { lambo.s += dt * 1.6; if (lambo.quer) { lambo.x = lambo.s; lambo.y = 4.5; } else { lambo.x = 4.5; lambo.y = lambo.s; } if (lambo.s > N + 1) lambo = null; }
+      if (!lambo && naechsterLambo <= 0) { lambo = { s: -1, quer: Math.random() < 0.5 }; naechsterLambo = 40 + Math.random() * 40; A.sfx("lambo"); }
+      if (lambo) { lambo.s += dt * 1.4; if (lambo.quer) { lambo.x = lambo.s; lambo.y = 4.5; } else { lambo.x = 4.5; lambo.y = lambo.s; } if (lambo.s > N + 1) lambo = null; }
       naechsterTipp -= dt;
-      if (naechsterTipp <= 0) { naechsterTipp = 120; if ($("#blatt").hidden && $("#mathe").hidden) { toast("👩 Mama Yagmur: " + D.tipps[(S.tipp = ((S.tipp || 0) + 1)) % D.tipps.length], 5000); } }
+      if (naechsterTipp <= 0) { naechsterTipp = 150; if ($("#blatt").hidden && $("#mathe").hidden && S.tut >= 4) sprich("yagmur", D.tipps[(S.tipp = ((S.tipp || 0) + 1)) % D.tipps.length], 5000); }
 
+      leute.forEach(p => { p.s += p.v * dt; if (p.s > N) p.s = 0; if (p.s < 0) p.s = N; if (p.quer) { p.x = p.s; p.y = p.spur; } else { p.x = p.spur; p.y = p.s; } });
       const autos = [
         { x: ((t * 0.5) % (N + 2)) - 1, y: 4.3, farbe: "ff5d5d" },
         { x: 4.7, y: ((t * 0.4 + 5) % (N + 2)) - 1, farbe: "ffffff" },
-        { x: N - ((t * 0.45 + 3) % (N + 2)), y: 4.7, farbe: "ffd166" }
+        { x: N - ((t * 0.45 + 3) % (N + 2)), y: 4.7, farbe: "ffd166" },
+        { x: 4.3, y: N - ((t * 0.35 + 1) % (N + 2)), farbe: "5fa8d3" }
       ];
-      if (lambo) autos.push({ x: lambo.x, y: lambo.y, farbe: "2b2b2e" });
+      if (lambo) autos.push({ x: lambo.x, y: lambo.y, farbe: "26272b", lambo: true });
 
       const ctx = R.ctx;
-      R.szene(welt, t, { auswahl, autos });
-      // Baukräne, Münzen über Dächern
+      ctx.save();
+      if (wackeln > 0) { wackeln -= dt; ctx.translate((Math.random() - 0.5) * 6 * wackeln * 4, (Math.random() - 0.5) * 6 * wackeln * 4); }
+      R.szene(welt, t, { auswahl, autos, leute: leute.filter(p => !welt.gesperrt(Math.floor(p.x), Math.floor(p.y))), nacht, hinweisFeld: tutorialFeld() });
       coinsAnStellen = [];
-      welt.gebaeude().forEach(o => {
-        const g = o.turm ? S.turm : S.felder[o.x + "," + o.y];
-        const k = fortschritt(g);
-        if (k !== null) R.kran(o.x, o.y, t, k);
-      });
+      welt.gebaeude().forEach(o => { const g = o.turm ? S.turm : S.felder[o.x + "," + o.y]; const k = fortschritt(g); if (k !== null) R.kran(o.x, o.y, t, k); });
       Object.entries(S.felder).forEach(([k, g]) => {
         if (g.bauEnde || (g.lager || 0) < 1) return;
         const [x, y] = k.split(",").map(Number), [px, py] = R.iso(x + 0.5, y + 0.5);
-        const cy = (lastTops[k] ?? py - R.th() * 2) - 16 + Math.sin(t * 4 + x) * 4;
+        const cy = (lastTops[k] ?? py - R.th() * 2) - 18 + Math.sin(t * 4 + x) * 4;
         const voll = g.lager >= lagerMax(g) * 0.99;
-        ctx.fillStyle = "rgba(6,59,58,.25)"; ctx.beginPath(); ctx.ellipse(px, cy + 15, 10, 3, 0, 0, 7); ctx.fill();
-        ctx.fillStyle = voll ? "#ff8a5c" : "#ffffff"; ctx.beginPath(); ctx.arc(px, cy, 15, 0, 7); ctx.fill();
-        ctx.fillStyle = "#ffc531"; ctx.beginPath(); ctx.arc(px, cy, 11, 0, 7); ctx.fill();
-        ctx.fillStyle = "#e0a325"; ctx.font = "700 13px Fredoka, system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("$", px, cy + 1);
+        ctx.fillStyle = "rgba(6,59,58,.25)"; ctx.beginPath(); ctx.ellipse(px, cy + 17, 10, 3, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = voll ? "#ff8a5c" : "#ffffff"; ctx.beginPath(); ctx.arc(px, cy, 16, 0, 7); ctx.fill();
+        ctx.fillStyle = "#ffc531"; ctx.beginPath(); ctx.arc(px, cy, 12, 0, 7); ctx.fill();
+        ctx.fillStyle = "#e0a325"; ctx.font = "700 14px Fredoka, system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("$", px, cy + 1);
         coinsAnStellen.push({ k, x: px, y: cy });
       });
+      // Hinweis-Pfeil im Tutorial
+      const tf = tutorialFeld();
+      let ziel = tf ? R.iso(tf[0] + 0.5, tf[1] + 0.5) : null;
+      if (!ziel && S.tut === 1 && coinsAnStellen.length) ziel = [coinsAnStellen[0].x, coinsAnStellen[0].y - 6];
+      if (!ziel && S.tut === 3) { const [px, py] = R.iso(TURM[0] + 0.5, TURM[1] + 0.5); ziel = [px, (lastTops[TURM[0] + "," + TURM[1]] ?? py) - 4]; }
+      if (ziel) { const by = ziel[1] - 34 - Math.abs(Math.sin(t * 5)) * 12; ctx.fillStyle = "#ff5d8f"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(ziel[0], by + 22); ctx.lineTo(ziel[0] - 13, by + 6); ctx.lineTo(ziel[0] - 5, by + 6); ctx.lineTo(ziel[0] - 5, by - 10); ctx.lineTo(ziel[0] + 5, by - 10); ctx.lineTo(ziel[0] + 5, by + 6); ctx.lineTo(ziel[0] + 13, by + 6); ctx.closePath(); ctx.stroke(); ctx.fill(); }
+      ctx.restore();
 
-      // Partikel und Popups
       fx = fx.filter(p => {
-        if (p.typ === "punkt") { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; p.l -= dt * 1.3; ctx.globalAlpha = Math.max(0, p.l); ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, 3.5, 0, 7); ctx.fill(); ctx.globalAlpha = 1; return p.l > 0; }
+        if (p.typ === "punkt") { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; p.l -= dt * 1.3; ctx.globalAlpha = Math.max(0, p.l); ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); ctx.globalAlpha = 1; return p.l > 0; }
         p.k += dt * 1.6; if (p.k < 0) return true; const k = Math.min(1, p.k), e = k * k;
         const x = p.x + (p.tx - p.x) * e, y = p.y + (p.ty - p.y) * e - Math.sin(k * Math.PI) * 60;
         ctx.fillStyle = "#ffc531"; ctx.beginPath(); ctx.arc(x, y, 8, 0, 7); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
@@ -339,9 +441,17 @@
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       pops = pops.filter(p => { p.y -= 35 * dt; p.l -= dt * 0.8; ctx.globalAlpha = Math.max(0, Math.min(1, p.l)); ctx.font = "700 20px Fredoka, system-ui"; ctx.lineWidth = 5; ctx.strokeStyle = "#063b3a"; ctx.strokeText(p.txt, p.x, p.y); ctx.fillStyle = "#ffd166"; ctx.fillText(p.txt, p.x, p.y); ctx.globalAlpha = 1; return p.l > 0; });
 
-      if (dirty && Math.floor(t * 10) % 30 === 0) speichern();
+      if (dirty && t - letzteSicherung > 3) speichern();
+    } else {
+      // Startbildschirm: Stadt im Hintergrund dreht sich langsam
+      R.ctx.fillStyle = "#ffd04a"; R.ctx.fillRect(0, 0, R.W, R.H);
     }
     requestAnimationFrame(schleife);
+  }
+  function stufenTurm() {
+    const st = S.turm.stufe, s = D.turm.stufen[st - 1];
+    blatt(`<div class="feier"><div class="feier-stern">🗼</div><h2>Etage ${st} fertig!</h2><p><b>${s.titel}</b></p><p>Dein Mega-Turm ist jetzt ${st * 82} Meter hoch!</p><button class="knopf gold" id="weiter-ok">Weiter bauen!</button></div>`);
+    $("#weiter-ok").onclick = zu;
   }
 
   // ---------- Los ----------
@@ -351,10 +461,17 @@
     eingabe(cv);
     $("#blatt-zu").onclick = zu; $("#blatt").addEventListener("click", e => { if (e.target.id === "blatt") zu(); });
     $("#menue").onclick = () => S && menue();
+    $("#dock-auftraege").onclick = () => S && auftraegeBlatt();
+    $("#dock-turm").onclick = () => { if (!S) return; turmBlatt(); if (S.tut === 3) S.tut = 4; };
+    const tonKnopf = () => { const st = window.LC_AUDIO && window.LC_AUDIO.istStumm && window.LC_AUDIO.istStumm(); $("#dock-ton").textContent = st ? "🔇" : "🔊"; };
+    $("#dock-ton").onclick = () => { if (!window.LC_AUDIO) return; const st = !window.LC_AUDIO.istStumm(); window.LC_AUDIO.stumm(st); if (!st) A.call("musik", true); tonKnopf(); };
+    tonKnopf();
+    let audioAn = false;
+    document.addEventListener("pointerdown", () => { if (audioAn) return; audioAn = true; A.call("init"); if (!(window.LC_AUDIO && window.LC_AUDIO.istStumm && window.LC_AUDIO.istStumm())) A.call("musik", true); }, { capture: true });
     document.addEventListener("visibilitychange", () => { if (document.hidden && S) speichern(); });
-    const c = SP.letzterCode(); c ? starte(c) : zeigeLogin();
+    zeigeStart();
     requestAnimationFrame(schleife);
-    window.LC_DEBUG = { get S() { return S; }, plusMuenzen: n => plusMuenzen(n) };
+    window.LC_DEBUG = { get S() { return S; }, plusMuenzen: n => plusMuenzen(n), zeit: x => { t = x; } };
   }
   document.fonts && document.fonts.ready ? document.fonts.ready.then(los) : los();
 })();

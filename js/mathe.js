@@ -35,7 +35,7 @@
       const scale = [0, 100, 1000, 1000, 10000, 100000][lvl];
       const kosten = k && k.kosten ? k.kosten : r(scale / 10, scale / 2);
       const hast = kosten + r(Math.max(10, scale / 20), scale / 2);
-      if (Math.random() < 0.5) return { frage: `${k && k.name ? k.name : "Das Gebäude"} kostet ${fmt(kosten)} Münzen. Du hast ${fmt(hast)}. Wie viele Münzen bleiben dir übrig?`, antwort: hast - kosten, tipp: `Rechne ${fmt(hast)} − ${fmt(kosten)}.` };
+      if ((k && k.kosten) || Math.random() < 0.5) return { frage: `${k && k.name ? k.name : "Das Gebäude"} kostet ${fmt(kosten)} Münzen. Du hast ${fmt(hast)}. Wie viele Münzen bleiben dir übrig?`, antwort: hast - kosten, tipp: `Rechne ${fmt(hast)} − ${fmt(kosten)}.` };
       const a = r(scale / 10, scale / 2), b = r(scale / 10, scale / 2);
       return { frage: `Am Morgen kommen ${fmt(a)} Besucher, am Nachmittag ${fmt(b)}. Wie viele Besucher sind es zusammen?`, antwort: a + b, tipp: `Rechne ${fmt(a)} + ${fmt(b)}.` };
     },

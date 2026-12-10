@@ -25,6 +25,12 @@
   <button id="menue" aria-label="Menü">☰</button>
 </header>
 
+<nav id="dock" hidden>
+  <button id="dock-auftraege" aria-label="Aufträge">📋<span>Aufträge</span><em id="badge" hidden>0</em></button>
+  <button id="dock-turm" aria-label="Mega-Turm">🗼<span>Mega-Turm</span></button>
+  <button id="dock-ton" aria-label="Ton an oder aus">🔊</button>
+</nav>
+
 <div id="toast" hidden></div>
 
 <div id="blatt" hidden><div class="blatt-box"><button id="blatt-zu" aria-label="Schließen">✕</button><div id="blatt-inhalt"></div></div></div>
@@ -33,8 +39,13 @@
 <section id="login" hidden>
   <div class="login-box">
     <div class="logo">Leon<span>City</span></div>
-    <p>Willkommen, Bürgermeister! Gib deinen Spielcode ein. Er steht hinten auf deinem Ausweis.</p>
+    <p class="untertitel">Bau die tollste Stadt am Meer!</p>
+    <div id="weiter-box" hidden>
+      <button class="knopf gold gross" id="weiter">▶ Weiterspielen</button>
+      <p class="leise">Spielcode <span id="weiter-code"></span> · <button class="link" id="anderer">anderer Code</button></p>
+    </div>
     <form id="login-form">
+      <p>Willkommen, Bürgermeister! Gib deinen Spielcode ein. Er steht hinten auf deinem Ausweis.</p>
       <input id="code" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="LC-XXXX-XXXX" aria-label="Spielcode">
       <button class="knopf">Los geht's!</button>
     </form>
@@ -45,6 +56,8 @@
 
 <script src="js/config.js"></script>
 <script src="js/data.js"></script>
+<script src="js/figuren.js"></script>
+<script src="js/audio.js"></script>
 <script src="js/mathe.js"></script>
 <script src="js/speicher.js"></script>
 <script src="js/render.js"></script>
