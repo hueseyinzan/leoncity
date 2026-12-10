@@ -127,6 +127,7 @@
   // Figuren: Leon und die Stadtbewohner – gemeinsamer Baukasten
   // weiche Formen (Kapseln, Drehkörper), Randlicht, Gesicht als Leinwand-Textur
   // ======================================================================
+  const LEON_HAUT = "#b8875a", LEON_HAAR = "#050508", LEON_HAAR_SEITE = "#3a302c";
   const HAUT = "#c9936a", HAAR = "#0e0d14", HAAR_SEITE = "#6e5242";
   const HOODIE = "#151d40", HOODIE_HELL = "#26336e", HOODIE_DUNKEL = "#0f1636", JEANS = "#2f5596", JEANS_HELL = "#4d74b8", JEANS_NAHT = "#e9b24a";
 
@@ -333,8 +334,9 @@
       const hoch = aus === "staunen" ? -28 : aus === "konzentriert" ? 6 : aus === "ups" ? -14 : aus === "lachen" ? -10 : 0;
       const schraeg = aus === "konzentriert" ? 16 : aus === "ups" ? -14 : aus === "staunen" ? -6 : 0;
       const x0 = cx + s * (ex - 48 * A), x1 = cx + s * (ex + 46 * A);
-      const keck = aus === "verschmitzt" && s === 1 ? -9 : 0;
-      const y0 = ey - 72 * A + hoch + schraeg + keck, ym = ey - (o.braueGerade ? 84 : 96) * A + hoch + keck, y1 = ey - 76 * A + hoch - schraeg * 0.3 + keck;
+      const keck = (aus === "verschmitzt" || (o.keck && (aus === "grinsen" || aus === "froh"))) && s === 1 ? -9 : 0;
+      const nah = o.braueNah || 0;
+      const y0 = ey - 72 * A + hoch + schraeg + keck + nah, ym = ey - (o.braueGerade ? 84 : 96) * A + hoch + keck + nah, y1 = ey - 76 * A + hoch - schraeg * 0.3 + keck + nah;
       g.lineWidth = 13 * (o.braueDicke || 1); g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(cx + s * ex, ym, x1, y1); g.stroke();
       g.lineWidth = 21 * (o.braueDicke || 1); g.beginPath(); g.moveTo(mix(x0, x1, 0.12), mix(y0, ym, 0.3) + 2); g.quadraticCurveTo(cx + s * (ex - 6), ym + 2, mix(x0, x1, 0.62), mix(ym, y1, 0.4) + 3); g.stroke();
     });
@@ -350,9 +352,12 @@
         if (o.wimpern) { g.lineWidth = 6; g.beginPath(); g.moveTo(x + s * 40 * A, ey + 6); g.lineTo(x + s * 54 * A, ey - 2); g.stroke(); }
         return;
       }
-      const ry = aus === "lachen" ? ryV * 0.78 : aus === "grinsen" ? ryV * 0.66 : ryV;
+      const ry = aus === "lachen" ? ryV * (o.lachAuge ? o.lachAuge + 0.1 : 0.78) : aus === "grinsen" ? ryV * (o.lachAuge || 0.66) : ryV;
+      // Mandelform: innen etwas tiefer, außen leicht angehoben, oben flacher Bogen
+      const mandel = !!o.augForm, ia = x - s * rx, aa = x + s * rx, iy0 = ey + ry * 0.12, ay0 = ey - ry * 0.1;
+      const augPfad = () => { g.beginPath(); if (mandel) { g.moveTo(ia, iy0); g.bezierCurveTo(x - s * rx * 0.55, ey - ry * 1.32, x + s * rx * 0.55, ey - ry * 1.38, aa, ay0); g.bezierCurveTo(x + s * rx * 0.6, ey + ry * 1.22, x - s * rx * 0.5, ey + ry * 1.18, ia, iy0); g.closePath(); } else g.ellipse(x, ey, rx, ry, 0, 0, TAU); };
       g.save();
-      g.beginPath(); g.ellipse(x, ey, rx, ry, 0, 0, TAU); g.fillStyle = "#ffffff"; g.fill(); g.clip();
+      augPfad(); g.fillStyle = "#ffffff"; g.fill(); g.clip();
       const ix = x + blick * 15 * A + s * 2, iy = ey + 7 * A, ir = 38 * A;
       const gi = g.createRadialGradient(ix, iy + ir * 0.45, ir * 0.08, ix, iy, ir);
       gi.addColorStop(0, ton(iris, 1.55)); gi.addColorStop(0.6, iris); gi.addColorStop(1, ton(iris, 0.55));
@@ -364,7 +369,13 @@
       g.fillStyle = sch; g.fillRect(x - rx, ey - ry, rx * 2, 26 * A);
       if (aus === "lachen" || aus === "grinsen") { g.fillStyle = haut; g.beginPath(); g.ellipse(x, ey + ry + 16, rx + 8, 30, 0, 0, TAU); g.fill(); }
       g.restore();
-      g.strokeStyle = linie; g.lineWidth = 9 * A * (o.lidDick || 1); g.beginPath(); g.ellipse(x, ey, rx, ry, 0, Math.PI * 1.04, Math.PI * 1.96); g.stroke();
+      g.strokeStyle = linie; g.lineWidth = 9 * A * (o.lidDick || 1); g.beginPath();
+      if (mandel) { g.moveTo(ia, iy0); g.bezierCurveTo(x - s * rx * 0.55, ey - ry * 1.32, x + s * rx * 0.55, ey - ry * 1.38, aa, ay0); } else g.ellipse(x, ey, rx, ry, 0, Math.PI * 1.04, Math.PI * 1.96);
+      g.stroke();
+      if (o.wimpernDicht) { // kurze, dichte Wimpern am äußeren Oberlid (nicht verspielt)
+        g.lineWidth = 4.5 * A;
+        [0.55, 0.72, 0.88].forEach((t, k) => { const px = mix(x, aa, t), py = mix(ey - ry * 1.0, ay0, t * t) - 2; g.beginPath(); g.moveTo(px, py); g.lineTo(px + s * (7 + k * 3) * A, py - (10 - k * 2) * A); g.stroke(); });
+      }
       if (o.wimpern) {
         g.lineWidth = 6.5 * A;
         [0.0, 0.22].forEach(k => { const a = -0.25 - k; g.beginPath(); g.moveTo(x + s * rx * Math.cos(a), ey + ry * Math.sin(a)); g.lineTo(x + s * (rx * Math.cos(a) + 16 * A), ey + ry * Math.sin(a) - 12 * A); g.stroke(); });
@@ -391,6 +402,7 @@
     } else if (aus === "laecheln") {
       g.strokeStyle = "#7a2b3a"; g.lineWidth = 11; g.beginPath(); g.moveTo(cx - 54, my - 6); g.quadraticCurveTo(cx, my + 30, cx + 54, my - 6); g.stroke();
     } else if (aus === "grinsen") { // breites Grinsen, zwei große obere Schneidezähne mit kleiner Lücke
+      g.save(); if (o.schief) { g.translate(cx, my); g.rotate(-o.schief); g.translate(-cx + 6, -my - 2); }
       g.fillStyle = "#7a2b3a"; g.beginPath(); g.moveTo(cx - 92, my - 16); g.quadraticCurveTo(cx, my - 2, cx + 92, my - 16); g.quadraticCurveTo(cx + 60, my + 50, cx, my + 52); g.quadraticCurveTo(cx - 60, my + 50, cx - 92, my - 16); g.fill();
       g.save(); g.clip();
       g.fillStyle = "#ffffff"; g.fillRect(cx - 92, my - 24, 184, 30);
@@ -401,6 +413,7 @@
       g.strokeStyle = "rgba(160,80,70,.55)"; g.lineWidth = 5;
       g.beginPath(); g.arc(cx - 102, my - 20, 12, -0.4, 1.2); g.stroke();
       g.beginPath(); g.arc(cx + 102, my - 20, 12, Math.PI - 1.2, Math.PI + 0.4); g.stroke();
+      g.restore();
     } else if (aus === "verschmitzt") { // selbstbewusst, Mund zu, rechter Mundwinkel etwas höher
       g.fillStyle = "#7a2b3a"; g.beginPath(); g.moveTo(cx - 60, my - 4); g.quadraticCurveTo(cx - 4, my + 30, cx + 68, my - 24); g.quadraticCurveTo(cx + 6, my + 12, cx - 60, my - 4); g.fill();
       g.strokeStyle = "#7a2b3a"; g.lineWidth = 8; g.beginPath(); g.moveTo(cx - 60, my - 4); g.quadraticCurveTo(cx - 4, my + 30, cx + 68, my - 24); g.stroke();
@@ -614,8 +627,8 @@
     const HQ = !!c.gesichtGross;
     schaedel.add(mesh(formeKopf(merk(new THREE.SphereGeometry(KR, HQ ? 40 : 26, HQ ? 30 : 18))), mHaut));
     [-1, 1].forEach(s => {
-      const o = mesh(ku(1, 14, 10), mHaut, s * KR * 0.96, -KR * 0.06, -KR * 0.03); o.scale.set(KR * 0.14, KR * 0.25, KR * 0.19); o.rotation.y = s * (c.ohrenAb || 0.35); schaedel.add(o);
-      const oi = mesh(ku(1, 10, 8), mHautD, s * KR * 1.03, -KR * 0.06, KR * 0.0); oi.scale.set(KR * 0.05, KR * 0.15, KR * 0.1); oi.rotation.y = s * (c.ohrenAb || 0.35); schaedel.add(oi);
+      const o = mesh(ku(1, 14, 10), mHaut, s * KR * 0.96, -KR * 0.06, -KR * 0.03); const og = c.ohrGr || 1; o.scale.set(KR * 0.14 * og, KR * 0.25 * og, KR * 0.19 * og); o.position.x = s * KR * (0.96 + (og - 1) * 0.12); o.rotation.y = s * (c.ohrenAb || 0.35); schaedel.add(o);
+      const oi = mesh(ku(1, 10, 8), mHautD, s * KR * (1.03 + (og - 1) * 0.2), -KR * 0.06, KR * 0.0); oi.scale.set(KR * 0.05 * og, KR * 0.15 * og, KR * 0.1 * og); oi.rotation.y = s * (c.ohrenAb || 0.35); schaedel.add(oi);
     });
     const NS = c.nase || [0.12, 0.095, 0.1, 0.985]; const nase = mesh(ku(1, 14, 10), mHaut, 0, -KR * 0.17, KR * NS[3]); nase.scale.set(KR * NS[0], KR * NS[1], KR * NS[2]); schaedel.add(nase);
     // Gesicht: Leinwand-Textur auf einer Kappe vor dem Kopf (gleich verformt wie der Kopf)
@@ -628,7 +641,7 @@
 
     // ---------- Frisur ----------
     const HF = c.frisur || { art: "kurz", farbe: HAAR };
-    const mHaar = mitRand(std("#ffffff", { vertexColors: true, roughness: 0.8 }), RANDF, 0.2);
+    const mHaar = mitRand(std("#ffffff", { vertexColors: true, roughness: 0.8 }), c.haarRand ? W.farbe(c.haarRand[0]) : RANDF, c.haarRand ? c.haarRand[1] : 0.2);
     const mHaarE = mat(HF.farbe, { roughness: 0.72 }, 0.45);
     const hut = !!(c.hut && c.hut !== "stirnband");
     const frisur = new THREE.Group(); schaedel.add(frisur);
@@ -922,17 +935,26 @@
   function leon(opts) {
     const THREE = window.THREE; opts = opts || {};
     const W = werkzeug(THREE, opts.srgb !== false);
+    // Gesichts-Varianten (Körper bei allen gleich): A dezent (Haut, Haarfarbe, Brauen), B = A + Mandelaugen,
+    // abstehende Ohren, vollere Wangen, C = B + schiefes Grinsen und schmale Lach-Augen. Standard: B
+    const VAR = String(opts.gesicht || "B").toUpperCase(), vB = VAR !== "A", vC = VAR === "C";
+    const gesicht = { iris: "#3a2216", augGr: 1.0, braue: "#120e0d", braueDicke: 1.4, braueGerade: true, lidDick: 1.35, backen: 0.35, frohAls: "grinsen" };
+    Object.assign(gesicht, { iris: "#2e1a10", braue: "#060507", braueDicke: 1.65, braueNah: 12, backen: 0.22 });
+    if (vB) Object.assign(gesicht, { augForm: "mandel", wimpernDicht: true, lidDick: 1.45, braueNah: 16, backen: 0.26 });
+    if (vC) Object.assign(gesicht, { schief: 0.13, lachAuge: 0.5, keck: true });
     const F = figur(THREE, W, {
-      haut: HAUT, gesichtGross: true, handHuefte: true,
-      kopfForm: { wange: 0.075, kinn: -0.045 }, kopfSkala: [1.03, 1.0, 0.97], bauch: 0.09, ohrenAb: 0.75,
-      frisur: { art: "leon", farbe: HAAR, seite: HAAR_SEITE, stirn: 0.6 },
+      haut: LEON_HAUT, gesichtGross: true, handHuefte: true,
+      kopfForm: { wange: vB ? 0.1 : 0.075, kinn: -0.045 }, kopfSkala: [vB ? 1.05 : 1.03, 1.0, 0.97], bauch: 0.09,
+      ohrenAb: vB ? 1.2 : 0.75, ohrGr: vB ? 1.2 : 1, nase: vB ? [0.13, 0.082, 0.075, 0.985] : undefined,
+      haarRand: ["#b9c4ff", 0.12],
+      frisur: { art: "leon", farbe: LEON_HAAR, seite: LEON_HAAR_SEITE, stirn: 0.6 },
       oberteil: { art: "hoodie", farbe: HOODIE, hell: HOODIE_HELL, dunkel: HOODIE_DUNKEL, aermel: "lang", krone: true, kordeln: true },
       hose: { art: "lang", farbe: JEANS, hell: JEANS_HELL, naht: JEANS_NAHT, umschlag: true },
       schuhe: { farbe: "#f3e7cf", akzent: "#e3cfa6", sohle: "#ffffff" },
-      gesicht: { iris: "#3a2216", augGr: 1.0, braue: "#120e0d", braueDicke: 1.4, braueGerade: true, lidDick: 1.35, backen: 0.35, frohAls: "grinsen" },
+      gesicht,
       masse: { KR: 0.228, OB: 0.3, UB: 0.28, RH: 0.5, BR: 0.228, TZ: 0.78, OA: 0.23, UA: 0.21, beinR: 0.086, armR: 0.064, handGr: 1.0 }
     }, zufall(7));
-    const root = F.root; root.name = "Leon";
+    const root = F.root; root.name = "Leon"; root.userData.gesicht = VAR;
     // optionaler Bauhelm (dann ohne die abstehenden Strähnen)
     const helmG = F.helmBauen("#ffc531");
     // optionales Zauber-Tablet (leuchtet türkis)
