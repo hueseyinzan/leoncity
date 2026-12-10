@@ -189,7 +189,7 @@
       const rt = merk(pmrem.fromScene(envScene, 0, 1, 1000)); scene.environment = rt.texture; pmrem.dispose();
     } catch (e) {}
     // Dunst in Himmelsfarbe: die Skyline staffelt sich nach hinten
-    scene.fog = new THREE.Fog(farbe("#ffc2a2"), 60, 470);
+    scene.fog = new THREE.Fog(farbe("#ffc2a2"), 95, 620);
     welt.sonnenRicht = sonnenRicht;
 
     // Lichtstrahlen der Sonne (additive Bahnen, die immer zur Kamera zeigen)

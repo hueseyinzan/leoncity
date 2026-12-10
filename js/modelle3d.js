@@ -127,7 +127,7 @@
   // Figuren: Leon und die Stadtbewohner – gemeinsamer Baukasten
   // weiche Formen (Kapseln, Drehkörper), Randlicht, Gesicht als Leinwand-Textur
   // ======================================================================
-  const HAUT = "#c68f63", HAAR = "#140f0c", HAAR_SEITE = "#5c4636";
+  const HAUT = "#c9936a", HAAR = "#0e0d14", HAAR_SEITE = "#6e5242";
   const HOODIE = "#151d40", HOODIE_HELL = "#26336e", HOODIE_DUNKEL = "#0f1636", JEANS = "#2f5596", JEANS_HELL = "#4d74b8", JEANS_NAHT = "#e9b24a";
 
   function zufall(seed) {
@@ -219,6 +219,7 @@
       } else p.setXYZ(i, p.getX(i) * dicke, p.getY(i) * dicke, p.getZ(i) * dicke);
       const k = o.fade ? glatt(ueber / 0.28) * (phi > 0.6 ? 1 : 0) + (phi <= 0.6 ? 1 : 0) : 1;
       tmp.copy(seite).lerp(dunkel, klemme(k, 0, 1));
+      if (o.streifen) tmp.multiplyScalar(1 + 0.35 * Math.max(0, Math.sin((x - 0.45 * z) * 46)) * glatt(ueber / 0.2));
       col[i * 3] = tmp.r; col[i * 3 + 1] = tmp.g; col[i * 3 + 2] = tmp.b;
     }
     const idx = geo.index.array, neu = [];
@@ -227,9 +228,43 @@
     return geo;
   }
 
+  // Seitlich gekämmter Pony: flache, schräg über die Stirn gelegte Strähnen (von Leons rechter Seite zur linken Stirnseite)
+  function ponyGeo(THREE, KR, W, o) {
+    const S = o.straehnen, NT = o.hq ? 12 : 7, NV = 5, pos = [], col = [], idx = [];
+    const basis = W.farbe(o.farbe), tmp = new THREE.Color();
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), t0 = new THREE.Vector3(), q = new THREE.Vector3(), ax = new THREE.Vector3();
+    const kugel = (x, y, v) => v.set(x, y, Math.sqrt(Math.max(0.02, 1 - x * x - y * y))).normalize();
+    S.forEach((s, si) => {
+      kugel(s[0], s[1], a); kugel(s[2], s[3], b); const w = s[4], hell = 0.9 + 0.25 * ((si * 37) % 7) / 7;
+      const start = pos.length / 3;
+      for (let i = 0; i <= NT; i++) {
+        const t = i / NT;
+        c.copy(a).lerp(b, t); c.y += Math.sin(t * Math.PI) * 0.035; c.normalize();
+        t0.copy(b).sub(a); t0.addScaledVector(c, -t0.dot(c)).normalize(); ax.crossVectors(c, t0).normalize();
+        const breite = w * (1 - 0.9 * Math.pow(t, 2.2)) * (0.75 + 0.25 * Math.sin(Math.min(1, t * 4) * Math.PI / 2));
+        for (let j = 0; j < NV; j++) {
+          const v = j / (NV - 1) * 2 - 1;
+          q.copy(c).addScaledVector(ax, v * breite).normalize();
+          const r = KR * kopfFaktor(q.x, q.y, q.z) * (1.05 + (o.kappe || 0) * glatt((q.y - 0.35) / 0.6) + o.dicke * (1 - v * v) * (1 - 0.7 * t) + 0.012 * Math.sin(t * Math.PI));
+          pos.push(q.x * r, q.y * r, q.z * r);
+          tmp.copy(basis).multiplyScalar(hell * (1 + 0.3 * (1 - Math.abs(v)) * (1 - t)));
+          col.push(tmp.r, tmp.g, tmp.b);
+        }
+      }
+      for (let i = 0; i < NT; i++) for (let j = 0; j < NV - 1; j++) {
+        const k = start + i * NV + j;
+        idx.push(k, k + NV, k + 1, k + 1, k + NV, k + NV + 1);
+      }
+    });
+    const g = W.merk(new THREE.BufferGeometry());
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx); g.computeVertexNormals();
+    return g;
+  }
+
   // Haarsträhnen: flache, leicht gebogene Spitzen, die vom Wirbel weg nach vorn/oben stehen (Volumen oben, Tolle vorn)
   function straehnenGeo(THREE, KR, W, o, rnd) {
-    const teile = [], wirbel = new THREE.Vector3(0, o.wy == null ? 0.72 : o.wy, o.wz == null ? -0.69 : o.wz).normalize();
+    const teile = [], wirbel = new THREE.Vector3(o.wx || 0, o.wy == null ? 0.72 : o.wy, o.wz == null ? -0.69 : o.wz).normalize();
     const basis = new THREE.ConeGeometry(1, 1, o.hq ? 10 : 7, o.hq ? 4 : 3, true); basis.translate(0, 0.5, 0);
     const c1 = W.farbe(o.farbe), c2 = W.farbe(o.farbe2 || o.farbe);
     const d = new THREE.Vector3(), t = new THREE.Vector3(), x = new THREE.Vector3(), dir = new THREE.Vector3(), nn = new THREE.Vector3(), m = new THREE.Matrix4();
@@ -299,7 +334,7 @@
       const schraeg = aus === "konzentriert" ? 16 : aus === "ups" ? -14 : aus === "staunen" ? -6 : 0;
       const x0 = cx + s * (ex - 48 * A), x1 = cx + s * (ex + 46 * A);
       const keck = aus === "verschmitzt" && s === 1 ? -9 : 0;
-      const y0 = ey - 72 * A + hoch + schraeg + keck, ym = ey - 96 * A + hoch + keck, y1 = ey - 76 * A + hoch - schraeg * 0.3 + keck;
+      const y0 = ey - 72 * A + hoch + schraeg + keck, ym = ey - (o.braueGerade ? 84 : 96) * A + hoch + keck, y1 = ey - 76 * A + hoch - schraeg * 0.3 + keck;
       g.lineWidth = 13 * (o.braueDicke || 1); g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(cx + s * ex, ym, x1, y1); g.stroke();
       g.lineWidth = 21 * (o.braueDicke || 1); g.beginPath(); g.moveTo(mix(x0, x1, 0.12), mix(y0, ym, 0.3) + 2); g.quadraticCurveTo(cx + s * (ex - 6), ym + 2, mix(x0, x1, 0.62), mix(ym, y1, 0.4) + 3); g.stroke();
     });
@@ -315,7 +350,7 @@
         if (o.wimpern) { g.lineWidth = 6; g.beginPath(); g.moveTo(x + s * 40 * A, ey + 6); g.lineTo(x + s * 54 * A, ey - 2); g.stroke(); }
         return;
       }
-      const ry = aus === "lachen" ? ryV * 0.78 : ryV;
+      const ry = aus === "lachen" ? ryV * 0.78 : aus === "grinsen" ? ryV * 0.66 : ryV;
       g.save();
       g.beginPath(); g.ellipse(x, ey, rx, ry, 0, 0, TAU); g.fillStyle = "#ffffff"; g.fill(); g.clip();
       const ix = x + blick * 15 * A + s * 2, iy = ey + 7 * A, ir = 38 * A;
@@ -327,9 +362,9 @@
       g.beginPath(); g.arc(ix + ir * 0.42, iy + ir * 0.38, ir * 0.16, 0, TAU); g.fill();
       const sch = g.createLinearGradient(0, ey - ry, 0, ey - ry + 26 * A); sch.addColorStop(0, "rgba(70,30,50,.35)"); sch.addColorStop(1, "rgba(70,30,50,0)");
       g.fillStyle = sch; g.fillRect(x - rx, ey - ry, rx * 2, 26 * A);
-      if (aus === "lachen") { g.fillStyle = haut; g.beginPath(); g.ellipse(x, ey + ry + 16, rx + 8, 30, 0, 0, TAU); g.fill(); }
+      if (aus === "lachen" || aus === "grinsen") { g.fillStyle = haut; g.beginPath(); g.ellipse(x, ey + ry + 16, rx + 8, 30, 0, 0, TAU); g.fill(); }
       g.restore();
-      g.strokeStyle = linie; g.lineWidth = 9 * A; g.beginPath(); g.ellipse(x, ey, rx, ry, 0, Math.PI * 1.04, Math.PI * 1.96); g.stroke();
+      g.strokeStyle = linie; g.lineWidth = 9 * A * (o.lidDick || 1); g.beginPath(); g.ellipse(x, ey, rx, ry, 0, Math.PI * 1.04, Math.PI * 1.96); g.stroke();
       if (o.wimpern) {
         g.lineWidth = 6.5 * A;
         [0.0, 0.22].forEach(k => { const a = -0.25 - k; g.beginPath(); g.moveTo(x + s * rx * Math.cos(a), ey + ry * Math.sin(a)); g.lineTo(x + s * (rx * Math.cos(a) + 16 * A), ey + ry * Math.sin(a) - 12 * A); g.stroke(); });
@@ -355,6 +390,17 @@
       g.strokeStyle = "#7a2b3a"; g.lineWidth = 12; g.beginPath(); g.moveTo(cx - 44, my + 6); g.quadraticCurveTo(cx + 6, my + 24, cx + 52, my - 6); g.stroke();
     } else if (aus === "laecheln") {
       g.strokeStyle = "#7a2b3a"; g.lineWidth = 11; g.beginPath(); g.moveTo(cx - 54, my - 6); g.quadraticCurveTo(cx, my + 30, cx + 54, my - 6); g.stroke();
+    } else if (aus === "grinsen") { // breites Grinsen, zwei große obere Schneidezähne mit kleiner Lücke
+      g.fillStyle = "#7a2b3a"; g.beginPath(); g.moveTo(cx - 92, my - 16); g.quadraticCurveTo(cx, my - 2, cx + 92, my - 16); g.quadraticCurveTo(cx + 60, my + 50, cx, my + 52); g.quadraticCurveTo(cx - 60, my + 50, cx - 92, my - 16); g.fill();
+      g.save(); g.clip();
+      g.fillStyle = "#ffffff"; g.fillRect(cx - 92, my - 24, 184, 30);
+      g.fillStyle = "#fffaf0"; [-1, 1].forEach(q => { g.beginPath(); g.moveTo(cx + q * 3, my - 20); g.lineTo(cx + q * 3, my + 16); g.quadraticCurveTo(cx + q * 3, my + 22, cx + q * 13, my + 22); g.lineTo(cx + q * 25, my + 22); g.quadraticCurveTo(cx + q * 31, my + 22, cx + q * 31, my + 15); g.lineTo(cx + q * 31, my - 20); g.fill(); });
+      g.strokeStyle = "rgba(160,120,120,.5)"; g.lineWidth = 2.5; [-1, 1].forEach(q => { g.beginPath(); g.moveTo(cx + q * 31, my - 18); g.lineTo(cx + q * 31, my + 14); g.stroke(); });
+      g.fillStyle = "#ff8a9a"; g.beginPath(); g.ellipse(cx, my + 50, 36, 16, 0, 0, TAU); g.fill();
+      g.restore();
+      g.strokeStyle = "rgba(160,80,70,.55)"; g.lineWidth = 5;
+      g.beginPath(); g.arc(cx - 102, my - 20, 12, -0.4, 1.2); g.stroke();
+      g.beginPath(); g.arc(cx + 102, my - 20, 12, Math.PI - 1.2, Math.PI + 0.4); g.stroke();
     } else if (aus === "verschmitzt") { // selbstbewusst, Mund zu, rechter Mundwinkel etwas höher
       g.fillStyle = "#7a2b3a"; g.beginPath(); g.moveTo(cx - 60, my - 4); g.quadraticCurveTo(cx - 4, my + 30, cx + 68, my - 24); g.quadraticCurveTo(cx + 6, my + 12, cx - 60, my - 4); g.fill();
       g.strokeStyle = "#7a2b3a"; g.lineWidth = 8; g.beginPath(); g.moveTo(cx - 60, my - 4); g.quadraticCurveTo(cx - 4, my + 30, cx + 68, my - 24); g.stroke();
@@ -430,7 +476,7 @@
     const profRoh = c.weiblich
       ? [[0, 0], [0.19, 0], [0.205, 0.03], [0.205, 0.09], [0.188, 0.19], [0.2, 0.29], [0.198, 0.34], [0.18, 0.39], [0.14, 0.43], [0.08, 0.45], [0, 0.455]]
       : [[0, 0], [0.185, 0], [0.2, 0.03], [0.212, 0.1], [0.212, 0.22], [0.206, 0.32], [0.19, 0.38], [0.15, 0.425], [0.08, 0.45], [0, 0.455]];
-    const prof = profRoh.map(p => new THREE.Vector2(p[0] * fx, p[1] * fy));
+    const prof = profRoh.map(p => new THREE.Vector2(p[0] * fx * (c.bauch ? 1 + c.bauch * Math.sin(klemme(p[1] / 0.36, 0, 1) * Math.PI) : 1), p[1] * fy));
     const rBei = y => { for (let i = 1; i < prof.length; i++) if (prof[i].y >= y) { const a = prof[i - 1], b = prof[i]; return mix(a.x, b.x, (y - a.y) / Math.max(1e-6, b.y - a.y)); } return 0; };
     const vorn = y => rBei(y) * D.TZ;
 
@@ -567,8 +613,8 @@
     const HQ = !!c.gesichtGross;
     schaedel.add(mesh(formeKopf(merk(new THREE.SphereGeometry(KR, HQ ? 40 : 26, HQ ? 30 : 18))), mHaut));
     [-1, 1].forEach(s => {
-      const o = mesh(ku(1, 14, 10), mHaut, s * KR * 0.96, -KR * 0.06, -KR * 0.03); o.scale.set(KR * 0.14, KR * 0.25, KR * 0.19); o.rotation.y = s * 0.35; schaedel.add(o);
-      const oi = mesh(ku(1, 10, 8), mHautD, s * KR * 1.03, -KR * 0.06, KR * 0.0); oi.scale.set(KR * 0.05, KR * 0.15, KR * 0.1); oi.rotation.y = s * 0.35; schaedel.add(oi);
+      const o = mesh(ku(1, 14, 10), mHaut, s * KR * 0.96, -KR * 0.06, -KR * 0.03); o.scale.set(KR * 0.14, KR * 0.25, KR * 0.19); o.rotation.y = s * (c.ohrenAb || 0.35); schaedel.add(o);
+      const oi = mesh(ku(1, 10, 8), mHautD, s * KR * 1.03, -KR * 0.06, KR * 0.0); oi.scale.set(KR * 0.05, KR * 0.15, KR * 0.1); oi.rotation.y = s * (c.ohrenAb || 0.35); schaedel.add(oi);
     });
     const nase = mesh(ku(1, 14, 10), mHaut, 0, -KR * 0.17, KR * 0.985); nase.scale.set(KR * 0.12, KR * 0.095, KR * 0.1); schaedel.add(nase);
     // Gesicht: Leinwand-Textur auf einer Kappe vor dem Kopf (gleich verformt wie der Kopf)
@@ -588,12 +634,17 @@
     let straehnen = null;
     const hf2 = HF.farbe2 || ton(HF.farbe, 1.18);
     if (HF.art !== "glatze") {
-      frisur.add(mesh(haarGeo(THREE, KR, W, { hq: HQ, farbe: HF.farbe, seite: HF.seite, fade: !!HF.seite, stirn: HF.stirn, dick: HF.art === "leon" ? 0.045 : 0.05, nacken: HF.art === "lang" || HF.art === "zopf" || HF.art === "dutt" ? -0.5 : undefined }), mHaar));
+      frisur.add(mesh(haarGeo(THREE, KR, W, { hq: HQ, farbe: HF.farbe, seite: HF.seite, fade: !!HF.seite, streifen: HF.art === "leon", stirn: HF.stirn, dick: HF.art === "leon" ? 0.03 : 0.05, nacken: HF.art === "lang" || HF.art === "zopf" || HF.art === "dutt" ? -0.5 : undefined }), mHaar));
     } else frisur.add(mesh(haarGeo(THREE, KR, W, { hq: HQ, farbe: HF.farbe, nurSeite: true, dick: 0.0 }), mHaar));
     if (HF.art === "leon") {
       // sehr kurz: oben nur leicht länger, vorn kurz nach vorn/oben gestylt, keine Locken, kaum Volumen
-      straehnen = mesh(straehnenGeo(THREE, KR, W, { hq: HQ, n: 9, nurVorn: true, farbe: HF.farbe, farbe2: "#1d1713", lV: 0.22, lH: 0.15, liftV: 0.38, liftH: 0.04, breite: 0.17, knickV: 0.12, knickH: 0.5, rand: 0.12, minZ: -0.25, wy: 0.5, wz: -0.87, dick: 0.03 }, zufall(11)), mHaar);
-      frisur.add(straehnen);
+      // oben 3–4 cm, nach vorn und leicht zur Seite gekämmt: glatte Tolle vorn statt einzelner Spitzen
+      straehnen = new THREE.Group(); frisur.add(straehnen);
+      // flach anliegender Pony, schräg von Leons rechter Seite (Betrachter links) zur linken Stirnseite; Spitzen enden kurz über der Braue
+      const pony = mesh(ponyGeo(THREE, KR, W, { hq: HQ, farbe: HF.farbe, kappe: 0.03, dicke: 0.03, straehnen: [
+        [-0.66, 0.66, -0.3, 0.64, 0.18], [-0.5, 0.78, -0.08, 0.6, 0.22], [-0.32, 0.84, 0.14, 0.54, 0.24], [-0.12, 0.88, 0.34, 0.46, 0.24],
+        [0.06, 0.88, 0.52, 0.36, 0.22], [0.24, 0.84, 0.64, 0.34, 0.18], [0.42, 0.76, 0.72, 0.46, 0.14]] }), mHaar);
+      straehnen.add(pony);
     } else if (HF.art === "kurz" && !hut) {
       straehnen = mesh(straehnenGeo(THREE, KR, W, { hq: HQ, n: 18, farbe: HF.farbe, farbe2: hf2, lV: 0.42, lH: 0.3, liftV: 0.35, liftH: 0.08, breite: 0.24, knickV: 0.12, knickH: 0.25, rand: 0.1, wy: 0.55, wz: -0.83, dick: 0.05 }, rnd), mHaar); frisur.add(straehnen);
     } else if (HF.art === "locken" && !hut) {
@@ -872,13 +923,13 @@
     const W = werkzeug(THREE, opts.srgb !== false);
     const F = figur(THREE, W, {
       haut: HAUT, gesichtGross: true, handHuefte: true,
-      kopfForm: { wange: 0.012, kinn: -0.2 }, kopfSkala: [0.88, 1.07, 0.95],
-      frisur: { art: "leon", farbe: HAAR, seite: HAAR_SEITE },
+      kopfForm: { wange: 0.075, kinn: -0.045 }, kopfSkala: [1.03, 1.0, 0.97], bauch: 0.09, ohrenAb: 0.75,
+      frisur: { art: "leon", farbe: HAAR, seite: HAAR_SEITE, stirn: 0.6 },
       oberteil: { art: "hoodie", farbe: HOODIE, hell: HOODIE_HELL, dunkel: HOODIE_DUNKEL, aermel: "lang", krone: true, kordeln: true },
       hose: { art: "lang", farbe: JEANS, hell: JEANS_HELL, naht: JEANS_NAHT, umschlag: true },
-      schuhe: { farbe: "#ffffff", akzent: "#18b6c9", sohle: "#eceaf5" },
-      gesicht: { iris: "#3d2418", augGr: 0.9, braue: "#1a1410", braueDicke: 1.35, backen: 0.3, frohAls: "verschmitzt" },
-      masse: { KR: 0.215, OB: 0.33, UB: 0.32, RH: 0.5, BR: 0.19, TZ: 0.7, OA: 0.25, UA: 0.225, beinR: 0.07, armR: 0.052, handGr: 0.95 }
+      schuhe: { farbe: "#f3e7cf", akzent: "#e3cfa6", sohle: "#ffffff" },
+      gesicht: { iris: "#3a2216", augGr: 1.0, braue: "#120e0d", braueDicke: 1.4, braueGerade: true, lidDick: 1.35, backen: 0.35, frohAls: "grinsen" },
+      masse: { KR: 0.228, OB: 0.3, UB: 0.28, RH: 0.5, BR: 0.228, TZ: 0.78, OA: 0.23, UA: 0.21, beinR: 0.086, armR: 0.064, handGr: 1.0 }
     }, zufall(7));
     const root = F.root; root.name = "Leon";
     // optionaler Bauhelm (dann ohne die abstehenden Strähnen)
