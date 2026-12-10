@@ -180,13 +180,16 @@
   }
 
   // Kopfform (Faktor für den Radius, Eingabe: Einheitsvektor): Pausbacken, kleines Kinn, runder Hinterkopf
-  let KF_W = 0.065, KF_K = -0.07; // Wangen- und Kinnform der gerade gebauten Figur
+  let KF_W = 0.065, KF_K = -0.07, KF_WY = -0.4, KF_J = 0, KF_C = 0; // Wangen- und Kinnform der gerade gebauten Figur
   function kopfFaktor(x, y, z) {
     const ax = Math.abs(x);
-    const wange = KF_W * Math.exp(-((ax - 0.58) * (ax - 0.58) + (y + 0.4) * (y + 0.4) + (z - 0.66) * (z - 0.66)) / 0.07);
+    const wange = KF_W * Math.exp(-((ax - 0.58) * (ax - 0.58) + (y - KF_WY) * (y - KF_WY) + (z - 0.66) * (z - 0.66)) / 0.07);
+    // optional: Kieferlinie (Seiten unten schmaler) und kleines, definiertes Kinn (unten Mitte länger)
+    const kiefer = KF_J ? -KF_J * glatt((-y - 0.15) / 0.6) * glatt((ax - 0.25) / 0.5) : 0;
+    const kinnL = KF_C ? KF_C * Math.exp(-(ax * ax / 0.05 + (y + 0.82) * (y + 0.82) / 0.07)) * glatt((z + 0.1) / 0.6) : 0;
     const kinn = KF_K * glatt((-y - 0.55) / 0.45) * (0.6 + 0.4 * ax);
     const hinten = 0.045 * glatt((-z - 0.15) / 0.6) * glatt((y + 0.35) / 0.6);
-    return 1 + wange + kinn + hinten;
+    return 1 + wange + kinn + hinten + kiefer + kinnL;
   }
   function formeKopf(geo) {
     const p = geo.attributes.position;
@@ -315,9 +318,17 @@
   function gesichtMalen(g, o) {
     const w = 512, h = 428;
     g.clearRect(0, 0, w, h);
-    const cx = w / 2, A = o.augGr || 1, ey = 200, ex = 108 + (A - 1) * 20, aus = o.ausdruck, zu = o.zu, blick = o.blick || 0;
+    const cx = w / 2, A = o.augGr || 1, ey = 200 + (o.augY || 0), ex = 108 + (A - 1) * 20 + (o.augAbst || 0), aus = o.ausdruck, zu = o.zu, blick = o.blick || 0;
     const linie = "#2a2030", iris = o.iris || "#5a3626", haut = o.haut || HAUT;
     g.lineCap = "round"; g.lineJoin = "round";
+    if (o.schatten) { // leicht dunklere Haut an Schläfen und Kieferlinie
+      [[-1, 0], [1, 0]].forEach(([s]) => {
+        [[cx + s * 214, 120, 64, 0.2], [cx + s * 196, 336, 66, 0.22]].forEach(([x, y, r, a]) => {
+          const gr = g.createRadialGradient(x, y, 4, x, y, r); gr.addColorStop(0, "rgba(110,62,34," + a + ")"); gr.addColorStop(1, "rgba(110,62,34,0)");
+          g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+        });
+      });
+    }
     // Bäckchen
     [-1, 1].forEach(s => {
       const r = g.createRadialGradient(cx + s * 152, 298, 4, cx + s * 152, 298, 58);
@@ -333,16 +344,16 @@
     [-1, 1].forEach(s => {
       const hoch = aus === "staunen" ? -28 : aus === "konzentriert" ? 6 : aus === "ups" ? -14 : aus === "lachen" ? -10 : 0;
       const schraeg = aus === "konzentriert" ? 16 : aus === "ups" ? -14 : aus === "staunen" ? -6 : 0;
-      const x0 = cx + s * (ex - 48 * A), x1 = cx + s * (ex + 46 * A);
+      const x0 = cx + s * (ex - 48 * A - (o.braueInnen || 0)), x1 = cx + s * (ex + 46 * A);
       const keck = (aus === "verschmitzt" || (o.keck && (aus === "grinsen" || aus === "froh"))) && s === 1 ? -9 : 0;
       const nah = o.braueNah || 0;
-      const y0 = ey - 72 * A + hoch + schraeg + keck + nah, ym = ey - (o.braueGerade ? 84 : 96) * A + hoch + keck + nah, y1 = ey - 76 * A + hoch - schraeg * 0.3 + keck + nah;
+      const y0 = ey - 72 * A + hoch + schraeg + keck + nah, ym = ey - (o.braueFlach ? 77 : o.braueGerade ? 84 : 96) * A + hoch + keck + nah, y1 = ey - 76 * A + hoch - schraeg * 0.3 + keck + nah;
       g.lineWidth = 13 * (o.braueDicke || 1); g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(cx + s * ex, ym, x1, y1); g.stroke();
       g.lineWidth = 21 * (o.braueDicke || 1); g.beginPath(); g.moveTo(mix(x0, x1, 0.12), mix(y0, ym, 0.3) + 2); g.quadraticCurveTo(cx + s * (ex - 6), ym + 2, mix(x0, x1, 0.62), mix(ym, y1, 0.4) + 3); g.stroke();
     });
     // Augen: groß, Iris mit Verlauf, zwei Glanzpunkte, dicke Oberlid-Linie
     [-1, 1].forEach(s => {
-      const x = cx + s * ex, rx = 50 * A, ryV = 61 * A;
+      const x = cx + s * ex, rx = 50 * A, ryV = 61 * A * (o.augFlach || 1);
       if (aus === "ups") {
         g.strokeStyle = linie; g.lineWidth = 11; g.beginPath();
         g.moveTo(x - s * 30, ey - 22); g.lineTo(x + s * 18, ey); g.lineTo(x - s * 30, ey + 22); g.stroke(); return;
@@ -358,7 +369,7 @@
       const augPfad = () => { g.beginPath(); if (mandel) { g.moveTo(ia, iy0); g.bezierCurveTo(x - s * rx * 0.55, ey - ry * 1.32, x + s * rx * 0.55, ey - ry * 1.38, aa, ay0); g.bezierCurveTo(x + s * rx * 0.6, ey + ry * 1.22, x - s * rx * 0.5, ey + ry * 1.18, ia, iy0); g.closePath(); } else g.ellipse(x, ey, rx, ry, 0, 0, TAU); };
       g.save();
       augPfad(); g.fillStyle = "#ffffff"; g.fill(); g.clip();
-      const ix = x + blick * 15 * A + s * 2, iy = ey + 7 * A, ir = 38 * A;
+      const ix = x + blick * 15 * A + s * 2, iy = ey + 7 * A * (o.augFlach || 1), ir = 38 * A * (o.irisGr || 1);
       const gi = g.createRadialGradient(ix, iy + ir * 0.45, ir * 0.08, ix, iy, ir);
       gi.addColorStop(0, ton(iris, 1.55)); gi.addColorStop(0.6, iris); gi.addColorStop(1, ton(iris, 0.55));
       g.fillStyle = gi; g.beginPath(); g.arc(ix, iy, ir, 0, TAU); g.fill();
@@ -403,6 +414,8 @@
       g.strokeStyle = "#7a2b3a"; g.lineWidth = 11; g.beginPath(); g.moveTo(cx - 54, my - 6); g.quadraticCurveTo(cx, my + 30, cx + 54, my - 6); g.stroke();
     } else if (aus === "grinsen") { // breites Grinsen, zwei große obere Schneidezähne mit kleiner Lücke
       g.save(); if (o.schief) { g.translate(cx, my); g.rotate(-o.schief); g.translate(-cx + 6, -my - 2); }
+      if (o.mundBreite) { g.translate(cx, my); g.scale(o.mundBreite, 1); g.translate(-cx, -my); }
+      if (o.unterlippe) { g.strokeStyle = "rgba(176,92,84,.65)"; g.lineWidth = 15; g.beginPath(); g.moveTo(cx - 58, my + 36); g.quadraticCurveTo(cx, my + 72, cx + 58, my + 36); g.stroke(); }
       g.fillStyle = "#7a2b3a"; g.beginPath(); g.moveTo(cx - 92, my - 16); g.quadraticCurveTo(cx, my - 2, cx + 92, my - 16); g.quadraticCurveTo(cx + 60, my + 50, cx, my + 52); g.quadraticCurveTo(cx - 60, my + 50, cx - 92, my - 16); g.fill();
       g.save(); g.clip();
       g.fillStyle = "#ffffff"; g.fillRect(cx - 92, my - 24, 184, 30);
@@ -461,6 +474,7 @@
     const D = Object.assign({ KR: 0.29, OB: 0.25, UB: 0.25, FH: 0.1, RH: 0.44, BR: 0.205, TZ: 0.72, OA: 0.21, UA: 0.19, beinR: 0.078, armR: 0.06, handGr: 1 }, c.masse || {});
     const KR = D.KR, fx = D.BR / 0.212, fy = D.RH / 0.455;
     KF_W = c.kopfForm ? c.kopfForm.wange : 0.065; KF_K = c.kopfForm ? c.kopfForm.kinn : -0.07;
+    KF_WY = c.kopfForm && c.kopfForm.wangeY != null ? c.kopfForm.wangeY : -0.4; KF_J = (c.kopfForm && c.kopfForm.kiefer) || 0; KF_C = (c.kopfForm && c.kopfForm.kinnL) || 0;
     const cache = {};
     const geo = (k, fn) => cache[k] || (cache[k] = merk(fn()));
     const kap = (r1, r2, l, s) => geo("k" + [r1, r2, l, s].join(","), () => kapselGeo(THREE, r1, r2, l, s || 14));
@@ -631,6 +645,10 @@
       const oi = mesh(ku(1, 10, 8), mHautD, s * KR * (1.03 + (og - 1) * 0.2), -KR * 0.06, KR * 0.0); oi.scale.set(KR * 0.05 * og, KR * 0.15 * og, KR * 0.1 * og); oi.rotation.y = s * (c.ohrenAb || 0.35); schaedel.add(oi);
     });
     const NS = c.nase || [0.12, 0.095, 0.1, 0.985]; const nase = mesh(ku(1, 14, 10), mHaut, 0, -KR * 0.17, KR * NS[3]); nase.scale.set(KR * NS[0], KR * NS[1], KR * NS[2]); schaedel.add(nase);
+    if (c.naseRuecken) { // Nasenrücken + Nasenflügel: mittelgroß, unten breiter, runde Spitze
+      const nr = mesh(ku(1, 14, 10), mHaut, 0, -KR * 0.08, KR * 0.95); nr.scale.set(KR * 0.055, KR * 0.12, KR * 0.05); nr.rotation.x = -0.32; schaedel.add(nr);
+      [-1, 1].forEach(s => { const fl = mesh(ku(1, 12, 8), mHaut, s * KR * 0.062, -KR * 0.19, KR * 0.94); fl.scale.set(KR * 0.05, KR * 0.045, KR * 0.05); schaedel.add(fl); });
+    }
     // Gesicht: Leinwand-Textur auf einer Kappe vor dem Kopf (gleich verformt wie der Kopf)
     const GS = c.gesichtGross ? 512 : 256, gcv = leinwand(GS, GS), gctx = gcv.getContext("2d");
     const gTex = W.tex(gcv);
@@ -936,16 +954,21 @@
     const THREE = window.THREE; opts = opts || {};
     const W = werkzeug(THREE, opts.srgb !== false);
     // Gesichts-Varianten (Körper bei allen gleich): A dezent (Haut, Haarfarbe, Brauen), B = A + Mandelaugen,
-    // abstehende Ohren, vollere Wangen, C = B + schiefes Grinsen und schmale Lach-Augen. Standard: B
-    const VAR = String(opts.gesicht || "B").toUpperCase(), vB = VAR !== "A", vC = VAR === "C";
+    // abstehende Ohren, vollere Wangen, C = B + schiefes Grinsen und schmale Lach-Augen. Standard: D
+    const VAR = String(opts.gesicht || "D").toUpperCase(), vB = VAR !== "A", vC = VAR === "C";
     const gesicht = { iris: "#3a2216", augGr: 1.0, braue: "#120e0d", braueDicke: 1.4, braueGerade: true, lidDick: 1.35, backen: 0.35, frohAls: "grinsen" };
     Object.assign(gesicht, { iris: "#2e1a10", braue: "#060507", braueDicke: 1.65, braueNah: 12, backen: 0.22 });
     if (vB) Object.assign(gesicht, { augForm: "mandel", wimpernDicht: true, lidDick: 1.45, braueNah: 16, backen: 0.26 });
     if (vC) Object.assign(gesicht, { schief: 0.13, lachAuge: 0.5, keck: true });
+    // D: weiches, breites Oval mit Kieferlinie und kleinem Kinn, realistischere Mandelaugen, gerade Brauen, Nase mit Rücken
+    const vD = VAR === "D";
+    if (vD) Object.assign(gesicht, { augGr: 0.86, augFlach: 0.78, irisGr: 1.18, augY: 8, augAbst: 2, lidDick: 2.15, wimpernDicht: false, augForm: "mandel",
+      braueNah: 20, braueFlach: true, braueInnen: 12, braueDicke: 1.7, lachAuge: 0.86, mundBreite: 0.8, unterlippe: true, schatten: true, backen: 0.16 });
     const F = figur(THREE, W, {
       haut: LEON_HAUT, gesichtGross: true, handHuefte: true,
-      kopfForm: { wange: vB ? 0.1 : 0.075, kinn: -0.045 }, kopfSkala: [vB ? 1.05 : 1.03, 1.0, 0.97], bauch: 0.09,
-      ohrenAb: vB ? 1.2 : 0.75, ohrGr: vB ? 1.2 : 1, nase: vB ? [0.13, 0.082, 0.075, 0.985] : undefined,
+      kopfForm: VAR === "D" ? { wange: 0.06, wangeY: -0.12, kinn: -0.01, kiefer: 0.06, kinnL: 0.055 } : { wange: vB ? 0.1 : 0.075, kinn: -0.045 },
+      kopfSkala: VAR === "D" ? [0.97, 1.07, 0.97] : [vB ? 1.05 : 1.03, 1.0, 0.97], bauch: 0.09,
+      ohrenAb: vB ? 1.2 : 0.75, ohrGr: vB ? 1.2 : 1, nase: VAR === "D" ? [0.118, 0.08, 0.075, 0.975] : vB ? [0.13, 0.082, 0.075, 0.985] : undefined, naseRuecken: VAR === "D",
       haarRand: ["#b9c4ff", 0.12],
       frisur: { art: "leon", farbe: LEON_HAAR, seite: LEON_HAAR_SEITE, stirn: 0.6 },
       oberteil: { art: "hoodie", farbe: HOODIE, hell: HOODIE_HELL, dunkel: HOODIE_DUNKEL, aermel: "lang", krone: true, kordeln: true },
