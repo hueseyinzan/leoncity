@@ -90,7 +90,9 @@
     const verdient = offlineErtrag();
     hud(); R.zentriere(N); R.cam.y += 120; flugZiel = { y: R.cam.y - 120 };
     auftraegeAuffuellen();
-    if (S.tut === 0) setTimeout(() => sprich("yagmur", "Willkommen, Bürgermeister Leon! Das ist dein Bauland. Tippe auf das grüne Feld und bau dein erstes Haus!", 8000), 900);
+    if (R.frei) { R.frei.an(true); if (S.leonPos) R.frei.setzePos(S.leonPos[0], S.leonPos[1]); }
+    const lauf3d = !!(R.frei && R.ist3d);
+    if (S.tut === 0) setTimeout(() => sprich("yagmur", lauf3d && !S.lauf ? "Willkommen, Bürgermeister Leon! Zieh links unten mit dem Daumen – dann läuft Leon los!" : lauf3d ? "Willkommen, Bürgermeister Leon! Lauf zum leuchtenden Feld und bau dort dein erstes Haus!" : "Willkommen, Bürgermeister Leon! Das ist dein Bauland. Tippe auf das grüne Feld und bau dein erstes Haus!", 8000), 900);
     else if (S.tag !== heute()) setTimeout(tagesbonus, 900);
     else if (verdient >= 5) setTimeout(() => sprich("yagmur", `Willkommen zurück! Deine Gebäude haben ${fmt(verdient)} Münzen gesammelt. Tipp auf die Münzen!`), 900);
     speichern();
@@ -105,7 +107,7 @@
     return verdient;
   }
 
-  function speichern() { S.zuletzt = Date.now(); SP.speichern(code, S); dirty = false; letzteSicherung = t; }
+  function speichern() { S.zuletzt = Date.now(); if (R.frei && R.frei.aktiv) { const p = R.frei.pos(); S.leonPos = [Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100]; } SP.speichern(code, S); dirty = false; letzteSicherung = t; }
 
   // ---------- HUD ----------
   function hud() {
@@ -386,7 +388,7 @@
       } else { A.sfx("fehler"); $("#geheim-msg").textContent = "Hmm, dieser Code stimmt nicht. Schau nochmal genau hin!"; }
     };
     document.querySelectorAll("[data-grafik]").forEach(b => b.onclick = () => { const m = b.dataset.grafik; if ((m === "3d") === (window.LC_GRAFIK.aktiv === "3d")) return; speichern(); window.LC_GRAFIK.setze(m); });
-    $("#abmelden").onclick = () => { speichern(); SP.vergissCode(); zu(); S = null; $("#hud").hidden = true; $("#dock").hidden = true; seiten(false); zeigeStart(); };
+    $("#abmelden").onclick = () => { speichern(); SP.vergissCode(); zu(); S = null; $("#hud").hidden = true; $("#dock").hidden = true; seiten(false); if (R.frei) R.frei.an(false); zeigeStart(); };
   }
 
   // ---------- Eingabe ----------
@@ -553,9 +555,47 @@
   };
   if (window.LC_MONSTER) window.LC_MONSTER.init(spielApi);
 
+  // ---------- Freies Laufen (3D): Spiel-Logik für Joystick-Modus ----------
+  const freiApi = {
+    offen: () => !!S && $("#blatt").hidden && $("#mathe").hidden && !document.querySelector("#lcd3:not(.weg), #lc3d:not(.weg)"),
+    tippen: (x, y) => tippen(x, y),
+    sfx: n => A.sfx(n),
+    istGelernt: () => !!(S && S.lauf),
+    gelernt: () => { if (!S || S.lauf) return; S.lauf = 1; dirty = true; if (S.tut === 0) sprich("yagmur", "Super, so läufst du! Lauf jetzt zum leuchtenden Feld und bau dort dein erstes Haus.", 8000); },
+    sammeln: (art, x, y) => {
+      if (!S) return;
+      if (art === "stern") { plusXP(2); pops.push({ x, y: y - 10, txt: "+2 ⭐", l: 1 }); A.sfx("muenze"); hud(); dirty = true; }
+      else plusMuenzen(1, x, y);
+    },
+    ziel: (art, i, j) => {
+      if (!S) return null;
+      if (art === "monster") return S.tut >= 4 ? { label: "Kämpfen!", icon: "⚔️" } : null;
+      if (art === "turm") return S.turm.bauEnde ? { label: "Baustelle", icon: "🏗️" } : D.turm.stufen[S.turm.stufe] ? { label: "Etage bauen", icon: "🗼" } : { label: "Mega-Turm", icon: "🗼" };
+      if (art === "gebaeude") {
+        const g = S.felder[i + "," + j]; if (!g) return null;
+        if (g.bauEnde && g.bauEnde > Date.now()) return { label: "Turbo!", icon: "⚡" };
+        if ((g.lager || 0) >= 1) return { label: "Einsammeln", icon: "🪙" };
+        return (g.lvl || 1) >= MAX_LVL ? { label: "Ansehen", icon: "⭐" } : { label: "Ausbauen", icon: "⭐" };
+      }
+      if (art === "frei") return frei(i, j) ? { label: "Hier bauen", icon: "🏗️" } : null;
+      return null;
+    },
+    aktion: (art, i, j, m) => {
+      if (!S) return;
+      if (art === "frei") { if (frei(i, j)) { A.sfx("tap"); bauMenue(i, j); } return; }
+      if (art === "gebaeude") { if (S.felder[i + "," + j]) { A.sfx("tap"); feldAntippen(i, j); } return; }
+      if (art === "turm") { A.sfx("tap"); turmBlatt(); if (S.tut === 3) S.tut = 4; return; }
+      if (art === "monster" && window.LC_MONSTER && m) {
+        const [px, py] = R.iso(m.x + 0.5, m.y + 0.5);
+        if (!window.LC_MONSTER.tippe(px, py - R.th() * 0.68)) toast("Das Sandmonster steckt noch im Sand – gleich taucht es auf!");
+      }
+    }
+  };
+
   // ---------- Los ----------
   function los() {
     const cv = $("#welt"); R.init(cv); R.groesse(cv);
+    if (R.frei) R.frei.setzeApi(freiApi);
     addEventListener("resize", () => R.groesse(cv));
     eingabe(cv);
     $("#blatt-zu").onclick = zu; $("#blatt").addEventListener("click", e => { if (e.target.id === "blatt") zu(); });

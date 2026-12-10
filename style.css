@@ -187,3 +187,38 @@ html.lc3d body{background:#ffd98a}
 .erfolge span{background:#fff;border-radius:14px;padding:8px 10px;font-weight:800;box-shadow:0 3px 0 rgba(11,122,118,.15)}
 .erfolge b{display:block;font:700 22px Fredoka,sans-serif;color:#0b7a76}
 @media (max-width:370px){.seite button{width:50px;height:50px}}
+
+/* ---------- 3D: freies Laufen (Joystick, Sprung, Aktionsknopf) ---------- */
+html.lc3d #dock{left:auto;right:max(10px,env(safe-area-inset-right));bottom:auto;top:calc(210px + env(safe-area-inset-top));flex-direction:column;align-items:center;gap:12px;padding:0;width:56px}
+html.lc3d #dock button{min-width:0;width:56px;height:56px;border-radius:50%;font-size:24px;padding:0;border:3px solid #fff}
+html.lc3d #dock button span{display:none}
+html.lc3d #dock-auftraege{display:none!important}
+html.lc3d #dock-turm{background:radial-gradient(circle at 35% 30%,#fff2a8,#ffc531 70%)!important}
+#stick{position:fixed;left:calc(84px + env(safe-area-inset-left));top:calc(100% - 140px - env(safe-area-inset-bottom));width:118px;height:118px;margin:-59px 0 0 -59px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.18),rgba(255,255,255,.38));border:3px solid rgba(255,255,255,.85);box-shadow:0 4px 18px rgba(6,59,58,.25);pointer-events:none;z-index:8;opacity:.55;transition:opacity .15s}
+#stick.aktiv{opacity:1}
+#stick[hidden]{display:none}
+.stick-knauf{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#3fe0d8,#0b7a76 75%);border:3px solid #fff;box-shadow:0 3px 0 rgba(6,59,58,.3)}
+#sprung{position:fixed;right:calc(18px + env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom));width:80px;height:80px;border-radius:50%;border:4px solid #fff;padding:12px;background:radial-gradient(circle at 35% 30%,#fff2a8,#ffc531 60%,#f2a412);box-shadow:0 5px 0 rgba(6,59,58,.3),0 8px 18px rgba(6,59,58,.25);z-index:9;touch-action:none}
+#sprung svg{width:100%;height:100%;display:block}
+#sprung:active{transform:translateY(3px) scale(.95)}
+#sprung[hidden],#aktion[hidden],#lauf-hinweis[hidden]{display:none}
+#aktion{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(120px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px;min-width:132px;height:62px;padding:0 18px 0 12px;border-radius:31px;border:4px solid #fff;background:linear-gradient(135deg,#ff6fb5,#ff8a3d);color:#fff;font:700 19px Fredoka,system-ui;box-shadow:0 5px 0 rgba(6,59,58,.3),0 8px 20px rgba(255,93,143,.45);z-index:9;animation:aktionPuls 1.1s ease-in-out infinite}
+#aktion .a-icon{font-size:26px;line-height:1}
+#aktion b{font-weight:700;white-space:nowrap;text-shadow:0 2px 0 rgba(6,59,58,.25)}
+#aktion.art-frei{background:linear-gradient(135deg,#3fe0d8,#0b9f99)}
+#aktion.art-turm{background:linear-gradient(135deg,#ffd84a,#f2a412)}
+#aktion.art-monster{background:linear-gradient(135deg,#b48cff,#ff6fb5)}
+#aktion.rein{animation:aktionRein .3s cubic-bezier(.2,1.6,.4,1),aktionPuls 1.1s .3s ease-in-out infinite}
+#aktion:active{transform:translateY(3px) scale(.96)}
+@keyframes aktionPuls{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+@keyframes aktionRein{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+#lauf-hinweis{position:fixed;left:calc(16px + env(safe-area-inset-left));bottom:calc(216px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px;max-width:62vw;background:#fff;border-radius:18px;padding:10px 14px;font:700 16px/1.2 Fredoka,system-ui;color:#0b7a76;box-shadow:0 6px 0 rgba(6,59,58,.15),0 8px 18px rgba(6,59,58,.2);z-index:8;pointer-events:none;animation:hinweisWipp 1.4s ease-in-out infinite}
+#lauf-hinweis .hand{font-size:24px;animation:handZieh 1.4s ease-in-out infinite}
+@keyframes hinweisWipp{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes handZieh{0%,100%{transform:translateX(0)}50%{transform:translateX(12px)}}
+@media (max-width:370px){
+  html.lc3d #dock{top:calc(198px + env(safe-area-inset-top));width:50px}
+  html.lc3d #dock button{width:50px;height:50px;font-size:22px}
+  #sprung{width:70px;height:70px}
+  #aktion{min-width:118px;height:56px;font-size:17px;bottom:calc(106px + env(safe-area-inset-bottom))}
+}
