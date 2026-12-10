@@ -4,7 +4,7 @@
  * das Spiel zeigt dann einfach die bekannte 2D-Feier. */
 (function () {
   "use strict";
-  var THREE_URL = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";
+  var THREE_URL = "js/lib/three.min.js"; // lokal mitgeliefert (r128), kein Internet-CDN nötig
   var LADE_TIMEOUT = 5000;
   var ladeVersprechen = null, laeuft = null;
 
@@ -323,7 +323,7 @@
         var rechts = new THREE.Vector3().subVectors(camera.position, blick).setY(0).normalize();
         var vor = rechts.clone(); rechts.set(-vor.z, 0, vor.x);
         var abst = camera.position.distanceTo(blick), halbB = abst * Math.tan(vfov / 2) * aspekt;
-        var seite = (Math.random() * 2 - 1) * 0.8 * halbB, tiefe = (Math.random() * 2 - 1) * 0.15 * abst;
+        var seite = (Math.random() < 0.5 ? -1 : 1) * (0.3 + Math.random() * 0.55) * halbB, tiefe = (Math.random() * 2 - 1) * 0.15 * abst;
         var zx = rechts.x * seite + vor.x * tiefe, zz = rechts.z * seite + vor.z * tiefe;
         var zy = turmH * (0.5 + Math.random() * 0.5);
         raketen.push({ x: zx * 0.7, y: 0.5, z: zz * 0.7, zx: zx, zy: zy, zz: zz, t: 0, dauer: 0.75 + Math.random() * 0.3, g: groesse || 1 });
@@ -336,7 +336,7 @@
           var u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u);
           var dx = s * Math.cos(th), dy = u, dz = s * Math.sin(th), v = ring ? sp : sp * (0.55 + Math.random() * 0.45);
           if (ring) { dx = Math.cos(k / n * Math.PI * 2); dy = Math.sin(k / n * Math.PI * 2); dz = 0.2 * (Math.random() - 0.5); }
-          neuerFunke(x, y, z, dx * v, dy * v, dz * v, k % 3 ? c1 : c2, 1.5 + Math.random() * 0.8, (0.8 + Math.random() * 0.5) * Math.max(1, DEND / 70), 1);
+          neuerFunke(x, y, z, dx * v, dy * v, dz * v, k % 3 ? c1 : c2, 1.5 + Math.random() * 0.8, (0.55 + Math.random() * 0.35) * Math.max(1, DEND / 70), 1);
         }
         neuerFunke(x, y, z, 0, 0, 0, [1, 1, 0.9], 0.3, 9 * g * Math.max(1, DEND / 70), 2); // Blitz
       }
@@ -357,7 +357,7 @@
       function setzeKamera(t) {
         var p = Math.min(1, t / FLUG), k = glatt(p);
         var a = A0 + k * Math.PI * 1.8 + Math.max(0, t - FLUG) * 0.07;
-        var r = 13 + (DEND - 13) * Math.pow(k, 1.6);
+        var r = 17 + (DEND - 17) * Math.pow(k, 1.6);
         var hoch = 1.6 + (turmH * 0.78 + 6 - 1.6) * glatt(Math.min(1, p * 1.08));
         hoch = hoch - Math.max(0, k - 0.75) * 4 * (turmH * 0.12);
         camera.position.set(Math.cos(a) * r, hoch, Math.sin(a) * r);
@@ -381,7 +381,7 @@
         if (zu) return;
         raf = requestAnimationFrame(bild);
         var roh = letzte ? (jetzt - letzte) / 1000 : 0; letzte = jetzt;
-        T += Math.min(0.25, roh); var t = T, dt = Math.min(0.05, roh); ov.dataset.t = t.toFixed(2);
+        var dt = Math.min(0.1, roh); T += dt; var t = T; ov.dataset.t = t.toFixed(2);
         setzeKamera(t);
 
         if (!textDa && t >= TEXT_AB) { textDa = true; ov.classList.add("text"); sfx(finale ? "levelup" : "konfetti"); }
