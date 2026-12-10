@@ -67,13 +67,15 @@
     get zoom() { return zoom; }, set zoom(v) { zoom = clamp(+v || 1, 0.45, 2.6); }
   };
   let hfov = 0.6;
-  function sichtBreite() { return (W / H > 0.6 ? 10.5 : 7.6); }
+  function sichtBreite() { return (W / H > 0.6 ? 9.2 : 6.6); }
   const distSoll = () => sichtBreite() / zoom / (2 * Math.tan(hfov / 2));
-  const neigung = d => lerp(0.4, 0.98, clamp((d - 5) / 30, 0, 1));
+  const neigung = d => lerp(0.36, 0.98, clamp((d - 5) / 30, 0, 1));
+  const kipp = d => lerp(0.13, 0.0, clamp((d - 8) / 26, 0, 1));   // Blick leicht anheben: oben Horizont + goldener Himmel
   function kameraSetzen() {
     const el = neigung(distIst), hz = Math.cos(el) * distIst;
     camera.position.set(blick.x + hz / WURZEL2, Math.sin(el) * distIst, blick.z + hz / WURZEL2);
     camera.lookAt(blick.x, 0, blick.z);
+    camera.rotateX(kipp(distIst));
     camera.updateMatrixWorld();
     camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
   }
@@ -148,7 +150,11 @@
     for (const h of hits) {
       let o = h.object;
       while (o && !o.userData.feld) o = o.parent;
-      if (o && o.visible !== false) { const f = o.userData.feld; leonZiel(f.x, f.y); return f; }
+      if (o && o.visible !== false) {
+        const f = o.userData.feld;
+        if (f.turm && turmAlpha < 0.7 && hits.some(h2 => { let q = h2.object; while (q && !q.userData.feld) q = q.parent; return q && !q.userData.feld.turm; })) continue;
+        leonZiel(f.x, f.y); return f;
+      }
     }
     return null;
   }
@@ -722,7 +728,7 @@
   }
 
   // ---------- Mega-Turm (Y-Grundriss, Rücksprünge, Nadel – wie in der Turm-Feier) ----------
-  const TB = { BASIS: 1.9, FL_ENDE: 72, KOERPER: 96, NADEL: 24, W0: 2.3, L0: 8.8, SXZ: 0.064, SY: 0.142 };
+  const TB = { BASIS: 1.9, FL_ENDE: 72, KOERPER: 96, NADEL: 24, W0: 2.3, L0: 8.8, SXZ: 0.05, SY: 0.105 };
   const S60 = Math.sin(PI / 3), DRITTEL = TAU / 3;
   const T_WINKEL = [PI / 2, PI / 2 + DRITTEL, PI / 2 + 2 * DRITTEL];
   function yForm(L, w) {
@@ -751,7 +757,7 @@
     const geo = new THREE.ExtrudeGeometry(yForm(L, w), { depth: h, bevelEnabled: false, curveSegments: 4 });
     const pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
     for (let v = 0; v < pos.count; v++) {
-      const r = Math.hypot(pos.getX(v), pos.getY(v)), kk = clamp((r - 1.2 * w) / (2.2 * w), 0, 1), f = 0.55 + 0.45 * kk * kk * (3 - 2 * kk);
+      const r = Math.hypot(pos.getX(v), pos.getY(v)), kk = clamp((r - 1.2 * w) / (2.2 * w), 0, 1), f = 0.5 + 0.5 * kk * kk * (3 - 2 * kk);
       col[v * 3] = f; col[v * 3 + 1] = f * 0.97; col[v * 3 + 2] = f * 0.92;
     }
     geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
@@ -826,6 +832,52 @@
     return iso(x + 0.5, y + 0.5, turmRec.top)[1];
   }
   const kran = () => {};   // Kräne sind in 3D Teil der Baustellen
+
+  // Nah herangezoomt wird der Turm durchsichtig, damit die Stadt dahinter sichtbar und antippbar bleibt
+  let turmAlpha = 1;
+  function turmBlende(dt) {
+    if (!turmRec) return;
+    let soll = 1;
+    if (zoom > 1.35 && turmRec.spitze > 2.2) {
+      const [tx, ty] = iso(TURM_F[0] + 0.5, TURM_F[1] + 0.5, 0.5);
+      if (tx > -W * 0.1 && tx < W * 1.1 && ty > 0 && ty < H * 1.15) soll = 0.38;
+    }
+    let neu = turmAlpha + (soll - turmAlpha) * Math.min(1, dt * 6);
+    if (Math.abs(neu - soll) < 0.01) neu = soll;
+    if (neu === turmAlpha) return;
+    turmAlpha = neu;
+    [M.goldFass, M.goldDeck, M.goldNeu].forEach(m => {
+      const tr = turmAlpha < 1;
+      if (m.transparent !== tr) { m.transparent = tr; m.depthWrite = !tr; m.needsUpdate = true; }
+      m.opacity = turmAlpha;
+    });
+  }
+
+  // Neues Sandmonster außerhalb des Bildes: Kamera fliegt sanft hin, sonst Pfeil am Rand
+  const monsterGesehen = new WeakSet();
+  function monsterHinweis(t) {
+    const L = window.LC_MONSTER && LC_MONSTER.debug && LC_MONSTER.debug.liste;
+    if (!L || !L.length) return;
+    for (const m of L) {
+      if (!m || typeof m.x !== "number") continue;
+      const [sx, sy] = iso(m.x + 0.5, m.y + 0.5, 0.2);
+      const drin = sx > 30 && sx < W - 30 && sy > H * 0.14 && sy < H * 0.86;
+      if (!monsterGesehen.has(m)) {
+        monsterGesehen.add(m);
+        if (!drin && frame > 30 && performance.now() - letztesSchieben > 1500 && !flug) flugZu(m.x + 0.5, m.y + 0.5);
+        continue;
+      }
+      if (drin) continue;
+      // Pfeil am Bildrand
+      const cx = W / 2, cy = H / 2, dx = sx - cx, dy = sy - cy, a = Math.atan2(dy, dx);
+      const k = Math.min((W / 2 - 34) / Math.max(1, Math.abs(dx)), (H * 0.36) / Math.max(1, Math.abs(dy)));
+      const px = cx + dx * k, py = cy + dy * k, puls = 1 + Math.sin(t * 6) * 0.12;
+      ctx2.save(); ctx2.translate(px, py); ctx2.rotate(a); ctx2.scale(puls, puls);
+      ctx2.fillStyle = "#ffc531"; ctx2.strokeStyle = "#ffffff"; ctx2.lineWidth = 4;
+      ctx2.beginPath(); ctx2.moveTo(18, 0); ctx2.lineTo(-10, -14); ctx2.lineTo(-4, 0); ctx2.lineTo(-10, 14); ctx2.closePath(); ctx2.stroke(); ctx2.fill();
+      ctx2.restore();
+    }
+  }
 
   // ---------- Leon ----------
   const leon = { obj: null, teile: null, pos: new THREE.Vector2(4.5, 7.45), weg: [], blick: PI / 4, winken: 2, ruhe: 0, heim: [4.5, 7.45], ziel: null };
@@ -1104,8 +1156,10 @@
         g.stroke();
       } else {
         g.fillStyle = "#f9f1dc"; g.fillRect(x0, y0, w, w);
-        g.fillStyle = (i + j) % 2 ? "#a6e38d" : "#9ddc84"; rundRechteck(g, x0 + 0.07 * P, y0 + 0.07 * P, 0.86 * P, 0.86 * P, 0.1 * P); g.fill();
-        g.strokeStyle = "rgba(255,255,255,.7)"; g.lineWidth = 3; rundRechteck(g, x0 + 0.07 * P, y0 + 0.07 * P, 0.86 * P, 0.86 * P, 0.1 * P); g.stroke();
+        g.fillStyle = (i + j) % 2 ? "#fde7b0" : "#fbe2a6"; rundRechteck(g, x0 + 0.07 * P, y0 + 0.07 * P, 0.86 * P, 0.86 * P, 0.1 * P); g.fill();
+        g.strokeStyle = "rgba(255,255,255,.55)"; g.lineWidth = 3; g.beginPath(); const yy = y0 + 0.55 * P; g.moveTo(x0 + 0.2 * P, yy); g.quadraticCurveTo(x0 + 0.5 * P, yy - 0.1 * P, x0 + 0.8 * P, yy); g.stroke();
+        g.strokeStyle = "#2fc4bc"; g.lineWidth = 4; g.setLineDash([P / 12, P / 14]); rundRechteck(g, x0 + 0.09 * P, y0 + 0.09 * P, 0.82 * P, 0.82 * P, 0.1 * P); g.stroke(); g.setLineDash([]);
+        g.fillStyle = "#2fc4bc"; for (const [cx, cy] of [[0.12, 0.12], [0.88, 0.12], [0.12, 0.88], [0.88, 0.88]]) { g.beginPath(); g.arc(x0 + cx * P, y0 + cy * P, 0.035 * P, 0, TAU); g.fill(); }
       }
     }
     const r = welt.rand ? welt.rand() : 0;
@@ -1125,7 +1179,7 @@
     pf.forEach(([x, z], i) => zaun.setMatrixAt(i, mx(x, 0.08, z, 0.025, 0.16, 0.025)));
     zaun.castShadow = true; scene.add(zaun);
     const k = new Kit(), rz = rng(31);
-    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (welt.gesperrt(i, j) && !welt.strasse(i, j) && rz() < 0.3) k.geo(M.vc, G.halb, mx(i + 0.3 + rz() * 0.4, -0.01, j + 0.3 + rz() * 0.4, 0.42, 0.06, 0.16, 0, rz() * 3), "#ffd27a");
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (welt.gesperrt(i, j) && !welt.strasse(i, j)) for (let q = 0; q < 2; q++) if (rz() < 0.6) k.geo(M.vc, G.halb, mx(i + 0.25 + rz() * 0.5, -0.01, j + 0.25 + rz() * 0.5, 0.35 + rz() * 0.2, 0.07 + rz() * 0.06, 0.18 + rz() * 0.1, 0, rz() * 3), q ? "#ffdb8a" : "#ffd27a");
     duenenInsel = k.bauen(false); scene.add(duenenInsel);
   }
 
@@ -1652,6 +1706,8 @@
     inselLeben(extras, dt, t);
     markierungen(extras, t);
     leonUpdate(dt, t);
+    turmBlende(dt);
+    try { monsterHinweis(t); } catch (e) { }
     ups.forEach(f => f(dt, t));
     effekteUpdate(t);
     if (schattenNeu) { renderer.shadowMap.needsUpdate = true; schattenNeu = false; letzterSchatten = t; }
