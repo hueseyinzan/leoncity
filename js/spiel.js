@@ -466,7 +466,15 @@
     for (const [i, j] of [[3, 6], [3, 5], [5, 6], [6, 6], [2, 5]]) if (frei(i, j)) return [i, j];
     return null;
   }
+  // Das 3D-Spiel ist fürs Querformat gebaut: im Hochformat pausiert es hinter dem Dreh-Hinweis
+  let hochZuletzt = null;
+  function hochPruefen() {
+    const hoch = !!S && !!(R.frei && R.frei.bereit) && innerHeight > innerWidth;
+    if (hoch !== hochZuletzt) { hochZuletzt = hoch; $("#dreh").hidden = !hoch; document.documentElement.classList.toggle("hochkant", hoch); }
+    return hoch;
+  }
   function schleife(now) {
+    if (hochPruefen()) { last = now; requestAnimationFrame(schleife); return; }
     const dt = Math.min(0.05, (now - (last || now)) / 1000); last = now; t += dt;
     if (S) {
       // Tag und Nacht: 4 Minuten Tag, 1,5 Minuten Nacht
@@ -582,10 +590,24 @@
     sfx: n => A.sfx(n),
     istGelernt: () => !!(S && S.lauf),
     gelernt: () => { if (!S || S.lauf) return; S.lauf = 1; dirty = true; if (S.tut === 0) sprich("yagmur", "Super, so läufst du! Lauf jetzt zum leuchtenden Feld und bau dort dein erstes Haus.", 8000); },
-    sammeln: (art, x, y) => {
+    sammeln: (art, x, y, kombo) => {
       if (!S) return;
       if (art === "stern") { plusXP(2); pops.push({ x, y: y - 10, txt: "+2 ⭐", l: 1 }); A.sfx("muenze"); hud(); dirty = true; }
       else plusMuenzen(1, x, y);
+      if (kombo >= 5 && kombo % 5 === 0) { plusMuenzen(3, x, y - 20); pops.push({ x, y: y - 40, txt: "Kombo-Bonus +3", l: 1.3 }); }
+    },
+    // Münz-Rennen (Ringe in 60 s): Belohnung und Bestzeit
+    rennenBest: () => (S && S.rennenBest) || null,
+    rennenEnde: ({ geschafft, zeit, ringe, gesamt }) => {
+      if (!S) return null;
+      let lohn = geschafft ? 15 + S.stufe * 2 : ringe * 2, neu = false;
+      if (geschafft && (!S.rennenBest || zeit < S.rennenBest)) { neu = true; S.rennenBest = zeit; lohn += 10; }
+      if (lohn > 0) plusMuenzen(lohn, innerWidth / 2, innerHeight * 0.4);
+      plusXP(geschafft ? 5 : 1); A.sfx(geschafft ? "levelup" : "tap");
+      const z = String(zeit).replace(".", ",");
+      sprich("hueseyin", geschafft ? `Wow, Chef! ${z} Sekunden${neu ? " – neue Bestzeit!" : "!"} Hier sind ${lohn} Münzen.` : `Knapp! ${ringe} von ${gesamt} Ringen geschafft. ${lohn} Münzen für dich – nochmal?`, 5000);
+      hud(); dirty = true;
+      return { lohn, best: S.rennenBest, neu };
     },
     ziel: (art, i, j) => {
       if (!S) return null;
@@ -631,6 +653,8 @@
     tonKnopf();
     let audioAn = false;
     document.addEventListener("pointerdown", () => { if (audioAn) return; audioAn = true; A.call("init"); if (!(window.LC_AUDIO && window.LC_AUDIO.istStumm && window.LC_AUDIO.istStumm())) A.call("musik", true); }, { capture: true });
+    // Querformat festhalten (geht nur auf manchen Geräten, iOS kann es nicht – Fehler werden ignoriert)
+    document.addEventListener("pointerdown", () => { try { if (R.frei && R.frei.bereit && screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(() => {}); } catch (e) { } }, { once: true });
     document.addEventListener("visibilitychange", () => { if (!S) return; if (document.hidden) speichern(); else { offlineErtrag(); dirty = true; } });
     if (FIG.leon) { $("#avatar").innerHTML = FIG.leon.svg; $("#start-leon").innerHTML = FIG.leon.svg; }
     zeigeStart();

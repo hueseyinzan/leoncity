@@ -118,6 +118,71 @@
 @keyframes d3Puls{50%{transform:scale(1.08)}}
 @keyframes d3Wackel{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 @media (min-height:760px){#lcd3 .d3-frage{font-size:23px}#lcd3 .d3-opts button{padding:16px 6px;font-size:23px}}
+/* ---- Sand-Kampf (Action) ---- */
+#lcd3.ak .d3-oben{left:50%;right:auto;width:min(340px,40vw);margin-left:calc(min(340px,40vw) / -2);flex-direction:row;align-items:center}
+#lcd3.ak .d3-balken{flex:1;min-width:0}
+#lcd3.ak .d3-runde{align-self:center;white-space:nowrap}
+#lcd3 .ak-hud{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));display:flex;align-items:center;gap:8px;z-index:3;pointer-events:none;opacity:0;transition:opacity .3s}
+#lcd3.ak-an .ak-hud{opacity:1}
+#lcd3 .ak-herzen{display:flex;gap:3px;background:rgba(255,255,255,.92);border:3px solid #ff7eb6;border-radius:99px;padding:4px 9px;box-shadow:0 4px 12px rgba(200,60,120,.25)}
+#lcd3 .ak-herzen svg{width:26px;height:26px;transition:transform .3s,opacity .3s,filter .3s}
+#lcd3 .ak-herzen svg.weg{opacity:.3;transform:scale(.75);filter:grayscale(1)}
+#lcd3 .ak-herzen svg.autsch{animation:akPlopp .5s}
+#lcd3 .ak-kristall{width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.8);border:3px solid #d5d0e0;display:grid;place-items:center;opacity:.55;transition:opacity .3s,border-color .3s,box-shadow .3s}
+#lcd3 .ak-kristall svg{width:26px;height:26px}
+#lcd3 .ak-kristall.da{opacity:1;border-color:#4fe0d8;box-shadow:0 0 18px 4px rgba(79,224,216,.8);animation:d3Wipp 1s ease-in-out infinite}
+#lcd3 .ak-stickzone{position:absolute;left:0;top:64px;bottom:0;width:50%;z-index:2;touch-action:none;display:none}
+#lcd3.ak-an .ak-stickzone{display:block}
+#lcd3 .ak-stick{position:absolute;left:96px;top:calc(100% - 100px);width:126px;height:126px;margin:-63px 0 0 -63px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.12),rgba(255,255,255,.3));border:3px solid rgba(255,255,255,.8);box-shadow:0 4px 16px rgba(6,59,58,.25);pointer-events:none;opacity:0;transition:opacity .25s;z-index:2}
+#lcd3.ak-an .ak-stick{opacity:.7}#lcd3.ak-an .ak-stick.aktiv{opacity:1}
+#lcd3 .ak-knauf{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#c8f4ff 55%,#7fd6ea);box-shadow:0 3px 0 rgba(6,59,58,.3)}
+#lcd3 .ak-knoepfe{position:absolute;right:calc(14px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));width:236px;height:200px;z-index:3;opacity:0;pointer-events:none;transition:opacity .3s}
+#lcd3.ak-an .ak-knoepfe{opacity:1;pointer-events:auto}
+#lcd3 .ak-k{position:absolute;border-radius:50%;border:3px solid #fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font:700 12px Fredoka,system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.35);box-shadow:0 5px 0 rgba(0,0,0,.18),0 8px 18px rgba(6,59,58,.3);touch-action:none;padding:0;transition:transform .08s}
+#lcd3 .ak-k svg{width:42%;height:42%}
+#lcd3 .ak-k small{font-size:11px;line-height:1}
+#lcd3 .ak-k.druck{transform:translateY(3px) scale(.94)}
+#lcd3 .ak-sprung{right:0;bottom:0;width:94px;height:94px;background:linear-gradient(180deg,#46e0d8,#14a49e)}
+#lcd3 .ak-rolle{right:106px;bottom:0;width:74px;height:74px;background:linear-gradient(180deg,#c9a9ff,#8d63ea)}
+#lcd3 .ak-zauber{right:18px;bottom:108px;width:88px;height:88px;background:linear-gradient(180deg,#ffd75e,#f5a623)}
+#lcd3 .ak-zauber:disabled{background:linear-gradient(180deg,#e2ddd5,#bdb6ab);box-shadow:0 4px 0 rgba(0,0,0,.12)}
+#lcd3 .ak-zauber.bereit{animation:akGlueh 1s ease-in-out infinite}
+#lcd3 .ak-hinweis{position:absolute;left:50%;top:calc(62px + env(safe-area-inset-top));transform:translate(-50%,-8px);background:rgba(255,255,255,.95);border:3px solid #4fe0d8;border-radius:18px;padding:6px 16px;font:700 18px/1.2 Fredoka,system-ui,sans-serif;color:#063b3a;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;z-index:3;text-align:center;max-width:min(560px,86vw)}
+#lcd3 .ak-hinweis.da{opacity:1;transform:translate(-50%,0)}
+#lcd3 .ak-gross{position:absolute;left:0;right:0;top:30%;text-align:center;font:700 80px/1 Fredoka,system-ui,sans-serif;color:#fff;text-shadow:0 4px 0 #0b7a76,0 0 3px #0b7a76,0 8px 22px rgba(11,122,118,.55);pointer-events:none;opacity:0;z-index:3}
+#lcd3 .ak-gross.pink{color:#fff;text-shadow:0 4px 0 #c64b8f,0 0 3px #c64b8f,0 8px 22px rgba(198,75,143,.5)}
+#lcd3 .ak-gross.da{animation:akZahl .9s cubic-bezier(.2,1.5,.4,1) both}
+#lcd3 .ak-vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 30% 50%,rgba(120,90,255,0) 35%,rgba(90,60,200,.45));opacity:0;transition:opacity .35s;z-index:1}
+#lcd3.ak-frage .ak-vignette{opacity:1}
+#lcd3 .ak-drehen{position:absolute;inset:0;z-index:6;background:rgba(6,59,58,.86);display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#fff;text-align:center;padding:20px;font:700 16px Nunito,system-ui,sans-serif}
+#lcd3 .ak-drehen svg{width:96px;height:96px;animation:d3Wipp 1.4s ease-in-out infinite}
+#lcd3 .ak-drehen b{font:700 28px Fredoka,system-ui,sans-serif}
+#lcd3.ak-dreh .ak-drehen{display:flex}
+#lcd3 .ak-mama{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.95);border:3px solid #ff9ee6;border-radius:20px;padding:8px 12px;margin:0 auto 12px;max-width:440px;text-align:left}
+#lcd3 .ak-mama svg{flex:0 0 52px;width:52px;height:52px;border-radius:50%}
+#lcd3 .ak-mama p{margin:0;color:#063b3a;text-shadow:none;font:700 15px/1.3 Nunito,system-ui,sans-serif}
+#lcd3 .ak-zwei{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+#lcd3 .d3-knopf.zweit{background:#fff;animation:none;box-shadow:0 5px 0 #b8c7c6,0 10px 24px rgba(11,122,118,.25)}
+@keyframes akGlueh{50%{box-shadow:0 5px 0 rgba(0,0,0,.18),0 0 26px 10px rgba(255,215,94,.95);transform:scale(1.06)}}
+@keyframes akPlopp{40%{transform:scale(1.6)}}
+@keyframes akZahl{0%{opacity:0;transform:scale(2.4)}35%{opacity:1;transform:scale(1)}75%{opacity:1}100%{opacity:0;transform:scale(.9)}}
+/* Rätsel-Karte im Querformat: rechts, zweispaltig */
+@media (orientation:landscape){
+#lcd3 .d3-karte{left:auto;right:calc(12px + env(safe-area-inset-right));top:50%;bottom:auto;margin:0;width:min(660px,60vw);max-width:none;max-height:calc(100% - 20px);overflow:auto;transform:translate(125%,-50%);display:grid;grid-template-columns:1fr 1.05fr;column-gap:14px;grid-template-areas:"kopf kopf" "frage opts" "info opts" "joker opts";align-items:start}
+#lcd3 .d3-karte.da{transform:translate(0,-50%)}
+#lcd3 .d3-kopf{grid-area:kopf}#lcd3 .d3-frage{grid-area:frage;font-size:22px;margin:6px 0 4px}#lcd3 .d3-opts{grid-area:opts;align-self:center;margin-top:6px}
+#lcd3 .d3-info{grid-area:info;text-align:left;margin:4px 0 0}#lcd3 .d3-joker{grid-area:joker;grid-template-columns:1fr;gap:6px;margin-top:8px}
+#lcd3 .d3-opts button{padding:20px 6px;font-size:27px}
+#lcd3 .d3-ende{max-width:560px}
+}
+@media (orientation:landscape) and (max-height:440px){
+#lcd3 .d3-karte{padding:10px 12px}#lcd3 .d3-frage{font-size:19px}#lcd3 .d3-opts button{padding:15px 4px;font-size:24px}
+#lcd3 .d3-joker button{padding:3px 6px;font-size:12px}#lcd3 .d3-joker svg{flex-basis:28px;width:28px;height:28px}
+#lcd3 .d3-ende{bottom:8px}#lcd3 .d3-ende .name{font-size:34px;margin:0 0 6px}#lcd3 .d3-ende p{margin-bottom:6px}#lcd3 .d3-knopf{padding:10px 30px;font-size:20px}
+#lcd3 .d3-lohn{margin-bottom:8px}#lcd3 .d3-titel{top:12%;font-size:40px}#lcd3 .ak-gross{font-size:64px;top:24%}
+#lcd3 .ak-knoepfe{transform:scale(.86);transform-origin:right bottom}
+#lcd3 .ak-mama{margin-bottom:8px;padding:6px 10px}#lcd3 .ak-mama svg{flex-basis:42px;width:42px;height:42px}
+}
 `;
   function cssEinmal() {
     if (document.getElementById("lcd3-css")) return;
@@ -447,8 +512,11 @@
       let monster = null;
 
       // ---------- Uhr, Warten, Tweens ----------
-      let uhr = 0, zeitFaktor = 1, zu = false, skip = false, letzte = 0, raf = 0;
-      const wartende = [], tweens = [];
+      let uhr = 0, uhrEcht = 0, zeitFaktor = 1, zu = false, skip = false, letzte = 0, raf = 0;
+      const wartende = [], tweens = [], echtWartende = [], echtTweens = [], beiZu = [];
+      // Echtzeit (läuft auch in der Zeitlupe normal weiter): für Karten, Countdown, Kamera
+      const warteEcht = s => skip ? Promise.resolve() : new Promise(ok => echtWartende.push({ bis: uhrEcht + s, ok }));
+      function tweenEcht(dauer, fn) { if (dauer <= 0) { fn(1); return Promise.resolve(); } return new Promise(ok => echtTweens.push({ t: 0, dauer, fn, ok })); }
       const warte = s => skip ? Promise.resolve() : new Promise(ok => wartende.push({ bis: uhr + s, ok }));
       function tween(dauer, fn) {
         if (skip || dauer <= 0) { fn(1); return Promise.resolve(); }
@@ -458,23 +526,25 @@
       // ---------- Kamera mit weichen Schnitten ----------
       const kPos = new THREE.Vector3(), kZiel = new THREE.Vector3(), aPos = new THREE.Vector3(), aZiel = new THREE.Vector3();
       const sollPos = new THREE.Vector3(), sollZiel = new THREE.Vector3();
-      let schussFn = null, schussStart = 0, blendDauer = 0, blendStart = 0, wackeln = 0, versatz = 0, versatzSoll = 0;
+      let schussFn = null, schussStart = 0, blendDauer = 0, blendStart = 0, wackeln = 0, versatz = 0, versatzSoll = 0, versatzX = 0, versatzXSoll = 0, basisFov = 42, fovPlus = 0;
       function schuss(fn, blend) {
         aPos.copy(kPos); aZiel.copy(kZiel);
-        schussFn = fn; schussStart = uhr; blendDauer = skip ? 0 : (blend || 0); blendStart = uhr;
+        schussFn = fn; schussStart = uhrEcht; blendDauer = skip ? 0 : (blend || 0); blendStart = uhrEcht;
       }
       function abstandFaktor() { const a = camera.aspect; return klemme(0.74 / a, 0.9, 1.75); }
       function kameraUpdate(dt) {
         if (!schussFn) return;
-        schussFn(uhr - schussStart, sollPos, sollZiel);
-        const k = blendDauer > 0 ? glatt((uhr - blendStart) / blendDauer) : 1;
+        schussFn(uhrEcht - schussStart, sollPos, sollZiel, dt);
+        const k = blendDauer > 0 ? glatt((uhrEcht - blendStart) / blendDauer) : 1;
         kPos.copy(aPos).lerp(sollPos, k); kZiel.copy(aZiel).lerp(sollZiel, k);
         if (k >= 1) blendDauer = 0;
         camera.position.copy(kPos);
         if (wackeln > 0) { camera.position.x += (Math.random() - 0.5) * wackeln; camera.position.y += (Math.random() - 0.5) * wackeln; wackeln = Math.max(0, wackeln - dt * 0.5); }
         camera.lookAt(kZiel);
-        versatz += (versatzSoll - versatz) * Math.min(1, dt * 4);
-        if (Math.abs(versatz) > 0.002) camera.setViewOffset(Wd, Hd, 0, Hd * versatz, Wd, Hd); else camera.clearViewOffset();
+        versatz += (versatzSoll - versatz) * Math.min(1, dt * 4); versatzX += (versatzXSoll - versatzX) * Math.min(1, dt * 4);
+        if (Math.abs(versatz) > 0.002 || Math.abs(versatzX) > 0.002) camera.setViewOffset(Wd, Hd, Wd * versatzX, Hd * versatz, Wd, Hd); else camera.clearViewOffset();
+        fovPlus *= Math.exp(-dt * 3); const fv = basisFov + (Math.abs(fovPlus) > 0.05 ? fovPlus : 0);
+        if (Math.abs(camera.fov - fv) > 0.01) { camera.fov = fv; camera.updateProjectionMatrix(); }
       }
 
       // ---------- Sprechblase / Titel ----------
@@ -676,7 +746,7 @@
       // ---------- Schleife ----------
       function groesse() {
         Wd = innerWidth; Hd = innerHeight; renderer.setSize(Wd, Hd, false);
-        camera.aspect = Wd / Hd; camera.fov = camera.aspect < 0.8 ? 50 : 42; camera.updateProjectionMatrix();
+        camera.aspect = Wd / Hd; basisFov = camera.aspect < 0.8 ? 50 : camera.aspect > 1.5 ? 47 : 42; camera.fov = basisFov; camera.updateProjectionMatrix();
         bloomZiele();
       }
       setzeStufe(stufe); addEventListener("resize", groesse);
@@ -684,10 +754,17 @@
       function bild(jetzt) {
         if (zu) return;
         raf = requestAnimationFrame(bild);
+        if (window.LC_3D_MANUELL) { letzte = jetzt; return; } // Test/Video: Takt kommt von außen (LC_3D_TICK)
         const roh = letzte ? (jetzt - letzte) / 1000 : 0; letzte = jetzt;
         if (roh > 0 && roh < 0.5) qualitaetPruefen(roh);
+        schritt(roh);
+      }
+      window.LC_3D_TICK = s => { if (!zu) schritt(s); };
+      function schritt(roh) {
         const dtE = Math.min(0.05, roh), dt = dtE * zeitFaktor;
-        uhr += dt;
+        uhr += dt; uhrEcht += dtE;
+        for (let i = echtWartende.length - 1; i >= 0; i--) if (echtWartende[i].bis <= uhrEcht) { const w = echtWartende.splice(i, 1)[0]; w.ok(); }
+        for (let i = echtTweens.length - 1; i >= 0; i--) { const tw = echtTweens[i]; tw.t += dtE; const k = Math.min(1, tw.t / tw.dauer); tw.fn(k); if (k >= 1) { echtTweens.splice(i, 1); tw.ok(); } }
         for (let i = wartende.length - 1; i >= 0; i--) if (wartende[i].bis <= uhr) { const w = wartende.splice(i, 1)[0]; w.ok(); }
         for (let i = tweens.length - 1; i >= 0; i--) { const tw = tweens[i]; tw.t += dt; const k = Math.min(1, tw.t / tw.dauer); tw.fn(k); if (k >= 1) { tweens.splice(i, 1); tw.ok(); } }
         aktualisierer.forEach(f => f(dt));
@@ -710,7 +787,9 @@
       function schliessen(r) {
         if (zu) return; zu = true; ergebnis = r;
         cancelAnimationFrame(raf); removeEventListener("resize", groesse);
-        wartende.length = 0; tweens.length = 0;
+        if (window.LC_3D_TICK) delete window.LC_3D_TICK;
+        beiZu.splice(0).forEach(f => { try { f(); } catch (e) {} });
+        wartende.length = 0; tweens.length = 0; echtWartende.length = 0; echtTweens.length = 0;
         ov.classList.add("weg");
         setTimeout(aufraeumen, 360);
       }
@@ -734,7 +813,7 @@
       let ueberspringbar = false, ueberspringen = null;
       ov.addEventListener("pointerdown", e => {
         if (!ueberspringbar || (e.target.closest && e.target.closest("button"))) return;
-        sfx("tap"); skip = true; wartende.splice(0).forEach(w => w.ok()); tweens.splice(0).forEach(tw => { tw.fn(1); tw.ok(); });
+        sfx("tap"); skip = true; wartende.splice(0).forEach(w => w.ok()); tweens.splice(0).forEach(tw => { tw.fn(1); tw.ok(); }); echtWartende.splice(0).forEach(w => w.ok()); echtTweens.splice(0).forEach(tw => { tw.fn(1); tw.ok(); });
         if (ueberspringen) ueberspringen();
       });
       function setzeUeberspringbar(an, fn) { ueberspringbar = an; ueberspringen = fn || null; ov.classList.toggle("ueberspringbar", an); if (!an) skip = false; }
@@ -747,8 +826,10 @@
       const B = { THREE, ov, $, scene, camera, leon, effekte, staub, welt, opts, warte, tween, schuss, sag, titel, glitzerBurst, staubWolke, laufStaub, zauberStrahl, strahlAus, handGlanz, ball, weltPos, schliessen, setzeUeberspringbar, aktualisierer, abstandFaktor, schattenFuer,
         get monster() { return monster; }, set monster(m) { monster = m; if (m) schattenWerfen(m); }, blitz, funken,
         get zeitFaktor() { return zeitFaktor; }, set zeitFaktor(v) { zeitFaktor = v; },
-        set wackeln(v) { wackeln = v; }, set versatz(v) { versatzSoll = v; }, get uhr() { return uhr; }, get zu() { return zu; } };
-      const ablauf = art === "duell" ? duellAblauf(B) : spazierAblauf(B);
+        get wackeln() { return wackeln; }, set wackeln(v) { wackeln = v; }, set versatz(v) { versatzSoll = v; }, set versatzX(v) { versatzXSoll = v; },
+        get uhr() { return uhr; }, get uhrEcht() { return uhrEcht; }, get zu() { return zu; },
+        warteEcht, tweenEcht, fovKick: v => { fovPlus = v; }, beimSchliessen: f => beiZu.push(f) };
+      const ablauf = art === "duell" ? kampfAblauf(B) : spazierAblauf(B);
       ablauf.catch(e => { try { console.info("LeonCity: 3D-Szene beendet (" + (e && e.message) + ")"); } catch (x) {} if (!zu) schliessen(art === "duell" ? { fallback: true } : { ok: true }); });
     });
   }

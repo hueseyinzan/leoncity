@@ -222,3 +222,102 @@ html.lc3d #dock-turm{background:radial-gradient(circle at 35% 30%,#fff2a8,#ffc53
   #sprung{width:70px;height:70px}
   #aktion{min-width:118px;height:56px;font-size:17px;bottom:calc(106px + env(safe-area-inset-bottom))}
 }
+
+/* ================= 3D im QUERFORMAT: Konsolen-Layout mit zwei Sticks ================= */
+/* Dreh-Hinweis (das 3D-Spiel pausiert im Hochformat) */
+#dreh{position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:24px;background:linear-gradient(180deg,#ffe58a,#ffc531 55%,#16b5b0 55.2%,#0b7a76)}
+.dreh-box{position:relative;background:#fff;border-radius:28px;padding:28px 22px 22px;text-align:center;max-width:320px;box-shadow:0 8px 0 rgba(6,59,58,.2)}
+.dreh-box b{display:block;font:700 26px Fredoka,sans-serif;color:#0b7a76;margin-top:14px}
+.dreh-box p{margin:6px 0 0;font-weight:700;color:#3d6f6c}
+.dreh-handy{width:64px;height:104px;margin:6px auto 0;border-radius:14px;border:6px solid #16b5b0;background:linear-gradient(160deg,#fff6c9,#ffe58a);position:relative;animation:drehen 2.4s cubic-bezier(.6,0,.3,1) infinite}
+.dreh-handy i{position:absolute;left:50%;bottom:5px;width:14px;height:4px;margin-left:-7px;border-radius:2px;background:#16b5b0}
+.dreh-pfeil{position:absolute;right:58px;top:30px;font:700 34px Fredoka,sans-serif;color:#ff5d8f;animation:pfeilDreh 2.4s ease-in-out infinite}
+@keyframes drehen{0%,15%{transform:rotate(0)}45%,85%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
+@keyframes pfeilDreh{0%,15%{transform:rotate(0);opacity:1}45%,85%{transform:rotate(-200deg);opacity:.4}100%{transform:rotate(0);opacity:1}}
+
+/* HUD oben: links Leon/Stufe, Mitte Münzen/Bausteine, rechts Menü + Icon-Reihe */
+html.lc3d #hud{padding:calc(6px + env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) 6px max(10px,env(safe-area-inset-left));gap:6px}
+html.lc3d .avatar{width:38px;height:38px;border-width:2px}
+html.lc3d .stufe-box{min-width:66px;padding:3px 8px;font-size:12px;border-radius:12px}
+html.lc3d .stufe-box b{font-size:14px}
+html.lc3d .xp{height:5px;margin-top:2px}
+html.lc3d #muenzen{position:fixed;top:calc(8px + env(safe-area-inset-top));right:calc(50% + 44px);margin:0;font-size:17px;gap:4px;padding:3px 11px 3px 3px}
+html.lc3d #m-icon{width:26px;height:26px;font-size:14px}
+html.lc3d #bausteine{position:fixed;top:calc(8px + env(safe-area-inset-top));left:calc(50% - 38px);font-size:15px;padding:3px 9px 3px 5px}
+html.lc3d #bausteine span{font-size:14px}
+html.lc3d #menue{margin-left:auto;width:40px;height:40px;font-size:18px}
+html.lc3d .seite,html.lc3d #dock{position:fixed;top:calc(8px + env(safe-area-inset-top));bottom:auto;left:auto;flex-direction:row;align-items:center;gap:5px;padding:0;width:auto;z-index:11}
+html.lc3d #dock{right:calc(max(10px,env(safe-area-inset-right)) + 46px)}
+html.lc3d #seite-r{right:calc(max(10px,env(safe-area-inset-right)) + 128px)}
+html.lc3d #seite-l{right:calc(max(10px,env(safe-area-inset-right)) + 169px)}
+html.lc3d .seite button,html.lc3d #dock button{width:36px;height:36px;min-width:0;padding:3px;border-width:2px;border-radius:50%;font-size:17px}
+html.lc3d #dock button{border:2px solid #fff}
+html.lc3d #ic-helm{display:none!important}
+html.lc3d .seite .punkt{top:-6px;right:-6px;min-width:18px;height:18px;font-size:11px;line-height:15px}
+/* Hinweise von Mama, Hüseyin & Co.: kompakter Toast oben in der Mitte */
+html.lc3d #toast{top:calc(52px + env(safe-area-inset-top));width:min(58vw,460px);padding:6px 12px;font-size:13px;line-height:1.3;border-radius:14px;gap:8px}
+html.lc3d #toast b{font-size:12px}
+html.lc3d .t-bild{flex:0 0 36px;width:36px;height:36px;border-width:2px}
+
+/* Blätter und Rechen-Karten im Querformat */
+html.lc3d #blatt{align-items:center;padding:8px max(8px,env(safe-area-inset-right)) 8px max(8px,env(safe-area-inset-left))}
+html.lc3d .blatt-box{width:min(100%,800px);max-height:calc(100vh - 16px);border-radius:22px;padding:14px 16px}
+html.lc3d .blatt-box h2{font-size:20px;margin-bottom:8px}
+html.lc3d .karten{grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
+html.lc3d .karte{padding:8px 6px}
+html.lc3d .k-icon{font-size:28px}
+html.lc3d #mathe{align-items:center;padding:8px max(8px,env(safe-area-inset-right)) 8px max(8px,env(safe-area-inset-left))}
+html.lc3d .m-karte{width:min(100%,860px);max-height:calc(100vh - 16px);overflow:auto;display:grid;grid-template-columns:1fr 1.1fr;column-gap:18px;align-items:start;padding:14px 16px;border-radius:22px}
+html.lc3d .m-kopf{grid-column:1;grid-row:1;margin-bottom:4px}
+html.lc3d .m-frage{grid-column:1;grid-row:2;margin:6px 0;font-size:20px}
+html.lc3d .m-info{grid-column:1;grid-row:3;text-align:left;margin:6px 0 0;font-size:14px}
+html.lc3d .m-opts{grid-column:2;grid-row:1 / 3;align-self:center;gap:8px}
+html.lc3d .m-opts button{padding:12px 6px;font-size:20px}
+html.lc3d .m-joker{grid-column:2;grid-row:3;margin-top:8px;gap:6px}
+html.lc3d .joker{padding:4px 6px;font-size:13px}
+html.lc3d .joker svg{flex:0 0 30px;width:30px;height:30px}
+html.lc3d .m-avatar{flex:0 0 42px;width:42px;height:42px}
+
+/* Zwei Sticks + Knöpfe im Bogen um den rechten Stick */
+html.lc3d #stick,#stick2{position:fixed;width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.16),rgba(255,255,255,.36));border:3px solid rgba(255,255,255,.85);box-shadow:0 4px 18px rgba(6,59,58,.25);pointer-events:none;z-index:8;opacity:.5;transition:opacity .15s}
+html.lc3d #stick{left:calc(96px + env(safe-area-inset-left));top:calc(100% - 96px - env(safe-area-inset-bottom))}
+#stick2{left:calc(100% - 200px - env(safe-area-inset-right));top:calc(100% - 100px - env(safe-area-inset-bottom))}
+#stick2 .stick-knauf{background:radial-gradient(circle at 35% 30%,#ffd1ea,#ff6fb5 75%)}
+#stick2.aktiv{opacity:1}
+#stick2[hidden],#dash[hidden],#kombo[hidden],#rennen-hud[hidden],#gross-text[hidden]{display:none}
+html.lc3d #sprung{right:calc(16px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));width:78px;height:78px}
+#dash{position:fixed;right:calc(42px + env(safe-area-inset-right));bottom:calc(118px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:50%;border:3px solid #fff;padding:9px;background:radial-gradient(circle at 35% 30%,#7ff3ff,#16b5b0 60%,#0b7a76);box-shadow:0 4px 0 rgba(6,59,58,.3),0 6px 16px rgba(6,59,58,.25);z-index:9;touch-action:none}
+#dash svg{width:100%;height:100%;display:block}
+#dash.laedt{filter:saturate(.4) brightness(1.1);opacity:.75}
+#sprung.druck,#dash.druck{transform:translateY(3px) scale(.93)}
+html.lc3d #aktion{right:calc(110px + env(safe-area-inset-right));bottom:calc(178px + env(safe-area-inset-bottom));min-width:128px;height:52px;font-size:17px;padding:0 16px 0 10px;border-width:3px}
+html.lc3d #aktion .a-icon{font-size:22px}
+html.lc3d #lauf-hinweis{left:calc(16px + env(safe-area-inset-left));bottom:calc(166px + env(safe-area-inset-bottom));font-size:14px;max-width:40vw}
+/* Sprint: Speed-Lines am Rand */
+#speedlines{position:fixed;inset:0;pointer-events:none;z-index:5;opacity:0;transition:opacity .18s;background:repeating-conic-gradient(from 0deg at 50% 50%,rgba(255,255,255,.55) 0deg 1.1deg,rgba(255,255,255,0) 1.1deg 7deg);-webkit-mask:radial-gradient(ellipse at center,transparent 38%,#000 78%);mask:radial-gradient(ellipse at center,transparent 38%,#000 78%)}
+#speedlines.an{opacity:.85;animation:speedDreh .25s linear infinite}
+@keyframes speedDreh{to{transform:rotate(3deg) scale(1.02)}}
+/* Kombo-Zähler, Countdown und Rennen-Anzeige */
+#kombo{position:fixed;left:50%;top:26%;transform:translateX(-50%);font:700 44px Fredoka,system-ui;color:#ffc531;-webkit-text-stroke:3px #fff;text-shadow:0 4px 0 rgba(6,59,58,.25);pointer-events:none;z-index:12}
+#kombo.pop{animation:komboPop .5s cubic-bezier(.2,1.8,.4,1)}
+@keyframes komboPop{from{transform:translateX(-50%) scale(.3) rotate(-12deg);opacity:0}to{transform:translateX(-50%) scale(1) rotate(0);opacity:1}}
+#gross-text{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);font:700 72px Fredoka,system-ui;color:#fff;-webkit-text-stroke:3px #16b5b0;text-shadow:0 6px 0 rgba(6,59,58,.25);pointer-events:none;z-index:12;white-space:nowrap}
+#gross-text.pop{animation:grossPop .45s cubic-bezier(.2,1.8,.4,1)}
+@keyframes grossPop{from{transform:translate(-50%,-50%) scale(.3);opacity:0}to{transform:translate(-50%,-50%) scale(1);opacity:1}}
+#rennen-hud{position:fixed;left:50%;top:calc(52px + env(safe-area-inset-top));transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:rgba(11,122,118,.92);color:#fff;border:3px solid #fff;border-radius:99px;padding:4px 14px;font:700 15px Fredoka,system-ui;z-index:11;pointer-events:none;white-space:nowrap}
+#rennen-hud b{font-size:19px;color:#ffe58a}
+/* große Tablets quer: etwas größere Knöpfe */
+@media (min-height:600px){
+  html.lc3d .seite button,html.lc3d #dock button{width:44px;height:44px;font-size:20px}
+  html.lc3d #dock{right:calc(max(10px,env(safe-area-inset-right)) + 50px)}
+  html.lc3d #seite-r{right:calc(max(10px,env(safe-area-inset-right)) + 148px)}
+  html.lc3d #seite-l{right:calc(max(10px,env(safe-area-inset-right)) + 197px)}
+  html.lc3d #stick,#stick2{width:140px;height:140px;margin:-70px 0 0 -70px}
+  html.lc3d #stick{left:calc(130px + env(safe-area-inset-left));top:calc(100% - 130px)}
+  #stick2{left:calc(100% - 250px);top:calc(100% - 130px)}
+  html.lc3d #sprung{width:96px;height:96px;right:24px;bottom:24px}
+  #dash{width:72px;height:72px;right:56px;bottom:150px}
+  html.lc3d #aktion{right:150px;bottom:226px;height:60px;font-size:19px}
+  html.lc3d #lauf-hinweis{bottom:220px}
+  html.lc3d #toast{font-size:15px}
+}

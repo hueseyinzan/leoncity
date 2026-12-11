@@ -1,0 +1,857 @@
+/* LeonCity – Effekte (three.js r128): „Konsolen-Look“ für die 3D-Stadt.
+ * Eigenständiges Modul, ändert keine anderen Dateien. window.LC_EFFEKTE
+ *
+ *   const fx = LC_EFFEKTE.init({ renderer, scene, camera, qualitaet: "auto" | "hoch" | "mittel" | "niedrig" });
+ *   fx.render(dt)              – statt renderer.render(scene, camera): Bloom, Farbkorrektur, Vignette, FXAA/MSAA, Kamera-Juice
+ *   fx.update(dt) -> dtSpiel   – Zeit, Partikel, Kamera-Juice, Material-Abgleich; liefert dt * Zeitlupen-Faktor
+ *   fx.resize(w, h)            – optional (render() merkt Größenänderungen auch selbst)
+ *   fx.himmel(opts)            – Shader-Himmel (Verlauf, Sonne, Strahlen, Wolken). Findet einen vorhandenen
+ *                                Himmel mit uOben/uMitte/uHor/uSonne-Uniforms und wertet ihn auf (Tageszeit läuft weiter)
+ *   fx.wasser(mesh, opts)      – animiertes Wasser (Wellen, Glanz, Glitzer, Schaum an der Küste, Türkis-Verlauf)
+ *   fx.findeWasser(root)       – größte waagrechte Fläche unter y≈0 (z. B. das Meer in render3d.js)
+ *   fx.aufwerten(root, opts)   – Glas, Gold, Fenster bei Nacht, Rim-Licht, Höhennebel. Klont Materialien vorher.
+ *   fx.partikel(typ, pos, opts)– "funken" | "staub" | "glitzer" | "muenze" | "konfetti"
+ *   fx.shake(staerke, dauer), fx.fovKick(grad, dauer), fx.slowmo(faktor, dauer), fx.blitz(staerke, farbe)
+ *   fx.tageszeit({ nacht, gold }), fx.qualitaet(stufe), fx.an(bool) (Vorher/Nachher), fx.info(), fx.dispose()
+ * Alle Farben sind sRGB-Angaben und werden für einen Renderer mit outputEncoding = sRGBEncoding umgerechnet.
+ * Bloom & Co. brauchen js/lib/postprocessing/*.js und js/lib/shaders/*.js (three r128 examples).
+ * Fehlen sie, läuft alles ohne Nachbearbeitung weiter.
+ */
+(function () {
+  "use strict";
+  const THREE = window.THREE;
+  if (!THREE) { console.warn("LC_EFFEKTE: three.js fehlt"); return; }
+  const TAU = Math.PI * 2;
+  const klemme = (v, a, b) => v < a ? a : v > b ? b : v;
+  const lin = hex => new THREE.Color(hex).convertSRGBToLinear();
+
+  // ----------------------------------------------------------------------
+  // Qualitätsstufen
+  // ----------------------------------------------------------------------
+  const STUFEN = {
+    hoch:    { bloom: true,  msaa: true,  fxaa: false, grade: true, wasser: "voll",    okt: 5, wolken: true, rim: 1,   partikel: 1600, uferAufl: 256 },
+    mittel:  { bloom: true,  msaa: false, fxaa: true,  grade: true, wasser: "voll",    okt: 3, wolken: true, rim: 1,   partikel: 900,  uferAufl: 192 },
+    niedrig: { bloom: false, msaa: false, fxaa: false, grade: false, wasser: "einfach", okt: 2, wolken: false, rim: 0.6, partikel: 350, uferAufl: 128 }
+  };
+  const REIHE = ["niedrig", "mittel", "hoch"];
+
+  // ----------------------------------------------------------------------
+  // GLSL-Bausteine
+  // ----------------------------------------------------------------------
+  const GLSL_RAUSCH = [
+    "float lcH21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x*p.y); }",
+    "float lcRausch(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f*f*(3.0-2.0*f);",
+    "  return mix(mix(lcH21(i), lcH21(i+vec2(1.0,0.0)), u.x), mix(lcH21(i+vec2(0.0,1.0)), lcH21(i+vec2(1.0,1.0)), u.x), u.y); }"
+  ].join("\n");
+  // Himmelsverlauf (für Wasser- und Glas-Spiegelung)
+  const GLSL_HIMMEL = [
+    "vec3 lcHimmel(vec3 d, vec3 o, vec3 m, vec3 h){ float y = d.y;",
+    "  vec3 c = mix(h, m, smoothstep(0.0, 0.2, y)); c = mix(c, o, smoothstep(0.18, 0.75, y));",
+    "  return mix(c, h, 1.0 - smoothstep(-0.1, 0.0, y)); }"
+  ].join("\n");
+
+  // ----------------------------------------------------------------------
+  // Shader für die Nachbearbeitung: Farbkorrektur + Vignette + Blitz, gibt sRGB aus
+  // ----------------------------------------------------------------------
+  const GradeShader = {
+    uniforms: {
+      tDiffuse: { value: null }, uVignette: { value: 0.22 }, uSaett: { value: 1.14 }, uWaerme: { value: 0.6 },
+      uKontrast: { value: 1.05 }, uHell: { value: 1.03 }, uBlitz: { value: 0 }, uBlitzF: { value: new THREE.Color(1, 1, 1) },
+      uAufl: { value: new THREE.Vector2(1, 1) }, uSrgb: { value: 1 }
+    },
+    vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }",
+    fragmentShader: [
+      "uniform sampler2D tDiffuse; uniform float uVignette, uSaett, uWaerme, uKontrast, uHell, uBlitz, uSrgb; uniform vec3 uBlitzF; uniform vec2 uAufl;",
+      "varying vec2 vUv;",
+      "vec3 lcSrgb(vec3 c){ return mix(pow(c, vec3(0.41666))*1.055 - vec3(0.055), c*12.92, vec3(lessThanEqual(c, vec3(0.0031308)))); }",
+      "void main(){",
+      "  vec3 c = texture2D(tDiffuse, vUv).rgb * uHell;",
+      "  c *= vec3(1.0 + uWaerme*0.07, 1.0 + uWaerme*0.015, 1.0 - uWaerme*0.06);",           // warm
+      "  float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(mix(vec3(l), c, uSaett), 0.0);", // gesättigt
+      "  if (uSrgb > 0.5) c = lcSrgb(clamp(c, 0.0, 1.0));",
+      "  c = (c - 0.5)*uKontrast + 0.5;",
+      "  vec2 d = (vUv - 0.5)*vec2(uAufl.x/uAufl.y, 1.0)*0.9; float v = smoothstep(0.95, 0.25, length(d));",
+      "  c = mix(c, c*mix(vec3(0.72, 0.74, 0.95), vec3(1.0), v), uVignette*1.6);",          // Vignette leicht bläulich, nie schwarz
+      "  c = mix(c, uBlitzF, clamp(uBlitz, 0.0, 1.0));",
+      "  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);",
+      "}"].join("\n")
+  };
+
+  // ----------------------------------------------------------------------
+  // Himmel-Shader
+  // ----------------------------------------------------------------------
+  const HIMMEL_VERT = "varying vec3 vD; void main(){ vD = (modelMatrix*vec4(position,1.0)).xyz - cameraPosition; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); gl_Position.z = gl_Position.w; }";
+  const HIMMEL_FRAG = [
+    "uniform vec3 uOben; uniform vec3 uMitte; uniform vec3 uHor; uniform vec3 uSonne; uniform vec3 uSonneF;",
+    "uniform float uLcZeit; uniform float uLcNacht; uniform float uLcWolken; uniform float uLcStrahlen; uniform float uLcScheibe;",
+    "varying vec3 vD;",
+    GLSL_RAUSCH,
+    "float lcFbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < OKT; i++){ s += a*lcRausch(p); p = p*2.03 + vec2(17.1, 9.2); a *= 0.5; } return s; }",
+    "void main(){",
+    "  vec3 d = normalize(vD); float h = d.y;",
+    "  vec3 c = mix(uHor, uMitte, smoothstep(0.0, 0.2, h));",
+    "  c = mix(c, uOben, smoothstep(0.18, 0.75, h));",
+    "  c = mix(c, uHor, 1.0 - smoothstep(-0.1, 0.0, h));",
+    "  vec3 sd = normalize(uSonne); float s = max(dot(d, sd), 0.0); float tag = 1.0 - uLcNacht;",
+    "  vec3 sf = uSonneF + vec3(0.25, 0.18, 0.08)*tag;",
+    // Glühen am Horizont in Sonnenrichtung (Gold)
+    "  c += sf*exp(-abs(h)*5.0)*pow(s, 3.0)*0.45*tag;",
+    // Lichtstrahlen um die Sonne
+    "  vec3 t1 = normalize(cross(sd, vec3(0.0, 1.0, 0.0)) + vec3(1e-4)); vec3 t2 = cross(t1, sd);",
+    "  float ang = atan(dot(d, t2), dot(d, t1));",
+    "  float st = lcRausch(vec2(ang*7.0, uLcZeit*0.06))*0.6 + lcRausch(vec2(ang*15.0 + 3.0, -uLcZeit*0.09))*0.4;",
+    "  c += sf*smoothstep(0.42, 1.0, st)*pow(s, 7.0)*uLcStrahlen*0.9*tag;",
+    // Glanz und Sonnenscheibe
+    "  c += sf*(pow(s, 6.0)*0.35 + pow(s, 60.0)*0.9);",
+    "  c += vec3(1.0, 0.96, 0.82)*smoothstep(0.99935, 0.9997, s)*3.0*uLcScheibe*tag;",
+    // weiche Wolken
+    "#ifdef WOLKEN",
+    "  if (h > 0.0) {",
+    "    vec2 uv = d.xz/(h + 0.12)*0.8 + vec2(uLcZeit*0.008, uLcZeit*0.003);",
+    "    float n = lcFbm(uv*1.2);",
+    "    float dichte = smoothstep(0.5, 0.78, n)*uLcWolken*smoothstep(0.0, 0.1, h)*(1.0 - 0.5*smoothstep(0.5, 0.95, h));",
+    "    float schatt = lcFbm(uv*1.2 + sd.xz*0.08);",
+    "    vec3 wf = mix(vec3(1.0, 0.985, 0.97), uHor*1.15, 0.22);",
+    "    wf = mix(wf, wf*0.86 + uMitte*0.12, smoothstep(0.45, 0.85, schatt));",
+    "    wf += sf*pow(s, 4.0)*1.3*tag;",
+    "    wf = mix(wf, uOben*0.7 + vec3(0.12, 0.12, 0.25), uLcNacht*0.75);",
+    "    c = mix(c, wf, dichte*0.9);",
+    "  }",
+    "#endif",
+    // Sterne nachts
+    "  if (uLcNacht > 0.01 && h > 0.0) { vec2 sp = vec2(atan(d.z, d.x)*120.0, h*160.0); float sh = lcH21(floor(sp));",
+    "    float stern = step(0.985, sh)*smoothstep(0.5, 0.0, length(fract(sp) - 0.5))*(0.6 + 0.4*sin(uLcZeit*3.0 + sh*50.0));",
+    "    c += vec3(1.0, 0.97, 0.9)*stern*uLcNacht*1.5; }",
+    "  gl_FragColor = vec4(c, 1.0);",
+    "#include <tonemapping_fragment>",
+    "#include <encodings_fragment>",
+    "}"].join("\n");
+
+  // ----------------------------------------------------------------------
+  // Wasser-Shader
+  // ----------------------------------------------------------------------
+  const WASSER_VERT = [
+    "varying vec3 vW;",
+    "#include <fog_pars_vertex>",
+    "void main(){ vec4 w = modelMatrix*vec4(position, 1.0); vW = w.xyz; vec4 mvPosition = viewMatrix*w; gl_Position = projectionMatrix*mvPosition;",
+    "#include <fog_vertex>",
+    "}"].join("\n");
+  const WASSER_FRAG = [
+    "uniform float uLcZeit; uniform float uLcNacht; uniform vec3 uLcOben; uniform vec3 uLcMitte; uniform vec3 uLcHor; uniform vec3 uLcSonne; uniform vec3 uLcSonneF;",
+    "uniform vec3 uTief; uniform vec3 uFlach; uniform vec3 uSchaum; uniform sampler2D uUfer; uniform vec4 uUferBox; uniform float uHatUfer; uniform float uUferMax;",
+    "uniform float uWellen; uniform float uSkala;",
+    "varying vec3 vW;",
+    "#include <common>",
+    "#include <fog_pars_fragment>",
+    GLSL_RAUSCH,
+    GLSL_HIMMEL,
+    "vec2 lcWelle(vec2 p, vec2 dir, float k, float a, float w){ float ph = dot(dir, p)*k + uLcZeit*w; return dir*(a*k*cos(ph)); }",
+    "void main(){",
+    "  vec2 p = vW.xz/uSkala; float t = uLcZeit;",
+    "  vec2 g = lcWelle(p, vec2(0.8, 0.6), 0.9, 0.05, 1.1) + lcWelle(p, vec2(-0.5, 0.86), 1.4, 0.035, 1.5);",
+    "#ifndef EINFACH",
+    "  g += lcWelle(p, vec2(0.95, -0.3), 2.3, 0.02, 2.1) + lcWelle(p, vec2(-0.2, -0.98), 3.7, 0.012, 2.8);",
+    "  float e = 0.15; vec2 q = p*2.2 + vec2(t*0.25, t*0.18);",
+    "  float n0 = lcRausch(q), nx = lcRausch(q + vec2(e, 0.0)), nz = lcRausch(q + vec2(0.0, e));",
+    "  vec2 q2 = p*5.3 - vec2(t*0.35, -t*0.22); float m0 = lcRausch(q2), mx = lcRausch(q2 + vec2(e, 0.0)), mz = lcRausch(q2 + vec2(0.0, e));",
+    "  g += vec2(nx - n0, nz - n0)/e*0.06 + vec2(mx - m0, mz - m0)/e*0.025;",
+    "#endif",
+    "  vec3 n = normalize(vec3(-g.x*uWellen, 1.0, -g.y*uWellen));",
+    "  vec3 v = normalize(cameraPosition - vW);",
+    "  float fres = 0.03 + 0.97*pow(1.0 - max(dot(n, v), 0.0), 5.0);",
+    "  vec3 r = reflect(-v, n); r.y = abs(r.y);",
+    "  vec3 himmel = lcHimmel(r, uLcOben, uLcMitte, uLcHor);",
+    // Küstennähe aus der Uferkarte
+    "  float d = uUferMax;",
+    "  if (uHatUfer > 0.5) { vec2 uv = (vW.xz - uUferBox.xy)/uUferBox.z; if (uv.x > 0.0 && uv.y > 0.0 && uv.x < 1.0 && uv.y < 1.0) d = texture2D(uUfer, uv).r*uUferMax; }",
+    "  float flach = 1.0 - smoothstep(0.0, uUferMax*0.85, d);",
+    "  vec3 farbe = mix(uTief, uFlach, flach);",
+    "#ifndef EINFACH",
+    // Lichtnetz im flachen Wasser
+    "  vec2 kp = p*1.6 + g*3.0; float k1 = abs(sin(kp.x*2.1 + t*0.9 + lcRausch(kp*1.3)*5.0)*sin(kp.y*2.3 - t*0.7 + lcRausch(kp*1.1 + 7.0)*5.0));",
+    "  farbe += vec3(0.55, 0.95, 0.9)*pow(k1, 6.0)*flach*0.45*(1.0 - uLcNacht);",
+    "#endif",
+    "  vec3 c = mix(farbe, himmel, clamp(fres*0.85, 0.0, 0.85));",
+    // Sonnenglanz + Glitzer (wird vom Bloom aufgegriffen)
+    "  vec3 sd = normalize(uLcSonne); vec3 hv = normalize(sd + v); float nh = max(dot(n, hv), 0.0);",
+    "  vec3 glanzF = uLcSonneF*2.0 + vec3(1.0, 0.9, 0.7)*0.7;",
+    "  c += glanzF*(pow(nh, 260.0)*5.0 + pow(nh, 40.0)*0.25)*(1.0 - uLcNacht*0.85);",
+    "#ifndef EINFACH",
+    "  float gl = step(0.975, lcRausch(p*16.0 + vec2(t*1.7, -t*1.3)))*pow(nh, 6.0);",
+    "  c += vec3(1.0, 0.96, 0.85)*gl*2.5*(1.0 - uLcNacht);",
+    "#endif",
+    // Schaum an Küste und Ufer
+    "  if (uHatUfer > 0.5) {",
+    "    float band = 1.0 - smoothstep(0.0, 1.1, d);",
+    "    float wl = sin(d*6.5 - t*2.0 + lcRausch(p*1.4)*3.0)*0.5 + 0.5;",
+    "    float schaum = band*smoothstep(0.45, 0.95, wl*0.7 + lcRausch(p*7.0 + t*0.4)*0.5);",
+    "    schaum += (1.0 - smoothstep(0.0, 0.28, d))*0.95;",
+    "    c = mix(c, uSchaum, clamp(schaum, 0.0, 1.0)*0.88);",
+    "  }",
+    "  c = mix(c, c*vec3(0.42, 0.5, 0.95), uLcNacht*0.55);",
+    "  gl_FragColor = vec4(c, 1.0);",
+    "#include <tonemapping_fragment>",
+    "#include <encodings_fragment>",
+    "#include <fog_fragment>",
+    "}"].join("\n");
+
+  // ----------------------------------------------------------------------
+  // Material-Aufwertung (wird per onBeforeCompile in Standard/Phong-Shader eingefügt)
+  // ----------------------------------------------------------------------
+  const MAT_PARS_FRAG = [
+    "uniform float uLcZeit; uniform float uLcNacht; uniform float uLcRim; uniform vec3 uLcRimF;",
+    "uniform vec3 uLcOben; uniform vec3 uLcMitte; uniform vec3 uLcHor;",
+    "uniform float uLcNebel; uniform float uLcNebelH; uniform float uLcNebelAbfall; uniform float uLcNebelDichte;",
+    "varying vec3 vLcW; varying vec3 vLcN;",
+    GLSL_RAUSCH,
+    GLSL_HIMMEL,
+    // Fensterraster über Weltkoordinaten: liefert Maske (0/1) und Zufallswert der Zelle
+    "float lcFenster(out float zufall){",
+    "  vec3 an = abs(normalize(vLcN)); zufall = 0.0; if (an.y > 0.6) return 0.0;",
+    "  float u = an.x > an.z ? vLcW.z : vLcW.x;",
+    "  vec2 zell = vec2(u*LC_FD, vLcW.y*LC_FH); vec2 id = floor(zell); vec2 f = fract(zell);",
+    "  zufall = lcH21(id + floor(vLcW.xz*0.13)*7.0);",
+    "  float m = step(0.18, f.x)*step(f.x, 0.82)*step(0.22, f.y)*step(f.y, 0.8);",
+    "  return m*step(0.35, vLcW.y);",
+    "}"
+  ].join("\n");
+
+  function injizieren(sh, art, fenster) {
+    sh.uniforms = sh.uniforms || {};
+    Object.keys(U).forEach(k => { sh.uniforms[k] = U[k]; });
+    // Vertex: Weltposition und Weltnormale (auch für InstancedMesh)
+    sh.vertexShader = "varying vec3 vLcW; varying vec3 vLcN;\n" + sh.vertexShader.replace("#include <project_vertex>", [
+      "#include <project_vertex>",
+      "{ vec4 lcw = vec4(transformed, 1.0); vec3 lcn = objectNormal;",
+      "#ifdef USE_INSTANCING",
+      "  lcw = instanceMatrix*lcw; lcn = mat3(instanceMatrix)*lcn;",
+      "#endif",
+      "  vLcW = (modelMatrix*lcw).xyz; vLcN = normalize(mat3(modelMatrix)*lcn); }"].join("\n"));
+    let fs = sh.fragmentShader;
+    fs = "#define LC_FD 2.4\n#define LC_FH 2.6\n" + fs.replace("#include <common>", "#include <common>\n" + MAT_PARS_FRAG);
+    if (fenster) {
+      fs = fs.replace("#include <color_fragment>", [
+        "#include <color_fragment>",
+        "float lcZf; float lcFm = lcFenster(lcZf);",
+        "diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.42, 0.72, 0.95), vec3(0.75, 0.92, 1.0), lcZf), lcFm*0.75*(1.0 - uLcNacht));"].join("\n"));
+      fs = fs.replace("#include <emissivemap_fragment>", [
+        "#include <emissivemap_fragment>",
+        "{ float an = step(0.42, lcZf); vec3 lf = mix(vec3(1.0, 0.78, 0.4), vec3(1.0, 0.93, 0.7), fract(lcZf*7.0));",
+        "  totalEmissiveRadiance += lf*lcFm*an*uLcNacht*1.6; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12, 0.16, 0.4), lcFm*(1.0 - an)*uLcNacht*0.6); }"].join("\n"));
+    }
+    const extra = ["vec3 lcV = normalize(vViewPosition); float lcNv = clamp(dot(normal, lcV), 0.0, 1.0);",
+      "outgoingLight += uLcRimF*pow(1.0 - lcNv, 3.0)*uLcRim*RIM;"];
+    if (art === "glas") extra.push(
+      "{ vec3 lcRw = inverseTransformDirection(reflect(-lcV, normal), viewMatrix); vec3 lcHi = lcHimmel(lcRw, uLcOben, uLcMitte, uLcHor);",
+      "  float lcF = 0.1 + 0.9*pow(1.0 - lcNv, 4.0);",
+      "  outgoingLight = mix(outgoingLight, lcHi*1.05, lcF*0.5*(1.0 - uLcNacht*0.75));",
+      "  float lcB = smoothstep(0.93, 1.0, sin((vLcW.x + vLcW.z)*0.45 + vLcW.y*0.3 - uLcZeit*0.35)*0.5 + 0.5);",
+      "  outgoingLight += (lcHi*0.6 + vec3(0.25))*lcB*0.45*(1.0 - uLcNacht); }");
+    if (art === "gold") extra.push(
+      "{ vec2 lcG = floor(vec2(vLcW.x + vLcW.z, vLcW.y)*28.0); float lcR = lcH21(lcG);",
+      "  float lcS = step(0.992, lcR)*max(0.0, sin(uLcZeit*4.0 + lcR*60.0));",
+      "  outgoingLight += vec3(1.0, 0.9, 0.6)*lcS*2.2 + vec3(1.0, 0.75, 0.3)*pow(1.0 - lcNv, 2.5)*0.25; }");
+    fs = fs.replace("gl_FragColor = vec4( outgoingLight, diffuseColor.a );", extra.join("\n") + "\ngl_FragColor = vec4( outgoingLight, diffuseColor.a );");
+    // Höhennebel: zusätzlicher Dunst knapp über dem Boden/Wasser, oben klar
+    fs = fs.replace("#include <fog_fragment>", [
+      "#include <fog_fragment>",
+      "#ifdef USE_FOG",
+      "{ float lcHn = exp(-max(vLcW.y - uLcNebelH, 0.0)*uLcNebelAbfall); float lcDn = 1.0 - exp(-fogDepth*uLcNebelDichte);",
+      "  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, clamp(lcHn*lcDn*uLcNebel, 0.0, 0.85)); }",
+      "#endif"].join("\n"));
+    sh.fragmentShader = fs.replace("#define LC_FD", "#define RIM 1.0\n#define LC_FD");
+  }
+
+  // gemeinsame Uniforms (ein Objekt für alle aufgewerteten Materialien)
+  const U = {
+    uLcZeit: { value: 0 }, uLcNacht: { value: 0 }, uLcRim: { value: 0.32 }, uLcRimF: { value: lin("#fff0c8") },
+    uLcOben: { value: lin("#3d9df0") }, uLcMitte: { value: lin("#a9dcf7") }, uLcHor: { value: lin("#ffd98a") },
+    uLcSonne: { value: new THREE.Vector3(0.45, 0.55, -0.7).normalize() }, uLcSonneF: { value: new THREE.Color(1, 0.75, 0.4).multiplyScalar(0.7) },
+    uLcNebel: { value: 0.45 }, uLcNebelH: { value: 0 }, uLcNebelAbfall: { value: 0.35 }, uLcNebelDichte: { value: 0.02 }
+  };
+
+  // ----------------------------------------------------------------------
+  // Partikel – zwei Punkte-Systeme (additiv: Funken/Glitzer/Münze; normal: Staub/Konfetti)
+  // ----------------------------------------------------------------------
+  function partikelSystem(max, additiv) {
+    const pos = new Float32Array(max * 3), vel = new Float32Array(max * 3), col = new Float32Array(max * 3);
+    const alp = new Float32Array(max), gr = new Float32Array(max), typ = new Float32Array(max), rot = new Float32Array(max);
+    const leben = new Float32Array(max), leben0 = new Float32Array(max), schwer = new Float32Array(max), bremse = new Float32Array(max);
+    const gr0 = new Float32Array(max), grEnde = new Float32Array(max), rotV = new Float32Array(max), alpha0 = new Float32Array(max);
+    const geo = new THREE.BufferGeometry();
+    const A = { position: [pos, 3], aColor: [col, 3], aAlpha: [alp, 1], aSize: [gr, 1], aTyp: [typ, 1], aRot: [rot, 1] };
+    const attr = {};
+    Object.keys(A).forEach(k => { const a = new THREE.BufferAttribute(A[k][0], A[k][1]); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, a); attr[k] = a; });
+    geo.setDrawRange(0, 0);
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: additiv ? THREE.AdditiveBlending : THREE.NormalBlending,
+      uniforms: { uScale: { value: 400 }, uZeit: U.uLcZeit },
+      vertexShader: [
+        "uniform float uScale; attribute vec3 aColor; attribute float aAlpha; attribute float aSize; attribute float aTyp; attribute float aRot;",
+        "varying vec3 vC; varying float vA; varying float vT; varying float vR;",
+        "void main(){ vec4 mv = modelViewMatrix*vec4(position, 1.0); gl_Position = projectionMatrix*mv;",
+        "  gl_PointSize = clamp(aSize*uScale/max(0.05, -mv.z), 1.0, 256.0); vC = aColor; vA = aAlpha; vT = aTyp; vR = aRot; }"].join("\n"),
+      fragmentShader: [
+        "varying vec3 vC; varying float vA; varying float vT; varying float vR;",
+        "void main(){ if (vA <= 0.0) discard; vec2 p = gl_PointCoord*2.0 - 1.0;",
+        "  float c = cos(vR), s = sin(vR); vec2 q = vec2(c*p.x - s*p.y, s*p.x + c*p.y); float a; vec3 f = vC;",
+        "  if (vT < 0.5) { float d = length(p); a = 1.0 - smoothstep(0.35, 1.0, d); }",                                       // weicher Punkt
+        "  else if (vT < 1.5) { float d = length(q); float kern = exp(-d*d*9.0);",                                            // Glitzerstern
+        "    float kreuz = max(0.0, 1.0 - abs(q.x)*8.0)*max(0.0, 1.0 - abs(q.y)) + max(0.0, 1.0 - abs(q.y)*8.0)*max(0.0, 1.0 - abs(q.x));",
+        "    a = clamp(kern + kreuz, 0.0, 1.0); f = mix(vC, vec3(1.0), kern*0.7); }",
+        "  else if (vT < 2.5) { float d = length(p); a = exp(-d*d*5.0); f = mix(vC, vec3(1.0, 0.98, 0.9), exp(-d*d*16.0)); }", // Funke
+        "  else { float k = abs(cos(vR*1.7)); if (abs(q.x) > 0.75 || abs(q.y) > 0.42*k + 0.06) discard; a = 1.0; f = vC*(0.75 + 0.35*k); }", // Konfetti
+        "  gl_FragColor = vec4(f, a*vA); }"].join("\n")
+    });
+    const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = 5; pts.userData.lcFxSkip = true;
+    let frei = 0, aktiv = 0;
+    function emit(o) {
+      const i = frei; frei = (frei + 1) % max; if (aktiv < max) aktiv++;
+      pos[i * 3] = o.x; pos[i * 3 + 1] = o.y; pos[i * 3 + 2] = o.z;
+      vel[i * 3] = o.vx; vel[i * 3 + 1] = o.vy; vel[i * 3 + 2] = o.vz;
+      col[i * 3] = o.c.r; col[i * 3 + 1] = o.c.g; col[i * 3 + 2] = o.c.b;
+      leben[i] = leben0[i] = o.leben; gr0[i] = o.gr; grEnde[i] = o.grEnde !== undefined ? o.grEnde : o.gr; gr[i] = o.gr;
+      typ[i] = o.typ; rot[i] = o.rot || 0; rotV[i] = o.rotV || 0; schwer[i] = o.schwer || 0; bremse[i] = o.bremse || 0; alpha0[i] = o.alpha !== undefined ? o.alpha : 1; alp[i] = alpha0[i];
+    }
+    function update(dt) {
+      let hoechster = -1;
+      for (let i = 0; i < max; i++) {
+        if (leben[i] <= 0) { if (alp[i] !== 0) alp[i] = 0; continue; }
+        leben[i] -= dt; if (leben[i] <= 0) { alp[i] = 0; continue; }
+        hoechster = i;
+        const k = 1 - leben[i] / leben0[i], b = Math.exp(-bremse[i] * dt);
+        vel[i * 3] *= b; vel[i * 3 + 1] = vel[i * 3 + 1] * b + schwer[i] * dt; vel[i * 3 + 2] *= b;
+        pos[i * 3] += vel[i * 3] * dt; pos[i * 3 + 1] += vel[i * 3 + 1] * dt; pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
+        rot[i] += rotV[i] * dt;
+        gr[i] = gr0[i] + (grEnde[i] - gr0[i]) * k;
+        const ein = Math.min(1, k * 12), aus = 1 - Math.pow(k, 2.2);
+        alp[i] = alpha0[i] * ein * aus * (typ[i] === 1 ? 0.7 + 0.3 * Math.sin(rot[i] * 3 + i) : 1);
+      }
+      geo.setDrawRange(0, hoechster + 1);
+      if (hoechster >= 0) Object.keys(attr).forEach(k => { attr[k].needsUpdate = true; });
+      pts.visible = hoechster >= 0;
+    }
+    return { pts, emit, update, mat, geo, max };
+  }
+
+  const PALETTE = {
+    funken: ["#fff3b0", "#ffd24f", "#ffb347", "#ffffff"],
+    staub: ["#fff6e2", "#fff0d2", "#ffffff", "#f6f2ff"],
+    glitzer: ["#ffffff", "#7ff6ff", "#ffe58a", "#ff9fd8", "#c8b6ff"],
+    muenze: ["#ffe58a", "#ffd24f", "#fff6c9", "#ffffff"],
+    konfetti: ["#ff5d8f", "#ffc531", "#16c8c0", "#3d8bff", "#7be05a", "#ff8a3d", "#a77bff", "#ffffff"]
+  };
+  const PAL_LIN = {}; Object.keys(PALETTE).forEach(k => { PAL_LIN[k] = PALETTE[k].map(lin); });
+
+  // ----------------------------------------------------------------------
+  // Uferkarte: Draufsicht der Szene -> Land/Wasser-Maske -> Abstandsfeld (für Schaum & Flachwasser)
+  // ----------------------------------------------------------------------
+  function uferKarte(renderer, scene, wasserMesh, o) {
+    const res = o.aufloesung || 256, groesse = o.groesse || 80, wy = wasserMesh.getWorldPosition(new THREE.Vector3()).y;
+    const mitte = o.mitte || [wasserMesh.position.x, wasserMesh.position.z];
+    const schwelle = wy + (o.schwelle !== undefined ? o.schwelle : 0.1), UMAX = o.uferMax || 6;
+    const rt = new THREE.WebGLRenderTarget(res, res, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, format: THREE.RGBAFormat });
+    const cam = new THREE.OrthographicCamera(-groesse / 2, groesse / 2, groesse / 2, -groesse / 2, 1, 600);
+    cam.position.set(mitte[0], wy + 300, mitte[1]); cam.up.set(0, 0, -1); cam.lookAt(mitte[0], wy, mitte[1]); cam.updateMatrixWorld();
+    const ueber = new THREE.ShaderMaterial({
+      uniforms: { uS: { value: schwelle } },
+      vertexShader: "varying float vY;\n#include <common>\nvoid main(){\n#include <begin_vertex>\n#include <project_vertex>\nvec4 w = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nw = instanceMatrix*w;\n#endif\nvY = (modelMatrix*w).y; }",
+      fragmentShader: "uniform float uS; varying float vY; void main(){ gl_FragColor = vec4(vec3(vY > uS ? 1.0 : 0.0), 1.0); }",
+      side: THREE.DoubleSide
+    });
+    const versteckt = [];
+    scene.traverse(x => {
+      if (!x.visible) return;
+      const m = x.material, tr = m && (Array.isArray(m) ? m.some(q => q.transparent) : m.transparent);
+      if (x === wasserMesh || x.isPoints || x.isSprite || x.isLine || tr || (x.isMesh && m && m.isShaderMaterial && m.side === THREE.BackSide)) { versteckt.push(x); x.visible = false; }
+    });
+    const alt = { ziel: renderer.getRenderTarget(), farbe: renderer.getClearColor(new THREE.Color()), a: renderer.getClearAlpha(), ov: scene.overrideMaterial, bg: scene.background, fog: scene.fog, schatten: renderer.shadowMap.autoUpdate };
+    let daten = new Uint8Array(res * res * 4);
+    try {
+      scene.overrideMaterial = ueber; scene.background = null; scene.fog = null; renderer.shadowMap.autoUpdate = false;
+      renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(scene, cam);
+      renderer.readRenderTargetPixels(rt, 0, 0, res, res, daten);
+    } finally {
+      renderer.setRenderTarget(alt.ziel); renderer.setClearColor(alt.farbe, alt.a); scene.overrideMaterial = alt.ov; scene.background = alt.bg; scene.fog = alt.fog; renderer.shadowMap.autoUpdate = alt.schatten;
+      versteckt.forEach(x => { x.visible = true; }); rt.dispose(); ueber.dispose();
+    }
+    // Abstandsfeld (Chamfer 3-4). Zeile j der Pixel (von unten) entspricht z = mitte + g/2 - (j+.5)*g/res
+    const n = res, INF = 1e9, d = new Float32Array(n * n);
+    let land = 0;
+    for (let r = 0; r < n; r++) for (let x = 0; x < n; x++) { const j = n - 1 - r, ist = daten[(j * n + x) * 4] > 127; d[r * n + x] = ist ? 0 : INF; if (ist) land++; }
+    const pass = (r0, r1, dr, x0, x1, dx) => {
+      for (let r = r0; r !== r1; r += dr) for (let x = x0; x !== x1; x += dx) {
+        const i = r * n + x; let v = d[i]; if (v === 0) continue;
+        const xa = x - dx, ra = r - dr;
+        if (xa >= 0 && xa < n) v = Math.min(v, d[r * n + xa] + 3);
+        if (ra >= 0 && ra < n) { v = Math.min(v, d[ra * n + x] + 3); if (xa >= 0 && xa < n) v = Math.min(v, d[ra * n + xa] + 4); const xb = x + dx; if (xb >= 0 && xb < n) v = Math.min(v, d[ra * n + xb] + 4); }
+        d[i] = v;
+      }
+    };
+    pass(0, n, 1, 0, n, 1); pass(n - 1, -1, -1, n - 1, -1, -1);
+    const zelle = groesse / res, out = new Uint8Array(n * n * 4);
+    for (let i = 0; i < n * n; i++) { const w = Math.min(UMAX, d[i] / 3 * zelle), b = Math.round(w / UMAX * 255); out[i * 4] = out[i * 4 + 1] = out[i * 4 + 2] = b; out[i * 4 + 3] = 255; }
+    const tex = new THREE.DataTexture(out, n, n, THREE.RGBAFormat); tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
+    return { tex, box: new THREE.Vector4(mitte[0] - groesse / 2, mitte[1] - groesse / 2, groesse, 0), uMax: UMAX, landAnteil: land / (n * n) };
+  }
+
+  // ----------------------------------------------------------------------
+  // init
+  // ----------------------------------------------------------------------
+  function init(o) {
+    o = o || {};
+    const renderer = o.renderer, scene = o.scene;
+    let camera = o.camera;
+    if (!renderer || !scene || !camera) throw new Error("LC_EFFEKTE.init braucht renderer, scene, camera");
+    const hatPost = !!(THREE.EffectComposer && THREE.RenderPass && THREE.ShaderPass && THREE.CopyShader);
+    const hatBloom = hatPost && !!(THREE.UnrealBloomPass && THREE.LuminosityHighPassShader);
+    const gl2 = !!renderer.capabilities.isWebGL2;
+    const halbFloat = gl2 && !!(renderer.extensions.get("EXT_color_buffer_float") || renderer.extensions.get("EXT_color_buffer_half_float"));
+
+    const auto = !o.qualitaet || o.qualitaet === "auto";
+    let stufe = auto ? (o.start || (gl2 ? "hoch" : "mittel")) : o.qualitaet;
+    if (!STUFEN[stufe]) stufe = "mittel";
+    let S = STUFEN[stufe];
+    let aktivAn = true;
+    const opt = Object.assign({ bloomStaerke: 0.55, bloomRadius: 0.45, bloomSchwelle: 0.82, vignette: 0.22, saettigung: 1.14, waerme: 0.6, kontrast: 1.05, helligkeit: 1.03, partikelSkala: 1 }, o);
+
+    // ---------- Nachbearbeitung ----------
+    let composer = null, renderPass = null, bloomPass = null, gradePass = null, fxaaPass = null;
+    const groesse = new THREE.Vector2(), letzteGr = new THREE.Vector3(-1, -1, -1);
+    function postBauen() {
+      postWeg();
+      if (!hatPost || !S.grade) return;
+      renderer.getSize(groesse); const pr = renderer.getPixelRatio();
+      const pars = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: halbFloat ? THREE.HalfFloatType : THREE.UnsignedByteType, stencilBuffer: false };
+      let rt;
+      if (S.msaa && gl2 && THREE.WebGLMultisampleRenderTarget) { rt = new THREE.WebGLMultisampleRenderTarget(groesse.x * pr, groesse.y * pr, pars); rt.samples = 4; }
+      else rt = new THREE.WebGLRenderTarget(groesse.x * pr, groesse.y * pr, pars);
+      composer = new THREE.EffectComposer(renderer, rt);
+      composer.setPixelRatio(pr); composer.setSize(groesse.x, groesse.y);
+      renderPass = new THREE.RenderPass(scene, camera); composer.addPass(renderPass);
+      if (S.bloom && hatBloom) {
+        bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(groesse.x, groesse.y), opt.bloomStaerke, opt.bloomRadius, opt.bloomSchwelle);
+        composer.addPass(bloomPass);
+      }
+      gradePass = new THREE.ShaderPass(GradeShader);
+      const gu = gradePass.uniforms;
+      gu.uVignette.value = opt.vignette; gu.uSaett.value = opt.saettigung; gu.uWaerme.value = opt.waerme; gu.uKontrast.value = opt.kontrast; gu.uHell.value = opt.helligkeit;
+      gu.uSrgb.value = renderer.outputEncoding === THREE.sRGBEncoding ? 1 : 0;
+      composer.addPass(gradePass);
+      if (S.fxaa && THREE.FXAAShader) { fxaaPass = new THREE.ShaderPass(THREE.FXAAShader); composer.addPass(fxaaPass); }
+      letzteGr.set(-1, -1, -1);
+    }
+    function postWeg() {
+      if (!composer) return;
+      [composer.renderTarget1, composer.renderTarget2].forEach(r => r && r.dispose());
+      if (bloomPass && bloomPass.dispose) bloomPass.dispose();
+      composer = renderPass = bloomPass = gradePass = fxaaPass = null;
+    }
+    function groesseCheck() {
+      renderer.getSize(groesse); const pr = renderer.getPixelRatio();
+      if (groesse.x === letzteGr.x && groesse.y === letzteGr.y && pr === letzteGr.z) return;
+      letzteGr.set(groesse.x, groesse.y, pr);
+      if (composer) { composer.setPixelRatio(pr); composer.setSize(groesse.x, groesse.y); }
+      if (gradePass) gradePass.uniforms.uAufl.value.set(groesse.x, groesse.y);
+      if (fxaaPass) fxaaPass.material.uniforms.resolution.value.set(1 / (groesse.x * pr), 1 / (groesse.y * pr));
+    }
+
+    // ---------- Himmel ----------
+    const H = { mesh: null, eigen: false, mat: null, alt: null, quelle: null, hintergrund: undefined };
+    const himmelU = {
+      uOben: { value: lin("#58a8f2") }, uMitte: { value: lin("#b4e2f6") }, uHor: { value: lin("#ffd98a") },
+      uSonne: { value: new THREE.Vector3(0.45, 0.3, -0.84).normalize() }, uSonneF: { value: new THREE.Color(1, 0.72, 0.38).multiplyScalar(0.8) }
+    };
+    function himmelMaterial(uniforms, vert) {
+      return new THREE.ShaderMaterial({
+        side: THREE.BackSide, depthWrite: false, fog: false,
+        defines: { OKT: S.okt, WOLKEN: S.wolken ? 1 : 0 },
+        uniforms: Object.assign({}, uniforms, { uLcZeit: U.uLcZeit, uLcNacht: U.uLcNacht, uLcWolken: { value: 1 }, uLcStrahlen: { value: 1 }, uLcScheibe: { value: 1 } }),
+        vertexShader: vert || HIMMEL_VERT, fragmentShader: HIMMEL_FRAG
+      });
+    }
+    function wolkenDefine(m) { if (!m) return; m.defines.OKT = S.okt; if (S.wolken) m.defines.WOLKEN = 1; else delete m.defines.WOLKEN; m.needsUpdate = true; }
+    function himmel(ho) {
+      ho = ho || {};
+      if (H.mesh) return H;
+      // vorhandenen Himmel suchen (z. B. aus render3d.js: ShaderMaterial mit uOben/uMitte/uHor/uSonne)
+      let gefunden = ho.mesh || null;
+      if (!gefunden && ho.suchen !== false) scene.traverse(x => { if (!gefunden && x.isMesh && x.material && x.material.isShaderMaterial && x.material.uniforms && x.material.uniforms.uOben && x.material.uniforms.uSonne) gefunden = x; });
+      if (gefunden) {
+        const alt = gefunden.material;
+        H.mesh = gefunden; H.alt = alt; H.quelle = alt.uniforms; H.eigen = false;
+        H.mat = himmelMaterial(alt.uniforms, alt.vertexShader);   // gleiche Uniform-Objekte: Tageszeit von außen wirkt weiter
+        if (!S.wolken) delete H.mat.defines.WOLKEN;
+        gefunden.material = H.mat;
+      } else {
+        if (ho.farben) ["oben", "mitte", "hor"].forEach(k => { if (ho.farben[k]) himmelU["u" + k[0].toUpperCase() + k.slice(1)].value.copy(lin(ho.farben[k])); });
+        if (ho.sonne) himmelU.uSonne.value.copy(ho.sonne).normalize();
+        H.mat = himmelMaterial(himmelU); if (!S.wolken) delete H.mat.defines.WOLKEN;
+        const m = new THREE.Mesh(new THREE.SphereGeometry(ho.radius || 900, 32, 16), H.mat);
+        m.frustumCulled = false; m.renderOrder = -10; m.userData.lcFxSkip = true; m.name = "LC_Himmel";
+        H.mesh = m; H.eigen = true; H.quelle = himmelU; scene.add(m);
+        H.hintergrund = scene.background;
+        if (!scene.fog && ho.nebel !== false) { scene.fog = new THREE.Fog(himmelU.uHor.value.clone(), ho.nebelNah || 30, ho.nebelFern || 240); H.eigenNebel = true; }
+      }
+      if (ho.wolken !== undefined) H.mat.uniforms.uLcWolken.value = ho.wolken;
+      if (ho.strahlen !== undefined) H.mat.uniforms.uLcStrahlen.value = ho.strahlen;
+      return H;
+    }
+
+    // ---------- Umgebung (Env-Map aus dem Himmel) ----------
+    let envRt = null;
+    function umgebung() {
+      if (scene.environment) return scene.environment;
+      try {
+        const envS = new THREE.Scene();
+        const q = H.quelle || himmelU;
+        const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, defines: { OKT: 2 }, uniforms: { uOben: { value: q.uOben.value.clone() }, uMitte: { value: q.uMitte.value.clone() }, uHor: { value: q.uHor.value.clone() }, uSonne: { value: q.uSonne.value.clone() }, uSonneF: { value: q.uSonneF.value.clone() }, uLcZeit: { value: 0 }, uLcNacht: { value: 0 }, uLcWolken: { value: 0 }, uLcStrahlen: { value: 0 }, uLcScheibe: { value: 1 } }, vertexShader: HIMMEL_VERT, fragmentShader: HIMMEL_FRAG });
+        envS.add(new THREE.Mesh(new THREE.SphereGeometry(100, 24, 12), mat));
+        const boden = new THREE.Mesh(new THREE.CircleGeometry(90, 24), new THREE.MeshBasicMaterial({ color: lin("#ffe2a0") })); boden.rotation.x = -Math.PI / 2; boden.position.y = -6; envS.add(boden);
+        const pm = new THREE.PMREMGenerator(renderer); envRt = pm.fromScene(envS, 0.02, 0.1, 300); pm.dispose(); mat.dispose(); boden.material.dispose();
+        scene.environment = envRt.texture; return scene.environment;
+      } catch (e) { console.warn("LC_EFFEKTE: Umgebung", e && e.message); return null; }
+    }
+
+    // ---------- Wasser ----------
+    const Wa = { mesh: null, alt: null, mat: null, ufer: null, opts: null };
+    function wasserMaterial(wo) {
+      const m = new THREE.ShaderMaterial({
+        fog: true,
+        defines: S.wasser === "einfach" ? { EINFACH: 1 } : {},
+        uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), {
+          uLcZeit: U.uLcZeit, uLcNacht: U.uLcNacht, uLcOben: U.uLcOben, uLcMitte: U.uLcMitte, uLcHor: U.uLcHor, uLcSonne: U.uLcSonne, uLcSonneF: U.uLcSonneF,
+          uTief: { value: lin(wo.tief || "#0b9fc4") }, uFlach: { value: lin(wo.flach || "#4ff2df") }, uSchaum: { value: lin(wo.schaum || "#ffffff") },
+          uUfer: { value: null }, uUferBox: { value: new THREE.Vector4(0, 0, 1, 0) }, uHatUfer: { value: 0 }, uUferMax: { value: 6 },
+          uWellen: { value: wo.wellen !== undefined ? wo.wellen : 1 }, uSkala: { value: wo.skala || 1 }
+        }),
+        vertexShader: WASSER_VERT, fragmentShader: WASSER_FRAG
+      });
+      return m;
+    }
+    function findeWasser(root) {
+      let best = null, bestA = 0; const box = new THREE.Box3(), gr = new THREE.Vector3();
+      (root || scene).traverse(x => {
+        if (!x.isMesh || !x.geometry || x.userData.lcFxSkip) return;
+        if (x.material && x.material.isShaderMaterial) return;
+        box.setFromObject(x); box.getSize(gr);
+        if (gr.y > 0.05 || box.max.y > 0.05) return;
+        const a = gr.x * gr.z; if (a > bestA) { bestA = a; best = x; }
+      });
+      return best;
+    }
+    function wasser(mesh, wo) {
+      wo = wo || {};
+      mesh = mesh || findeWasser();
+      if (!mesh) return null;
+      if (Wa.mesh && Wa.mesh !== mesh) wasserZurueck();
+      Wa.mesh = mesh; Wa.alt = mesh.userData.lcFxWasserAlt || mesh.material; Wa.opts = wo;
+      mesh.userData.lcFxWasserAlt = Wa.alt; mesh.userData.lcFxSkip = true;
+      if (!Wa.mat) Wa.mat = wasserMaterial(wo);
+      if (wo.ufer !== false) uferNeu(wo);
+      if (aktivAn) mesh.material = Wa.mat;
+      return Wa.mat;
+    }
+    function uferNeu(wo) {
+      wo = wo || Wa.opts || {};
+      if (!Wa.mesh || !Wa.mat) return null;
+      try {
+        if (Wa.ufer) Wa.ufer.tex.dispose();
+        const vorher = Wa.mesh.material; Wa.mesh.material = Wa.alt;
+        Wa.ufer = uferKarte(renderer, scene, Wa.mesh, Object.assign({ aufloesung: S.uferAufl }, wo.ufer || {}));
+        Wa.mesh.material = vorher;
+        const u = Wa.mat.uniforms; u.uUfer.value = Wa.ufer.tex; u.uUferBox.value.copy(Wa.ufer.box); u.uHatUfer.value = Wa.ufer.landAnteil > 0 ? 1 : 0; u.uUferMax.value = Wa.ufer.uMax;
+        return Wa.ufer;
+      } catch (e) { console.warn("LC_EFFEKTE: Uferkarte", e && e.message); return null; }
+    }
+    function wasserZurueck() { if (Wa.mesh && Wa.alt) Wa.mesh.material = Wa.alt; }
+
+    // ---------- Material-Aufwertung ----------
+    const klonCache = new Map();          // Original-Material.uuid + Art -> Klon
+    const paare = [];                     // [orig, klon, art] zum Abgleich pro Bild
+    const aufgewertet = new Set();
+    let autoScan = 0, autoRoot = null, autoOpts = null;
+    const hsl = {};
+    function artVon(m, obj) {
+      if (obj.userData.lcArt) return obj.userData.lcArt;
+      if (m.userData && m.userData.lcArt) return m.userData.lcArt;
+      const name = (m.name || "") + " " + (obj.name || "");
+      if (/gold/i.test(name)) return "gold";
+      if (/glas|glass|scheibe/i.test(name)) return "glas";
+      if (m.color) m.color.getHSL(hsl);
+      const goldig = m.color && hsl.h > 0.08 && hsl.h < 0.17 && hsl.s > 0.5 && hsl.l > 0.25;
+      if (goldig && (m.metalness || 0) >= 0.5) return "gold";
+      if ((m.metalness || 0) >= 0.45 && m.roughness !== undefined && m.roughness <= 0.2) return "glas";
+      if (m.transparent && m.opacity < 0.95 && m.roughness !== undefined && m.roughness <= 0.2) return "glas";
+      return "normal";
+    }
+    function istFigur(obj) { for (let p = obj; p; p = p.parent) { if (typeof p.spiele === "function" || p.userData.lcFigur) return true; } return false; }
+    function fensterHeuristik(obj) {
+      const g = obj.geometry; if (!g || !g.parameters || g.type !== "BoxGeometry") return false;
+      const s = obj.getWorldScale(new THREE.Vector3()), b = g.parameters;
+      const h = b.height * s.y, w = Math.max(b.width * s.x, b.depth * s.z);
+      return h > 1.2 && h > w * 0.8;
+    }
+    function klonFuer(m, obj, ao) {
+      if (!m || !(m.isMeshStandardMaterial || m.isMeshPhongMaterial)) return m;
+      if (m.userData && m.userData.lcFxSkip) return m;
+      const art = artVon(m, obj);
+      const fenster = !!(obj.userData.fenster || (ao.fensterAuto && !m.emissiveMap && fensterHeuristik(obj)));
+      const key = m.uuid + "|" + art + (fenster ? "F" : "");
+      let c = klonCache.get(key);
+      if (c) return c;
+      c = m.clone();                     // nie das (evtl. geteilte) Original verändern
+      c.userData = Object.assign({}, m.userData, { lcFxKlon: true });
+      if (art === "glas" && c.isMeshStandardMaterial) { c.roughness = Math.min(c.roughness, 0.08); c.metalness = Math.max(c.metalness, 0.6); }
+      if (art === "gold" && c.isMeshStandardMaterial) {
+        c.metalness = 1; c.roughness = Math.min(0.24, Math.max(0.12, c.roughness));
+        if (!c.map && !c.vertexColors) { c.color.getHSL(hsl); c.color.setHSL(hsl.h, Math.min(1, hsl.s * 1.08), hsl.l); }
+      }
+      const altCompile = m.onBeforeCompile, hatAlt = altCompile !== THREE.Material.prototype.onBeforeCompile;
+      const altKey = hatAlt ? m.customProgramCacheKey.call(m) : "";
+      c.onBeforeCompile = function (sh, r) { if (hatAlt) altCompile.call(m, sh, r); injizieren(sh, art, fenster); };
+      c.customProgramCacheKey = () => altKey + "|lcfx2" + art + (fenster ? "F" : "");
+      const envF = art === "glas" ? 1.5 : art === "gold" ? 1.35 : 1;
+      paare.push({ m, c, art, envF });
+      klonCache.set(key, c);
+      return c;
+    }
+    function aufwerten(root, ao) {
+      ao = Object.assign({ figuren: false, fensterAuto: false }, ao || {});
+      root = root || scene;
+      if (!scene.environment && ao.umgebung !== false) umgebung();
+      let n = 0;
+      root.traverse(obj => {
+        if (!obj.isMesh || obj.userData.lcFx || obj.userData.lcFxSkip) return;
+        if (obj === Wa.mesh || obj === H.mesh) return;
+        if (!ao.figuren && istFigur(obj)) return;
+        if (obj.userData.blendeOrig) return;     // gerade von render3d.js durchsichtig geschaltet
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        const neu = mats.map(m => klonFuer(m, obj, ao));
+        if (neu.every((m, i) => m === mats[i])) { obj.userData.lcFx = "aus"; return; }
+        obj.userData.lcFxOrig = obj.material;
+        obj.userData.lcFxNeu = Array.isArray(obj.material) ? neu : neu[0];
+        obj.userData.lcFx = true;
+        if (aktivAn) obj.material = obj.userData.lcFxNeu;
+        aufgewertet.add(obj); n++;
+      });
+      if (ao.auto) { autoRoot = root; autoOpts = Object.assign({}, ao, { auto: false }); }
+      return n;
+    }
+    function abgleich() {
+      for (let i = 0; i < paare.length; i++) {
+        const p = paare[i], m = p.m, c = p.c;
+        if (m.envMapIntensity !== undefined) c.envMapIntensity = m.envMapIntensity * p.envF;
+        if (m.emissive) { c.emissive.copy(m.emissive); c.emissiveIntensity = m.emissiveIntensity; }
+        if (p.art === "normal" && m.color) c.color.copy(m.color);
+        c.opacity = m.opacity; c.visible = m.visible;
+      }
+    }
+    function materialienSchalten(an) {
+      for (const obj of aufgewertet) {
+        if (!obj.parent) { aufgewertet.delete(obj); continue; }
+        if (obj.userData.blendeOrig) continue;
+        obj.material = an ? obj.userData.lcFxNeu : obj.userData.lcFxOrig;
+      }
+    }
+
+    // ---------- Partikel ----------
+    let P = null;
+    function partikelBauen() {
+      if (P) { scene.remove(P.add.pts); scene.remove(P.norm.pts); P.add.geo.dispose(); P.add.mat.dispose(); P.norm.geo.dispose(); P.norm.mat.dispose(); }
+      const n = S.partikel;
+      P = { add: partikelSystem(Math.round(n * 0.55), true), norm: partikelSystem(Math.round(n * 0.45), false) };
+      scene.add(P.add.pts); scene.add(P.norm.pts);
+    }
+    const zz = (a, b) => a + Math.random() * (b - a);
+    const zfarbe = arr => arr[(Math.random() * arr.length) | 0];
+    function partikel(typ, pos, po) {
+      po = po || {};
+      if (!P) partikelBauen();
+      const sk = (po.skala || 1) * opt.partikelSkala;
+      const x = pos.x, y = pos.y, z = pos.z;
+      const menge = po.menge !== undefined ? po.menge : 1;
+      const eigenF = po.farbe ? [lin(po.farbe)] : null;
+      const rich = po.richtung || null;   // optionale Grundrichtung {x,y,z}
+      const anz = Math.max(1, Math.round((po.anzahl || ({ funken: 26, staub: 10, glitzer: 18, muenze: 16, konfetti: 70 }[typ] || 12)) * menge * (stufe === "niedrig" ? 0.5 : 1)));
+      const ziel = (typ === "staub" || typ === "konfetti") ? P.norm : P.add;
+      for (let i = 0; i < anz; i++) {
+        const a = Math.random() * TAU, e = Math.random();
+        const c = eigenF ? zfarbe(eigenF) : zfarbe(PAL_LIN[typ] || PAL_LIN.glitzer);
+        let q;
+        if (typ === "funken") {
+          const v = zz(3, 7) * sk, el = zz(0.2, 1.2);
+          q = { vx: Math.cos(a) * Math.cos(el) * v, vy: Math.sin(el) * v, vz: Math.sin(a) * Math.cos(el) * v, leben: zz(0.35, 0.8), gr: zz(0.07, 0.13) * sk, grEnde: 0.02 * sk, typ: 2, schwer: -9 * sk, bremse: 1.6 };
+        } else if (typ === "staub") {
+          const v = zz(0.4, 1.4) * sk;
+          q = { vx: Math.cos(a) * v, vy: zz(0.2, 0.9) * sk, vz: Math.sin(a) * v, leben: zz(0.7, 1.5), gr: zz(0.22, 0.4) * sk, grEnde: zz(0.6, 1.0) * sk, typ: 0, schwer: 0.25 * sk, bremse: 2.2, alpha: 0.55 };
+        } else if (typ === "glitzer") {
+          const v = zz(0.4, 1.8) * sk;
+          q = { vx: Math.cos(a) * v * e, vy: zz(0.3, 1.8) * sk, vz: Math.sin(a) * v * e, leben: zz(0.6, 1.4), gr: zz(0.1, 0.22) * sk, grEnde: 0.03 * sk, typ: 1, rot: zz(0, 3), rotV: zz(-3, 3), schwer: -0.8 * sk, bremse: 1.8 };
+        } else if (typ === "muenze") {
+          const v = zz(1.5, 3.2) * sk;
+          q = { vx: Math.cos(a) * v, vy: zz(1.0, 3.0) * sk, vz: Math.sin(a) * v, leben: zz(0.45, 0.85), gr: zz(0.12, 0.2) * sk, grEnde: 0.03 * sk, typ: 1, rot: zz(0, 3), rotV: zz(-4, 4), schwer: -5 * sk, bremse: 2.5 };
+        } else if (typ === "konfetti") {
+          const v = zz(3, 7.5) * sk, el = zz(0.9, 1.45);
+          q = { vx: Math.cos(a) * Math.cos(el) * v, vy: Math.sin(el) * v, vz: Math.sin(a) * Math.cos(el) * v, leben: zz(2.0, 3.6), gr: zz(0.11, 0.17) * sk, typ: 3, rot: zz(0, TAU), rotV: zz(-9, 9), schwer: -3.2 * sk, bremse: 1.4 };
+        } else {
+          const v = zz(0.5, 2) * sk;
+          q = { vx: Math.cos(a) * v, vy: zz(0.5, 2) * sk, vz: Math.sin(a) * v, leben: zz(0.5, 1.2), gr: 0.15 * sk, typ: 0, schwer: -2 * sk, bremse: 1.5 };
+        }
+        if (rich) { q.vx += rich.x; q.vy += rich.y; q.vz += rich.z; }
+        const st = (po.streuung || 0.05) * sk;
+        q.x = x + zz(-st, st); q.y = y + zz(-st, st); q.z = z + zz(-st, st); q.c = c;
+        if (po.leben) q.leben *= po.leben;
+        ziel.emit(q);
+      }
+      if (typ === "muenze") P.add.emit({ x, y, z, vx: 0, vy: 0.6 * sk, vz: 0, c: lin("#fff6c9"), leben: 0.28, gr: 0.5 * sk, grEnde: 1.1 * sk, typ: 1, rot: 0.4, rotV: 2 });
+      if (typ === "funken") P.add.emit({ x, y, z, vx: 0, vy: 0, vz: 0, c: lin("#ffe9a8"), leben: 0.15, gr: 0.6 * sk, grEnde: 0.9 * sk, typ: 2 });
+    }
+
+    // ---------- Kamera-Juice ----------
+    const J = { trauma: 0, shakeStaerke: 0, shakeDauer: 0.4, fov: 0, fovZiel: 0, fovT: 0, fovDauer: 0, zeitF: 1, slowT: 0, slowDauer: 0, slowF: 1, blitz: 0, t: 0 };
+    function shake(staerke, dauer) { J.shakeStaerke = Math.max(J.trauma > 0.05 ? J.shakeStaerke : 0, staerke === undefined ? 0.25 : staerke); J.shakeDauer = dauer || 0.4; J.trauma = 1; }
+    function fovKick(grad, dauer) { J.fovZiel = grad === undefined ? 8 : grad; J.fovDauer = dauer || 0.5; J.fovT = 0; }
+    function slowmo(faktor, dauer) { J.slowF = klemme(faktor === undefined ? 0.3 : faktor, 0.02, 1); J.slowDauer = dauer || 1; J.slowT = 0; }
+    function blitz(staerke, farbe) { J.blitz = staerke === undefined ? 0.6 : staerke; if (gradePass) gradePass.uniforms.uBlitzF.value.set(farbe || "#ffffff"); }
+    function juiceUpdate(dtEcht) {
+      if (J.trauma > 0) J.trauma = Math.max(0, J.trauma - dtEcht / J.shakeDauer);
+      if (J.fovDauer > 0) { J.fovT += dtEcht; const k = J.fovT / J.fovDauer; J.fov = k >= 1 ? 0 : J.fovZiel * (k < 0.15 ? k / 0.15 : Math.pow(1 - (k - 0.15) / 0.85, 2)); if (k >= 1) J.fovDauer = 0; }
+      if (J.slowDauer > 0) { J.slowT += dtEcht; const k = J.slowT / J.slowDauer; J.zeitF = k >= 1 ? 1 : k < 0.7 ? J.slowF : J.slowF + (1 - J.slowF) * (k - 0.7) / 0.3; if (k >= 1) J.slowDauer = 0; }
+      J.blitz = Math.max(0, J.blitz - dtEcht * 3);
+    }
+    const shakeV = new THREE.Vector3(), shakeQ = new THREE.Quaternion(), shakeE = new THREE.Euler();
+    function kameraVor() {
+      const tr = J.trauma * J.trauma, s = J.shakeStaerke * tr;
+      let gemacht = null;
+      if (s > 1e-4) {
+        const t = J.t * 38;
+        shakeV.set(Math.sin(t * 1.13) + Math.sin(t * 2.7) * 0.5, Math.sin(t * 1.37 + 2) + Math.sin(t * 3.1) * 0.5, 0).multiplyScalar(s * 0.5).applyQuaternion(camera.quaternion);
+        camera.position.add(shakeV);
+        shakeE.set(0, 0, Math.sin(t * 0.9 + 4) * s * 0.06); shakeQ.setFromEuler(shakeE); camera.quaternion.multiply(shakeQ);
+        camera.updateMatrixWorld(); gemacht = true;
+      }
+      let fovAlt = null;
+      if (Math.abs(J.fov) > 0.01 && camera.isPerspectiveCamera) { fovAlt = camera.fov; camera.fov += J.fov; camera.updateProjectionMatrix(); }
+      return { gemacht, fovAlt };
+    }
+    function kameraZurueck(z) {
+      if (z.gemacht) { camera.position.sub(shakeV); shakeQ.invert(); camera.quaternion.multiply(shakeQ); camera.updateMatrixWorld(); }
+      if (z.fovAlt !== null) { camera.fov = z.fovAlt; camera.updateProjectionMatrix(); }
+    }
+
+    // ---------- Tageszeit / Farben ----------
+    let nacht = 0, gold = 0;
+    function tageszeit(t) { if (t.nacht !== undefined) nacht = klemme(t.nacht, 0, 1); if (t.gold !== undefined) gold = klemme(t.gold, 0, 1); }
+    const tmpC = new THREE.Color();
+    function farbenAbgleich() {
+      const q = H.quelle || himmelU;
+      U.uLcOben.value.copy(q.uOben.value); U.uLcMitte.value.copy(q.uMitte.value); U.uLcHor.value.copy(q.uHor.value);
+      U.uLcSonne.value.copy(q.uSonne.value); U.uLcSonneF.value.copy(q.uSonneF.value);
+      U.uLcNacht.value = nacht;
+      tmpC.copy(q.uHor.value).lerp(new THREE.Color(1, 1, 1), 0.35); U.uLcRimF.value.copy(tmpC).multiplyScalar(1 - nacht * 0.55);
+      U.uLcRim.value = (opt.rim !== undefined ? opt.rim : 0.32) * S.rim;
+      if (H.eigenNebel && scene.fog) scene.fog.color.copy(q.uHor.value);
+    }
+
+    // ---------- Qualität ----------
+    function qualitaet(neu) {
+      if (neu === undefined) return stufe;
+      if (!STUFEN[neu] || neu === stufe && composer) return stufe;
+      stufe = neu; S = STUFEN[neu];
+      postBauen();
+      if (H.mat) wolkenDefine(H.mat);
+      if (Wa.mat) { if (S.wasser === "einfach") Wa.mat.defines.EINFACH = 1; else delete Wa.mat.defines.EINFACH; Wa.mat.needsUpdate = true; }
+      if (P) partikelBauen();
+      return stufe;
+    }
+    const mess = { t0: 0, n: 0, fps: 60, log: [], fenster: 0 };
+    function autoQualitaet(jetzt) {
+      if (!mess.t0) { mess.t0 = jetzt; mess.n = 0; return; }
+      mess.n++;
+      if (jetzt - mess.t0 < 2500) return;
+      mess.fps = mess.n * 1000 / (jetzt - mess.t0); mess.t0 = jetzt; mess.n = 0; mess.fenster++;
+      mess.log.push(Math.round(mess.fps)); if (mess.log.length > 20) mess.log.shift();
+      if (!auto || mess.fenster < 2 || document.hidden) return;
+      const i = REIHE.indexOf(stufe);
+      if (mess.fps < (stufe === "hoch" ? 45 : 33) && i > 0) { qualitaet(REIHE[i - 1]); mess.fenster = 0; }
+    }
+
+    // ---------- Bildschleife ----------
+    let tAlt = 0, updateGemacht = false;
+    function update(dt) {
+      const jetzt = performance.now();
+      if (dt === undefined) dt = tAlt ? Math.min(0.1, (jetzt - tAlt) / 1000) : 1 / 60;
+      tAlt = jetzt;
+      dt = klemme(dt, 0, 0.1);
+      juiceUpdate(dt);
+      const dtS = dt * J.zeitF;
+      J.t += dt; U.uLcZeit.value += dtS;
+      if (P) { P.add.update(dtS); P.norm.update(dtS); const h = renderer.getSize(groesse).y * renderer.getPixelRatio(); const s = h / (2 * Math.tan((camera.fov || 50) * Math.PI / 360)); P.add.mat.uniforms.uScale.value = s; P.norm.mat.uniforms.uScale.value = s; }
+      farbenAbgleich();
+      abgleich();
+      if (autoRoot && aktivAn) { autoScan -= dt; if (autoScan <= 0) { autoScan = 1; aufwerten(autoRoot, autoOpts); } }
+      if (H.eigen && H.mesh) H.mesh.position.copy(camera.position);
+      updateGemacht = true;
+      return dtS;
+    }
+    function render(dt) {
+      if (!updateGemacht) update(dt);
+      updateGemacht = false;
+      autoQualitaet(performance.now());
+      const z = kameraVor();
+      try {
+        if (aktivAn && composer) {
+          groesseCheck();
+          if (gradePass) gradePass.uniforms.uBlitz.value = J.blitz;
+          renderPass.camera = camera; renderPass.scene = scene;
+          composer.render(dt);
+        } else renderer.render(scene, camera);
+      } finally { kameraZurueck(z); }
+    }
+    function resize() { groesseCheck(); }
+
+    // ---------- Vorher/Nachher ----------
+    function an(wert) {
+      if (wert === undefined) return aktivAn;
+      wert = !!wert; if (wert === aktivAn) return aktivAn;
+      aktivAn = wert;
+      materialienSchalten(wert);
+      if (Wa.mesh) Wa.mesh.material = wert ? Wa.mat : Wa.alt;
+      if (H.mesh) {
+        if (H.eigen) { H.mesh.visible = wert; scene.background = wert ? null : H.hintergrund; }
+        else H.mesh.material = wert ? H.mat : H.alt;
+      }
+      U.uLcRim.value = wert ? U.uLcRim.value : 0;
+      return aktivAn;
+    }
+
+    function info() {
+      const r = renderer.info.render;
+      return { qualitaet: stufe, auto, fps: Math.round(mess.fps), fpsLog: mess.log.slice(), drawCalls: r.calls, dreiecke: r.triangles, bloom: !!bloomPass, fxaa: !!fxaaPass, msaa: !!(composer && composer.renderTarget1.isWebGLMultisampleRenderTarget), halbFloat, materialKlone: paare.length, aufgewerteteMeshes: aufgewertet.size, wasser: !!Wa.mesh, ufer: Wa.ufer ? Math.round(Wa.ufer.landAnteil * 1000) / 10 + "% Land" : "-", zeitFaktor: J.zeitF };
+    }
+    function dispose() {
+      an(false); postWeg();
+      if (P) { scene.remove(P.add.pts); scene.remove(P.norm.pts); P.add.geo.dispose(); P.add.mat.dispose(); P.norm.geo.dispose(); P.norm.mat.dispose(); P = null; }
+      if (H.eigen && H.mesh) { scene.remove(H.mesh); H.mesh.geometry.dispose(); }
+      if (H.mat) H.mat.dispose();
+      if (Wa.mat) Wa.mat.dispose(); if (Wa.ufer) Wa.ufer.tex.dispose();
+      paare.forEach(p => p.c.dispose()); paare.length = 0; klonCache.clear();
+      if (envRt) { if (scene.environment === envRt.texture) scene.environment = null; envRt.dispose(); }
+    }
+
+    postBauen();
+    const api = {
+      render, update, resize, aufwerten, wasser, findeWasser, uferNeu, himmel, umgebung, partikel, shake, fovKick, slowmo, blitz,
+      tageszeit, qualitaet, an, info, dispose,
+      setzeKamera(c) { camera = c; },
+      get zeitFaktor() { return J.zeitF; },
+      get kamera() { return camera; },
+      uniforms: U, optionen: opt,
+      get composer() { return composer; }, get bloom() { return bloomPass; }, get grade() { return gradePass; }
+    };
+    return api;
+  }
+
+  window.LC_EFFEKTE = { init, STUFEN, version: "1.0" };
+})();

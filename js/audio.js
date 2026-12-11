@@ -243,6 +243,26 @@
       osc.stop(t + dauer + 0.05); osc2.stop(t + dauer + 0.05);
       rauschen(c, d, mitte - 0.3, { ftype: "bandpass", freq: 800, freqTo: 400, q: 0.7, vol: 0.08, attack: 0.25, dur: 0.6 });
     },
+    sprung2: function (c, d, t) {
+      // Doppelsprung: kurzes helles Wusch nach oben
+      ton(c, d, t, 520, { type: "sine", vol: 0.16, attack: 0.005, dur: 0.18, slideTo: 1240, slideTime: 0.16 });
+      rauschen(c, d, t, { ftype: "bandpass", freq: 1800, freqTo: 4200, q: 1.2, vol: 0.06, attack: 0.01, dur: 0.16 });
+    },
+    dash: function (c, d, t) {
+      // Sprint-Stoß: Luftzug
+      rauschen(c, d, t, { ftype: "bandpass", freq: 600, freqTo: 2600, q: 0.9, vol: 0.14, attack: 0.02, dur: 0.3 });
+      ton(c, d, t, 180, { type: "triangle", vol: 0.08, attack: 0.01, dur: 0.22, slideTo: 420, slideTime: 0.2 });
+    },
+    boing: function (c, d, t) {
+      // Sprungpilz: federndes Boing
+      ton(c, d, t, 160, { type: "sine", vol: 0.22, attack: 0.004, dur: 0.5, slideTo: 640, slideTime: 0.35 });
+      ton(c, d, t + 0.02, 320, { type: "triangle", vol: 0.08, attack: 0.004, dur: 0.35, slideTo: 980, slideTime: 0.3 });
+    },
+    plumps: function (c, d, t) {
+      // weiche Landung im Sand
+      ton(c, d, t, 120, { type: "sine", vol: 0.2, attack: 0.002, dur: 0.18, slideTo: 55, slideTime: 0.12 });
+      rauschen(c, d, t, { ftype: "lowpass", freq: 700, vol: 0.12, dur: 0.18 });
+    },
     hupe: function (c, d, t) {
       // freundliches Doppel-Hupen (tüt-tüt)
       [0, 0.2].forEach(function (o) {

@@ -3,7 +3,7 @@
   "short_name": "LeonCity",
   "start_url": "./",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "landscape",
   "background_color": "#ffe58a",
   "theme_color": "#16b5b0",
   "icons": [
