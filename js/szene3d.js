@@ -882,7 +882,16 @@
       const d = Math.max(hw / Math.tan(hf), (o.hh || 1.25) / Math.tan(vf), o.min || 3);
       z.set((L.x + M.x) / 2, o.y || 0.8, (L.z + M.z) / 2);
       p.set(z.x + Math.sin(a) * Math.cos(el) * d, z.y + Math.sin(el) * d, z.z + Math.cos(a) * Math.cos(el) * d);
+      p.y = Math.max(p.y, B.welt.hoehe(p.x, p.z) + 0.5);
     };
+  }
+
+  // Seite (+1/-1), auf der eine seitliche Kamera nicht hinter einer Düne steht
+  function freieSeite(B, M, L, off) {
+    const a0 = richtung(M, L), mx = (M.x + L.x) / 2, mz = (M.z + L.z) / 2;
+    const h = s => { let m = 0; for (const r of [2.5, 3.5, 4.5]) m = Math.max(m, B.welt.hoehe(mx + Math.sin(a0 + off * s) * r, mz + Math.cos(a0 + off * s) * r)); return m; };
+    const hp = h(1), hm = h(-1);
+    return Math.abs(hp - hm) < 0.05 ? (Math.random() < 0.5 ? 1 : -1) : hp < hm ? 1 : -1;
   }
 
   async function kampfAblauf(B) {
@@ -1286,7 +1295,7 @@
     async function trefferSequenz(letzter, anteil) {
       const MP = monster.position.clone(), LP = lp.clone();
       leon.rotation.y = richtung(LP, MP);
-      const seite = Math.random() < 0.5 ? 1 : -1;
+      const seite = freieSeite(B, MP, LP, 1.5);
       schuss(zweiShot(B, richtung(MP, LP) + 1.5 * seite, 0.12, { rand: 0.8, min: 4.2, dreh: (letzter ? -0.16 : -0.1) * seite }), 0.4);
       leon.spiele("zaubern", { neu: true }); leon.gesicht("konzentriert");
       await tween(0.3, k => { B.handGlanz.material.opacity = k; B.handGlanz.scale.setScalar(0.3 + k * 0.5); });
@@ -1315,7 +1324,7 @@
     async function verpuffen() {
       const h = B.weltPos(leon.handR);
       sfx("falsch"); gross("Pfff!", true);
-      schuss(zweiShot(B, richtung(monster.position, lp) + 1.45, 0.14, { rand: 0.8, min: 4, dreh: -0.1 }), 0.5);
+      schuss(zweiShot(B, richtung(monster.position, lp) + 1.45 * freieSeite(B, monster.position, lp, 1.45), 0.14, { rand: 0.8, min: 4, dreh: -0.1 }), 0.5);
       for (let i = 0; i < 28; i++) B.staub.emit({ x: h.x, y: h.y, z: h.z, vx: (Math.random() - 0.5) * 1.6, vy: 0.5 + Math.random() * 1.2, vz: (Math.random() - 0.5) * 1.6, farbe: zufall(["#e6def2", "#f6cde4", "#ffffff", "#d4cbe2"]), groesse: 0.1 + Math.random() * 0.1, wachsen: 1.6, leben: 0.9 + Math.random() * 0.5, bremse: 0.6, schwerkraft: 0, typ: 0 });
       B.glitzerBurst(h, 8, ["#ffffff", "#ff9ee6"], 0.5, 0.08);
       leon.spiele("ducken", { neu: true }); leon.gesicht("ups");
@@ -1334,7 +1343,7 @@
       B.zeitFaktor = 0.45; leon.spiele("ducken", { neu: true }); leon.gesicht("ups");
       monster.spiele("kichern", { neu: true }); monRuhe = 0; sag(monster, "Hihi! Erwischt! Aber nicht traurig sein!", 2.4);
       const quer = innerWidth > innerHeight;
-      schuss(zweiShot(B, richtung(monster.position, lp) + 1.3, 0.15, { pendel: 0.12, min: 4, breite: quer ? 0.5 : 1 }), 1.0);
+      schuss(zweiShot(B, richtung(monster.position, lp) + 1.3 * freieSeite(B, monster.position, lp, 1.3), 0.15, { pendel: 0.12, min: 4, breite: quer ? 0.5 : 1 }), 1.0);
       if (quer) B.versatzX = 0.24; else B.versatz = 0.12;
       await B.warteEcht(1.3); B.zeitFaktor = 1;
       leon.spiele("stehen", { neu: true }); leon.gesicht("froh"); monster.spiele("sitzen"); monster.gesicht("frech");
@@ -1491,9 +1500,9 @@
   // Verzauberung weg: Glitzer-Explosion, Freundschaft, Abklatschen, Belohnung
   async function finale(B, o) {
     const { THREE, leon, monster, warte, tween, schuss, sag, opts, $ } = B;
-    const MP = o.MP.clone(), LP = o.LP.clone();
+    const MP = o.MP.clone(), LP = o.LP.clone(), fs = freieSeite(B, MP, LP, 1.5);
     B.versatz = 0.05;
-    schuss((t, p, z) => { const a = richtung(MP, LP) + 1.0 - t * 0.2, vf = B.camera.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * B.camera.aspect), dd = Math.max(2.8, 1.3 / Math.tan(hf)); z.set(MP.x, 0.8, MP.z); p.set(MP.x + Math.sin(a) * dd, 1.15, MP.z + Math.cos(a) * dd); }, 0.6);
+    schuss((t, p, z) => { const a = richtung(MP, LP) + (1.0 - t * 0.2) * fs, vf = B.camera.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * B.camera.aspect), dd = Math.max(2.8, 1.3 / Math.tan(hf)); z.set(MP.x, 0.8, MP.z); p.set(MP.x + Math.sin(a) * dd, 1.15, MP.z + Math.cos(a) * dd); }, 0.6);
     monster.spiele("entzaubern", { neu: true }); sfx("geheim");
     await warte(1.0);
     sfx("konfetti"); B.wackeln = 0.08;
@@ -1509,7 +1518,7 @@
     const ziel = LP.clone().lerp(MP, 0.45); ziel.y = 0; const startP = monster.position.clone();
     monster.huegel(false); monster.spiele("huepfen", { neu: true });
     monster.rotation.y = richtung(MP, LP);
-    schuss(zweiShot(B, richtung(MP, LP) + 1.45, 0.13, { min: 4, hh: 1.4 }), 0.9);
+    schuss(zweiShot(B, richtung(MP, LP) + 1.45 * fs, 0.13, { min: 4, hh: 1.4 }), 0.9);
     leon.rotation.y = richtung(LP, MP); leon.gesicht("lachen");
     await tween(1.25, k => { monster.position.lerpVectors(startP, ziel, k); });
     monster.spiele("jubeln", { neu: true });
@@ -1521,8 +1530,8 @@
     await warte(0.7);
     // Belohnung
     leon.spiele("jubeln", { neu: true });
-    const quer = innerWidth > innerHeight, az = richtung(MP, LP) + 1.5;
-    dreheZu(B, monster, az - 0.55, 0.6); dreheZu(B, leon, az + 0.6, 0.6);
+    const quer = innerWidth > innerHeight, az = richtung(MP, LP) + 1.5 * fs;
+    dreheZu(B, monster, az - 0.55 * fs, 0.6); dreheZu(B, leon, az + 0.6 * fs, 0.6);
     const lohn = opts.belohnung ? opts.belohnung(o.bonusSumme) : null;
     const ende = $(".d3-ende");
     ende.innerHTML = (opts.name ? `<div class="klein">Neuer Sandfreund:</div><div class="name">${esc(opts.name)}!</div><p>${esc(opts.name)} wohnt jetzt in deiner Stadt.</p>`
