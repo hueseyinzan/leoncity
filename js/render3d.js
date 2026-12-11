@@ -2149,6 +2149,7 @@
     const cp = Math.cos(FR.pitch);
     kamDir.set(cp * Math.sin(FR.yaw), Math.sin(FR.pitch), cp * Math.cos(FR.yaw));
     let d = FR.distIst;
+    const unterRec = FR.h > 0.2 ? geb.get(Math.floor(leon.pos.x) + "," + Math.floor(leon.pos.y)) : null, unterLeon = unterRec ? unterRec.halter : null;
     // nicht in Häuser eintauchen: Kamera rückt vor das Hindernis
     FR.ray.set(FR.camZiel, kamDir); FR.ray.near = 0.05; FR.ray.far = d + 0.3; FR.ray.camera = camera;
     const hits = pickListe.length ? FR.ray.intersectObjects(pickListe, true) : [];
@@ -2157,11 +2158,12 @@
       if (h.object.visible === false) continue;
       // Häuser werden durchsichtig: dort rückt die Kamera nur bis auf 1,8 heran, Turm und Gerüst bleiben fest (voll heranrücken)
       let o = h.object; while (o && pickListe.indexOf(o) < 0) o = o.parent;
+      if (o && o === unterLeon) continue;   // das Haus, auf dessen Dach Leon steht, versperrt nichts
       const haus = !!o && !(turmRec && o === turmRec.halter);
       d = Math.max(haus ? Math.min(d, 1.8) : 0.6, h.distance - 0.3); eng = true; break;
     }
     // zusätzlich: Häuser auf der Sichtlinie (bis zur Wunsch-Entfernung) halbdurchsichtig
-    blendeUpdate(dt, hits.filter(h => h.object.visible !== false && h.distance < FR.distIst + 0.2));
+    blendeUpdate(dt, hits.filter(h => h.object.visible !== false && h.distance < FR.distIst + 0.2), unterLeon);
     kamTmp.copy(FR.camZiel).addScaledVector(kamDir, d);
     if (kamTmp.y < 0.3) kamTmp.y = 0.3;
     const kk = eng && FR.camPos.distanceTo(FR.camZiel) > d ? 1 - Math.exp(-dt * 25) : 1 - Math.exp(-dt * 8);
@@ -2768,11 +2770,11 @@
       (Array.isArray(o.material) ? o.material : [o.material]).forEach((m, i) => { const om = Array.isArray(orig) ? orig[i] : orig; m.opacity = (om && om.transparent ? om.opacity : 1) * k; });
     });
   }
-  function blendeUpdate(dt, treffer) {
+  function blendeUpdate(dt, treffer, ohne) {
     const soll = new Set();
     for (const h of treffer) {
       let o = h.object; while (o && pickListe.indexOf(o) < 0) o = o.parent;
-      if (!o || (turmRec && o === turmRec.halter)) continue;
+      if (!o || o === ohne || (turmRec && o === turmRec.halter)) continue;
       soll.add(o);
     }
     soll.forEach(h => { if (!blendeRecs.has(h)) blendeRecs.set(h, { k: 1 }); });

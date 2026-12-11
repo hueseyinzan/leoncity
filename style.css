@@ -247,6 +247,8 @@ html.lc3d #bausteine{position:fixed;top:calc(8px + env(safe-area-inset-top));lef
 html.lc3d #bausteine span{font-size:14px}
 html.lc3d #menue{margin-left:auto;width:40px;height:40px;font-size:18px}
 html.lc3d .seite,html.lc3d #dock{position:fixed;top:calc(8px + env(safe-area-inset-top));bottom:auto;left:auto;flex-direction:row;align-items:center;gap:5px;padding:0;width:auto;z-index:11}
+html.lc3d #seite-l,html.lc3d #seite-r{left:auto}
+html.lc3d #dock-ton{min-width:0!important;background:#e9fbfa!important}
 html.lc3d #dock{right:calc(max(10px,env(safe-area-inset-right)) + 46px)}
 html.lc3d #seite-r{right:calc(max(10px,env(safe-area-inset-right)) + 128px)}
 html.lc3d #seite-l{right:calc(max(10px,env(safe-area-inset-right)) + 169px)}
