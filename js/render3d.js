@@ -50,6 +50,7 @@
 
   // ---------- Zustand ----------
   let renderer = null, scene = null, camera = null, cv3 = null, cv2 = null, ctx2 = null;
+  let fx = null, lagunenMesh = null, schaumMesh = null;   // fx: LC_EFFEKTE (Bloom, Himmel, Wasser, Partikel …), falls geladen
   let W = innerWidth, H = innerHeight, DPR = 1, PR = null, prFest = false;
   let N = 10, frame = 0, tJetzt = 0, tAlt = 0, dtF = 0.016;
   let nacht = 0, gold = 0, licht = null, hemi = null;
@@ -1086,13 +1087,13 @@
       for (let i = 0; i < 14; i++) { const e = 4.6 - i * 0.28; g.fillStyle = `rgba(150,248,236,${0.08 + i * 0.012})`; rundRechteck(g, (5 - e) * p, (5 - e) * p, (N + 2 * e) * p, (N + 2 * e) * p, (e + 1.2) * p); g.fill(); }
     }), false);
     const lagM = new THREE.Mesh(new THREE.PlaneGeometry(sp, sp), new THREE.MeshBasicMaterial({ map: lag, transparent: true, depthWrite: false, color: lin("#bffaf2") }));
-    lagM.rotation.x = -PI / 2; lagM.position.set(N / 2, -0.12, N / 2); scene.add(lagM);
+    lagM.rotation.x = -PI / 2; lagM.position.set(N / 2, -0.12, N / 2); scene.add(lagM); lagunenMesh = lagM;
     // Brandung
     const schaumM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false });
     const s = new THREE.Shape(); const e1 = 1.32, e2 = 1.5;
     const rr = (sh, e, r, gegen) => { const a = -N / 2 - e, b = N / 2 + e; if (!gegen) { sh.moveTo(a + r, a); sh.lineTo(b - r, a); sh.absarc(b - r, a + r, r, -PI / 2, 0); sh.lineTo(b, b - r); sh.absarc(b - r, b - r, r, 0, PI / 2); sh.lineTo(a + r, b); sh.absarc(a + r, b - r, r, PI / 2, PI); sh.lineTo(a, a + r); sh.absarc(a + r, a + r, r, PI, PI * 1.5); } else { sh.moveTo(a + r, a); sh.absarc(a + r, a + r, r, PI * 1.5, PI, true); sh.lineTo(a, b - r); sh.absarc(a + r, b - r, r, PI, PI / 2, true); sh.lineTo(b - r, b); sh.absarc(b - r, b - r, r, PI / 2, 0, true); sh.lineTo(b, a + r); sh.absarc(b - r, a + r, r, 0, -PI / 2, true); } };
     rr(s, e2, 1.3); const loch = new THREE.Path(); rr(loch, e1, 1.15, true); s.holes.push(loch);
-    const schaum = new THREE.Mesh(new THREE.ShapeGeometry(s, 8), schaumM); schaum.rotation.x = -PI / 2; schaum.position.set(N / 2, -0.1, N / 2); scene.add(schaum);
+    const schaum = new THREE.Mesh(new THREE.ShapeGeometry(s, 8), schaumM); schaum.rotation.x = -PI / 2; schaum.position.set(N / 2, -0.1, N / 2); scene.add(schaum); schaumMesh = schaum;
     ups.push((dt, t) => { const k = 1 + 0.012 * Math.sin(t * 1.3); schaum.scale.set(k, k, 1); schaumM.opacity = (0.55 + 0.25 * Math.sin(t * 1.3 + 1)) * (1 - nacht * 0.4); });
   }
   // Insel: Sandsockel + Boden-Textur (Straßen, Bauland, abgesperrte Dünen)
@@ -1725,6 +1726,7 @@
     himmelMat.uniforms.uSonne.value.copy(sonnenRicht);
     himmelMat.uniforms.uSonneF.value.setRGB(1, 0.75, 0.4).multiplyScalar((0.35 + gold * 0.9) * (1 - nacht));
     sonneSprite.material.opacity = (0.4 + gold * 0.6) * (1 - nacht);
+    if (fx) { try { fx.tageszeit({ nacht, gold }); } catch (e) { } }
     const lr = nacht > 0.5 ? mondR : sonnenRicht;
     const tag = 1 - nacht;
     licht.color.set(0xffffff).lerp(new THREE.Color(1, 0.8, 0.52), 0.45).lerp(new THREE.Color(1, 0.55, 0.42), gold).lerp(new THREE.Color(0.62, 0.68, 1), nacht);
@@ -1808,6 +1810,17 @@
     meerBauen(); inselBauen(); festlandBauen(); skylineBauen(); brueckenBauen(); marinaBauen(); duenenBauen(); brunnenBauen(); palmenUndLampen(welt); verkehrBauen(); effekteBauen();
     stadtGruppe = new THREE.Group(); scene.add(stadtGruppe);
     leonBauen();
+    // Konsolen-Look aus js/effekte3d.js: Bloom, Shader-Himmel, animiertes Wasser, Material-Aufwertung, Partikel
+    if (window.LC_EFFEKTE) {
+      try {
+        fx = LC_EFFEKTE.init({ renderer, scene, camera, qualitaet: "auto", partikelSkala: 0.3 });
+        fx.himmel();
+        fx.wasser(fx.findeWasser(), { ufer: { groesse: 80, mitte: [N / 2, N / 2] } });
+        fx.aufwerten(scene, { auto: true });
+        // das neue Wasser bringt Flachwasser und Brandung selbst mit
+        if (lagunenMesh) lagunenMesh.visible = false; if (schaumMesh) schaumMesh.visible = false;
+      } catch (e) { fx = null; }
+    }
     aufgebaut = true;
   }
 
@@ -1824,6 +1837,7 @@
     hfov = a < 1 ? 2 * Math.atan(Math.tan(31 * PI / 180) * a) : 52 * PI / 180;
     camera.fov = fovBasis = 2 * Math.atan(Math.tan(hfov / 2) / a) * 180 / PI; if (FR.fovIst && freiAktiv()) camera.fov += FR.fovIst;
     camera.aspect = a; camera.updateProjectionMatrix();
+    if (fx) { try { fx.resize(); } catch (e) { } }
     if (aufgebaut) kameraSetzen();
   }
   let prStart = true;
@@ -1985,8 +1999,12 @@
     return rec.dachH;
   }
   // Hindernisse: Gebäude (Feld etwas eingerückt, mit Dachhöhe) und der Mega-Turm (immer zu hoch)
-  function hindernisse() {
+  function hindernisse(ohneFahrzeug) {
     const h = [];
+    if (!ohneFahrzeug && FA.lamboF && !(FA.aktiv && FA.aktiv.art === "lambo")) {   // geparkter Lambo (man kann draufspringen)
+      const p = FA.lamboF.position, y = FA.lamboF.yaw, ax = Math.abs(Math.sin(y)) * 0.5 + Math.abs(Math.cos(y)) * 0.22, az = Math.abs(Math.cos(y)) * 0.5 + Math.abs(Math.sin(y)) * 0.22;
+      h.push([p.x - ax, p.z - az, p.x + ax, p.z + az, 0.3]);
+    }
     for (const [id, rec] of geb) { const [x, y] = id.split(",").map(Number); h.push([x + 0.06, y + 0.06, x + 0.94, y + 0.94, dachH(rec)]); }
     if (turmRec) h.push([TURM_F[0] + 0.08, TURM_F[1] + 0.08, TURM_F[0] + 0.92, TURM_F[1] + 0.92, 99]);
     return h;
@@ -2035,6 +2053,7 @@
     if (Math.hypot(ix, iy) > 0.2) { const sy = Math.sin(FR.yaw), cy = Math.cos(FR.yaw), wx = cy * ix - sy * -iy, wz = -sy * ix - cy * -iy, l = Math.hypot(wx, wz) || 1; FR.dashDir.set(wx / l, wz / l); }
     else FR.dashDir.set(Math.sin(leon.blick), Math.cos(leon.blick));
     FR.dashT = 0.36; FR.dashCd = 1.0; staubWolke(10); sfx("dash");
+    if (fx) { try { fx.fovKick(11, 0.55); } catch (e) { } }
   }
   function staubQuelle() {
     if (!FR.staub) {
@@ -2057,7 +2076,11 @@
   function landen(b, vyVorher) {
     FR.h = b; FR.boden = true; FR.vy = 0; FR.sprungZahl = 0; FR.sprungT = -1; FR.dreh = -1; FR.unten = b;
     if (leon.teile) leon.teile.zustand = null;
-    if (vyVorher < -6.5) { FR.shake = Math.min(1, 0.35 + (-vyVorher - 6.5) / 5); staubWolke(16, b); sfx("plumps"); }
+    if (vyVorher < -6.5) {
+      const st = Math.min(1, 0.35 + (-vyVorher - 6.5) / 5);
+      if (fx) { try { fx.shake(0.12 + st * 0.25, 0.45); fx.partikel("staub", new THREE.Vector3(leon.pos.x, b + 0.05, leon.pos.y), { menge: 0.6 }); } catch (e) { } } else FR.shake = st;
+      staubWolke(16, b); sfx("plumps");
+    }
     else staubWolke(6, b);
   }
 
@@ -2072,6 +2095,7 @@
     if (Math.abs(rx) > 0.08 || Math.abs(ry) > 0.08) {
       FR.yaw -= Math.sign(rx) * rx * rx * 2.8 * dt; FR.pitch = clamp(FR.pitch + Math.sign(ry) * ry * ry * 1.4 * dt, 0.12, 1.1); FR.letzteDreh = tJetzt;
     }
+    if (FA.aktiv) { fahrtSchritt(dt, t, welt); aktionUpdate(dt, t); return; }
     if (FR.fremd) {   // ein Fahrzeug hat die Steuerung: nur noch Kamera
       folgeKamera(dt, 0);
       ziel.set(clamp(leon.pos.x, -0.4, N + 0.4), 0, clamp(leon.pos.y, -0.4, N + 0.4)); blick.copy(ziel);
@@ -2178,7 +2202,7 @@
     FR.roll += (clamp(-lat * 0.022, -0.07, 0.07) - FR.roll) * Math.min(1, dt * 4);
     camera.rotateZ(FR.roll);
     // Blickwinkel wird beim Rennen und beim Sprint-Stoß weiter
-    const fovSoll = FR.dashT > 0 ? 15 : sp > 1.75 ? clamp((sp - 1.75) / 1.25, 0, 1) * 5 : 0;
+    const fovSoll = FR.dashT > 0 && !fx ? 15 : sp > 1.75 ? clamp((sp - 1.75) / 1.25, 0, 1) * 5 : 0;
     FR.fovIst += (fovSoll - FR.fovIst) * Math.min(1, dt * (fovSoll > FR.fovIst ? 12 : 4));
     fovSetzen(FR.fovIst);
     camera.updateMatrixWorld();
@@ -2314,6 +2338,7 @@
   // ---- Leon-Animation im Lauf-Modus ----
   function freiLeon(dt, t) {
     const L = leon.teile; if (!L) return;
+    if (FA.aktiv) { leon.obj.visible = false; leon.obj.position.set(leon.pos.x, 0, leon.pos.y); if (FR.staub) FR.staub.update(dt); return; }
     const sp = FR.vel.length();
     if (sp > 0.08 && FR.padT <= 0) { const soll = Math.atan2(FR.vel.x, FR.vel.y); let dd = soll - leon.blick; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); leon.blick += dd * Math.min(1, dt * 12); }
     const fig = L.fremdObj || L.fig;
@@ -2372,7 +2397,8 @@
   function einsammeln(art, x, y, z) {
     const [sx, sy] = iso(x, z, y + 0.1);
     FR.kombo = tJetzt - FR.komboT < 1.6 ? FR.kombo + 1 : 1; FR.komboT = tJetzt;
-    funkenRing(x, y, z, art === "stern" ? ["#fff4a8", "#ffd84a", "#ffffff"] : ["#ffd84a", "#ffffff"], 10);
+    if (fx) { try { fx.partikel("muenze", new THREE.Vector3(x, y, z)); } catch (e) { } }
+    else funkenRing(x, y, z, art === "stern" ? ["#fff4a8", "#ffd84a", "#ffffff"] : ["#ffd84a", "#ffffff"], 10);
     if (FR.kombo >= 2) komboZeigen(FR.kombo);
     if (FR.api && FR.api.sammeln) FR.api.sammeln(art, sx, sy, FR.kombo);
   }
@@ -2554,7 +2580,7 @@
     rennenAufraeumen();
     let antw = null; try { antw = FR.api && FR.api.rennenEnde ? FR.api.rennenEnde(erg) : null; } catch (e) { }
     grossText(geschafft ? (antw && antw.neu ? "Bestzeit! " : "Geschafft! ") + erg.zeit.toFixed(1).replace(".", ",") + " s" : "Zeit um!", 2200);
-    if (geschafft) funkenRing(leon.pos.x, FR.h + 0.6, leon.pos.y, ["#ff5d8f", "#ffd84a", "#7ff3ff", "#ffffff"], 30);
+    if (geschafft) { funkenRing(leon.pos.x, FR.h + 0.6, leon.pos.y, ["#ff5d8f", "#ffd84a", "#7ff3ff", "#ffffff"], 30); feiern(); }
   }
 
   // ---- Aktionsknopf: was ist in Leons Nähe? ----
@@ -2565,6 +2591,7 @@
     const [fx, fz] = FLAGGE_P();
     if (!FR.rennen && Math.hypot(p.x - fx, p.y - fz) < 0.75) return { art: "rennen", i: 0, j: 0, label: "Münz-Rennen", icon: "🏁" };
     if (FR.rennen) return null;
+    if (FA.lamboF && Math.hypot(p.x - FA.lamboF.position.x, p.y - FA.lamboF.position.z) < 0.95) return { art: "lambo", i: 0, j: 0, label: "Einsteigen", icon: "🚗" };
     const ML = window.LC_MONSTER && LC_MONSTER.debug && LC_MONSTER.debug.liste;
     if (ML) for (const m of ML) if (m && typeof m.x === "number" && Math.hypot(m.x + 0.5 - p.x, m.y + 0.5 - p.y) < 1.15) { const z = A.ziel("monster", m.x, m.y, m); if (z) return Object.assign({ art: "monster", i: m.x, j: m.y, m }, z); }
     let best = null, bd = 0.42;
@@ -2585,7 +2612,7 @@
     FR.aktionT -= dt;
     if (FR.aktionT <= 0) {
       FR.aktionT = 0.12;
-      const a = apiOffen() && !FR.fremd ? aktionSuchen() : null;
+      const a = apiOffen() && !FR.fremd && !FA.aktiv ? aktionSuchen() : null;
       const key = a ? [a.art, a.i, a.j, a.label].join("|") : "";
       if (key !== FR.aktionKey) {
         FR.aktionKey = key; FR.aktion = a;
@@ -2599,8 +2626,8 @@
       FR.marker = new THREE.Mesh(G.ebene, new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false })); FR.marker.rotation.x = -PI / 2; scene.add(FR.marker);
     }
     const a = FR.aktion;
-    FR.marker.visible = !!a && freiAktiv() && a.art !== "rennen";
-    if (a && a.art !== "rennen") {
+    FR.marker.visible = !!a && freiAktiv() && a.art !== "rennen" && a.art !== "lambo";
+    if (FR.marker.visible) {
       const s = (a.art === "monster" ? 0.8 : 1.04) + 0.05 * Math.sin(t * 6);
       FR.marker.position.set(a.art === "monster" ? a.m.x + 0.5 : a.i + 0.5, 0.035, a.art === "monster" ? a.m.y + 0.5 : a.j + 0.5); FR.marker.scale.set(s, s, 1);
     }
@@ -2609,6 +2636,7 @@
     const a = FR.aktion; if (!a || !FR.api || !FR.api.aktion || FR.fremd) return;
     FR.vel.set(0, 0); FR.ein.x = FR.ein.y = 0;
     if (a.art === "rennen") { FR.aktionKey = "neu"; FR.aktionT = 0; rennenStart(); return; }
+    if (a.art === "lambo") { FR.aktionKey = "neu"; FR.aktionT = 0; einsteigen("lambo"); return; }
     // Leon schaut zum Ziel
     const zx = (a.art === "monster" ? a.m.x : a.i) + 0.5, zz = (a.art === "monster" ? a.m.y : a.j) + 0.5;
     if (Math.hypot(zx - leon.pos.x, zz - leon.pos.y) > 0.2) leon.blick = Math.atan2(zx - leon.pos.x, zz - leon.pos.y);
@@ -2620,6 +2648,7 @@
   function umschalten(m) {
     const neu = m || (FR.modus === "folgen" ? "stadt" : "folgen");
     if (neu === FR.modus) return;
+    if (FA.aktiv) aussteigen();
     FR.modus = neu;
     fz.clear(); FR.ein.x = FR.ein.y = 0; FR.rein.x = FR.rein.y = 0; FR.tasten = {}; FR.vel.set(0, 0); stickRuhe(); FR.dashT = 0;
     if (neu === "stadt") {
@@ -2635,12 +2664,17 @@
   function freiZeigen(sofort) {
     const d = freiDom(), verdeckt = !!document.querySelector("#lcd3:not(.weg), #lc3d:not(.weg)");
     const lauf = freiAktiv() && apiOffen() && !verdeckt;
-    const key = [FR.an, FR.modus, lauf, !!FR.aktion, FR.gelernt, !!FR.fremd].join("|");
+    const fa = FA.aktiv ? FA.aktiv.art : "", boardOk = !!(FR.api && FR.api.stufe && FR.api.stufe() >= 3) && fahrzeugeOk();
+    const key = [FR.an, FR.modus, lauf, !!FR.aktion, FR.gelernt, !!FR.fremd, fa, boardOk].join("|");
     if (!sofort && key === FR.sichtbar) return;
     FR.sichtbar = key;
-    d.stick.hidden = !lauf; d.stick2.hidden = !lauf; d.sprung.hidden = !lauf; d.dash.hidden = !lauf;
-    d.aktion.hidden = !lauf || !FR.aktion || !!FR.fremd;
-    d.hinweis.hidden = !lauf || FR.gelernt;
+    const fd = fahrtDom();
+    d.stick.hidden = !lauf; d.stick2.hidden = !lauf || !!fa; d.sprung.hidden = !lauf || !!fa; d.dash.hidden = !lauf || !!fa;
+    d.aktion.hidden = !lauf || !FR.aktion || !!FR.fremd || !!fa;
+    d.hinweis.hidden = !lauf || FR.gelernt || !!fa;
+    fd.gas.hidden = fd.boost.hidden = fd.raus.hidden = !lauf || !fa;
+    fd.board.hidden = !lauf || !!fa || !boardOk || !!FR.fremd;
+    document.documentElement.classList.toggle("faehrt", !!fa);
     d.stadt.hidden = !FR.an;
     d.stadt.innerHTML = FR.modus === "folgen" ? SVG_KARTE : SVG_LEON;
     d.stadt.setAttribute("aria-label", FR.modus === "folgen" ? "Stadt-Übersicht" : "Zurück zu Leon");
@@ -2652,7 +2686,7 @@
 
   const frei = {
     setzeApi(a) { FR.api = a; FR.gelernt = !!(a && a.istGelernt && a.istGelernt()); },
-    an(v) { if (!renderer) { FR.an = false; return; } FR.an = !!v; if (FR.an) { freiDom(); FR.camNeu = true; FR.modus = "folgen"; FR.gelernt = !!(FR.api && FR.api.istGelernt && FR.api.istGelernt()); } else rennenAufraeumen(); freiZeigen(true); },
+    an(v) { if (!renderer) { FR.an = false; return; } if (!v && FA.aktiv) aussteigen(); FR.an = !!v; if (FR.an) { freiDom(); FR.camNeu = true; FR.modus = "folgen"; FR.gelernt = !!(FR.api && FR.api.istGelernt && FR.api.istGelernt()); } else rennenAufraeumen(); freiZeigen(true); },
     get bereit() { return !!renderer; },
     get aktiv() { return freiAktiv(); },
     get modus() { return FR.modus; },
@@ -2668,8 +2702,146 @@
       return { x: clamp(x, -1, 1), y: clamp(y, -1, 1), rx: FR.rein.x, ry: FR.rein.y, yaw: FR.yaw, pitch: FR.pitch };
     },
     folge(obj) { FR.folgeObj = obj || null; },
-    _FR: FR
+    // Fahrzeuge: einsteigen("lambo" | "board"), aussteigen(), fahrt → { art, tempo } oder null
+    einsteigen, aussteigen,
+    get fahrt() { return FA.aktiv ? { art: FA.aktiv.art, tempo: FA.aktiv.f.tempo, boost: FA.aktiv.f.boost } : null; },
+    get lambo() { return FA.lamboF ? { x: FA.lamboF.position.x, z: FA.lamboF.position.z, yaw: FA.lamboF.yaw } : null; },
+    _FR: FR, get _FA() { return FA; }
   };
+
+  // ---------- Fahrzeuge (js/fahrzeug3d.js): Hüseyins Lambo parkt an der Promenade, Leons Hoverboard ab Stufe 3 ----------
+  const LAMBO_P = () => [N / 2 - 2.3, N + 0.55];
+  const FA = { lambo: null, lamboF: null, schild: null, board: null, boardF: null, aktiv: null, gas: false, boost: false, weg: 0, dom: null, fig: null, hind: null, fehler: false };
+  const fahrzeugeOk = () => !!window.LC_FAHRZEUG && !FA.fehler && !!scene;
+  // Fahrzeug stößt an Häuser, Turm und den Inselrand (Wasser)
+  function kollisionFahrzeug(x, z) {
+    const r = RAND - 0.12;
+    if (x < -r || z < -r || x > N + r || z > N + r) return true;
+    const ex = Math.max(0, -x - (RAND - 0.6), x - N - (RAND - 0.6)), ez = Math.max(0, -z - (RAND - 0.6), z - N - (RAND - 0.6));
+    if (ex > 0 && ez > 0 && Math.hypot(ex, ez) > 0.5) return true;
+    for (const b of FA.hind || hindernisse(true)) if (x > b[0] - 0.06 && x < b[2] + 0.06 && z > b[1] - 0.06 && z < b[3] + 0.06) return true;
+    return false;
+  }
+  function schildModell(txt) {
+    const g = new THREE.Group();
+    const pfosten = new THREE.Mesh(zylG(8), std({ color: lin("#ffffff"), roughness: 0.5 })); pfosten.scale.set(0.02, 0.5, 0.02); pfosten.position.y = 0.25; g.add(pfosten);
+    const tx = tex(leinwand(256, 96, (c, w, h) => {
+      c.fillStyle = "#ffffff"; rundRechteck(c, 4, 4, w - 8, h - 8, 22); c.fill();
+      c.lineWidth = 7; c.strokeStyle = "#ffc531"; rundRechteck(c, 6, 6, w - 12, h - 12, 20); c.stroke();
+      c.fillStyle = "#0b7a76"; c.font = "700 34px Fredoka, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(txt, w / 2, h / 2 + 2);
+    }));
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, transparent: true })); sp.scale.set(0.62, 0.23, 1); sp.position.y = 0.6; g.add(sp);
+    return g;
+  }
+  function fahrzeugeAnlegen() {
+    if (FA.lambo || !fahrzeugeOk()) return;
+    try {
+      const [lx, lz] = LAMBO_P();
+      FA.lambo = LC_FAHRZEUG.lambo({ laenge: 1.1 }); scene.add(FA.lambo);
+      FA.lamboF = LC_FAHRZEUG.fahrer({ fahrzeug: FA.lambo, effekte: fx, boden: () => 0, kollisionTest: kollisionFahrzeug, scene });
+      FA.lamboF.setze(lx, lz, PI / 2); FA.lambo.licht(false);
+      FA.schild = schildModell("Hüseyins Lambo"); FA.schild.position.set(lx - 0.1, 0, lz + 0.42); scene.add(FA.schild);
+    } catch (e) { FA.fehler = true; FA.lambo = null; }
+  }
+  function fahrtDom() {
+    if (FA.dom) return FA.dom;
+    const el = (tag, id, html) => { const e = document.createElement(tag); e.id = id; e.innerHTML = html || ""; e.hidden = true; document.body.appendChild(e); return e; };
+    const gas = el("button", "gas", "<b>Gas</b>"), boost = el("button", "boost", "<b>Boost</b>"), raus = el("button", "aussteigen", '<span class="a-icon">🚶</span><b>Aussteigen</b>');
+    const board = el("button", "board-knopf", '<span>🛹</span><b>Board</b>');
+    const halten = (b, an) => {
+      b.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); b.classList.add("druck"); an(true); });
+      ["pointerup", "pointercancel", "pointerleave"].forEach(n => b.addEventListener(n, () => { b.classList.remove("druck"); an(false); }));
+    };
+    halten(gas, v => { FA.gas = v; }); halten(boost, v => { FA.boost = v; });
+    raus.addEventListener("click", e => { e.stopPropagation(); aussteigen(); });
+    board.addEventListener("click", e => { e.stopPropagation(); einsteigen("board"); });
+    FA.dom = { gas, boost, raus, board };
+    return FA.dom;
+  }
+  function einsteigen(art) {
+    if (FA.aktiv || !freiAktiv() || !fahrzeugeOk()) return;
+    rennenAufraeumen();
+    try {
+      if (art === "lambo") {
+        if (!FA.lambo) return;
+        FA.aktiv = { art, fz: FA.lambo, f: FA.lamboF };
+        FA.lambo.tueren(1); setTimeout(() => FA.lambo && FA.lambo.tueren(0), 700); FA.lambo.licht(true);
+        sfx("lambo");
+      } else {
+        if (!FA.board) {
+          FA.board = LC_FAHRZEUG.hoverboard({ laenge: 0.62 }); scene.add(FA.board);
+          FA.boardF = LC_FAHRZEUG.fahrer({ fahrzeug: FA.board, effekte: fx, boden: () => 0, kollisionTest: kollisionFahrzeug, scene });
+        }
+        FA.board.visible = true; FA.boardF.setze(leon.pos.x, leon.pos.y, leon.blick);
+        // Leon steigt aufs Board (die Figur wandert kurz in das Board und kommt beim Absteigen zurück)
+        const fig = leon.teile && (leon.teile.fremdObj || leon.teile.fig);
+        if (fig) { FA.fig = { fig, parent: fig.parent, pos: fig.position.clone(), rot: fig.rotation.clone(), scale: fig.scale.clone() }; FA.board.aufsteigen(fig); }
+        if (leon.teile && leon.teile.fremd && leon.teile.fremd.spiele) { leon.teile.fremd.spiele("stehen"); leon.teile.zustand = "stehen"; }
+        FA.aktiv = { art, fz: FA.board, f: FA.boardF };
+        sfx("sprung2");
+      }
+    } catch (e) { FA.aktiv = null; return; }
+    FA.weg = 0; FA.gemeldet = false; FA.gas = false; FA.boost = false;
+    FR.vel.set(0, 0); FR.dashT = 0; FR.h = 0; FR.boden = true;
+    FR.aktion = null; FR.aktionKey = "";
+    freiZeigen(true);
+  }
+  function aussteigen() {
+    const A0 = FA.aktiv; if (!A0) return;
+    const f = A0.f, yaw = f.yaw;
+    try { f.kameraZuruecksetzen(camera); } catch (e) { }
+    if (A0.art === "lambo") {
+      FA.lambo.licht(false); FA.lambo.tueren(1); setTimeout(() => FA.lambo && FA.lambo.tueren(0), 700);
+      // Leon steigt seitlich aus (wo Platz ist)
+      const lx = Math.cos(yaw), lz = -Math.sin(yaw);
+      let gesetzt = false;
+      for (const s of [0.5, -0.5, 0.75, -0.75]) { const x = f.position.x + lx * s, z = f.position.z + lz * s; if (!kollisionFahrzeug(x, z)) { leon.pos.set(x, z); gesetzt = true; break; } }
+      if (!gesetzt) leon.pos.set(f.position.x, f.position.z);
+    } else {
+      if (FA.fig) { const q = FA.fig; FA.board.aufsteigen(null); q.parent.add(q.fig); q.fig.position.copy(q.pos); q.fig.rotation.copy(q.rot); q.fig.scale.copy(q.scale); FA.fig = null; }
+      FA.board.visible = false;
+      leon.pos.set(f.position.x, f.position.z);
+    }
+    kollision(leon.pos, 0);
+    FA.aktiv = null; FA.gas = FA.boost = false;
+    FR.h = 0; FR.boden = true; FR.vy = 0; FR.unten = 0; FR.hKam = 0; leon.blick = yaw;
+    FR.yaw = yaw + PI; FR.letzteDreh = tJetzt; FR.camPos.copy(camera.position); FR.camZiel.set(leon.pos.x, 0.5, leon.pos.y);
+    FR.fovIst = 0; fovSetzen(0);
+    if (leon.obj) leon.obj.visible = true;
+    if (leon.teile) leon.teile.zustand = null;
+    freiZeigen(true); sfx("tap");
+  }
+  // pro Bild, während Leon fährt: Linker Stick lenkt (vor = Gas, zurück = Bremse), Gas-/Boost-Knopf, Tasten W/A/S/D + Umschalt
+  function fahrtSchritt(dt, t, welt) {
+    const A0 = FA.aktiv, f = A0.f;
+    let sx = FR.ein.x, sy = 0;
+    for (const k in FR.tasten) { const v = TASTEN[k]; if (v && FR.tasten[k]) { sx += v[0]; if (v[1] < 0) sy = 1; if (v[1] > 0) sy = -1; } }
+    if (FR.ein.y < -0.3) sy = Math.max(sy, Math.min(1, -FR.ein.y * 1.2));
+    if (FR.ein.y > 0.35) sy = -FR.ein.y;
+    if (FA.gas) sy = 1;
+    if (!apiOffen()) { sx = 0; sy = 0; }
+    FA.hind = hindernisse(true);
+    f.update(dt, clamp(sx, -1, 1), sy, (FA.boost || FR.tasten.shift) && apiOffen());
+    FA.hind = null;
+    leon.pos.set(f.position.x, f.position.z); FR.h = 0; FR.unten = 0;
+    FA.weg += f.tempo * dt;
+    if (A0.art === "lambo" && !FA.gemeldet && FA.weg > 4) { FA.gemeldet = true; if (FR.api && FR.api.fahrt) FR.api.fahrt("lambo"); }
+    f.kamera(camera, dt);
+    camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+    ziel.set(clamp(leon.pos.x, -0.4, N + 0.4), 0, clamp(leon.pos.y, -0.4, N + 0.4)); blick.copy(ziel);
+    blendeUpdate(dt, [], null);
+    muenzenUpdate(dt, t, welt);
+    const d = freiDom(); if (d.speed.classList.contains("an")) d.speed.classList.remove("an");
+    // Leon auf dem Board: Figur weiter animieren
+    if (A0.art === "board" && leon.teile && leon.teile.fremd && leon.teile.fremd.update) { try { leon.teile.fremd.update(dt); } catch (e) { } }
+  }
+  function fahrzeugeUpdate(dt) {
+    if (!FA.lambo) fahrzeugeAnlegen();
+    if (FA.lambo && !(FA.aktiv && FA.aktiv.art === "lambo")) { try { FA.lambo.update(dt); } catch (e) { } }
+    if (FA.schild && FA.lamboF) {   // Schild nur, solange der Lambo auf seinem Platz steht
+      const [lx, lz] = LAMBO_P(); FA.schild.visible = Math.hypot(FA.lamboF.position.x - lx, FA.lamboF.position.z - lz) < 0.6;
+    }
+  }
 
   // ---------- Sandmonster und Sandfreunde als echte 3D-Figuren (LC_MODELLE.monster) ----------
   // Es gibt höchstens so viele Figuren, wie es gerade Monster gibt (Sandfreunde: die nächsten MON_FREUNDE_MAX).
@@ -2800,7 +2972,9 @@
     if (!renderer) return alt.szene(welt, t, extras);
     extras = extras || {};
     frame++;
-    const dt = Math.min(0.05, Math.max(0, t - tAlt)); tAlt = t; tJetzt = t; dtF = dt;
+    let dt = Math.min(0.05, Math.max(0, t - tAlt)); tAlt = t; tJetzt = t;
+    if (fx) { try { dt = fx.update(dt); } catch (e) { } }   // Zeitlupe der Effekte wirkt auf die 3D-Welt
+    dtF = dt;
     if (!aufgebaut) { aufbauen(welt); groesse(cv2); }
     // Overlay leeren
     ctx2.save(); ctx2.setTransform(1, 0, 0, 1, 0, 0); ctx2.clearRect(0, 0, cv2.width, cv2.height); ctx2.restore();
@@ -2827,6 +3001,7 @@
     });
     for (const [id, rec] of geb) if (rec.used !== frame) { entsorgen(rec); geb.delete(id); schattenNeu = true; }
     inselLeben(extras, dt, t);
+    if (FR.an) fahrzeugeUpdate(dt);
     markierungen(extras, t);
     leonUpdate(dt, t);
     if (FR.an) freiZeigen(false);
@@ -2841,7 +3016,7 @@
     // Einhängepunkt: Update pro Bild (z. B. Effekte, Fahrzeuge)
     for (const f of haken.update) { try { f(dt, t); } catch (e) { if (!f.fehler) { f.fehler = true; console.warn("3D-Haken:", e && e.message); } } }
     if (!document.hidden && !verlorenKontext && !verdeckt) {
-      try { if (haken.render) haken.render(renderer, scene, camera, dt); else renderer.render(scene, camera); renderZaehler++; }
+      try { if (haken.render) haken.render(renderer, scene, camera, dt); else if (fx) fx.render(dt); else renderer.render(scene, camera); renderZaehler++; }
       catch (e) { if (!szene.fehler) { szene.fehler = true; console.warn("3D-Zeichnen:", e && e.message); } }   // Spielschleife darf nie sterben
     }
     if (verdeckt) messStart = 0; else leistung(performance.now());
@@ -2851,10 +3026,17 @@
   Object.assign(R, {
     init, groesse, szene, iso, feldAn, zentriere, cam, zeichneGebaeude, zeichneTurm, kran, th, tw,
     pick, pan: (dx, dy) => schiebe(dx, dy), panEnde, flugZu: (x, y, z) => { if (freiAktiv()) umschalten("stadt"); flugZu(x + 0.5, y + 0.5, z); }, ist3d: true, frei,
-    setzePR, info: () => ({ fps: Math.round(fpsJetzt), fpsLog: fpsLog.slice(), pr: PR, drawCalls: renderer ? renderer.info.render.calls : 0, dreiecke: renderer ? renderer.info.render.triangles : 0, geometrien: renderer ? renderer.info.memory.geometries : 0, texturen: renderer ? renderer.info.memory.textures : 0 }),
+    setzePR, info: () => ({ fps: Math.round(fpsJetzt), fpsLog: fpsLog.slice(), pr: PR, drawCalls: renderer ? renderer.info.render.calls : 0, dreiecke: renderer ? renderer.info.render.triangles : 0, geometrien: renderer ? renderer.info.memory.geometries : 0, texturen: renderer ? renderer.info.memory.textures : 0, effekte: fx ? (() => { try { return fx.info(); } catch (e) { return null; } })() : null }),
     debugZeit: null, leon, _szene: () => scene, _renderZaehler: () => renderZaehler
   });
   // Sandmonster zeichnet die 3D-Szene selbst (dann malt monster.js keine 2D-Bilder darüber)
+  // Feiern: Konfetti und kurze Zeitlupe (nur mit Effekt-Modul)
+  function feiern() {
+    if (!fx || !renderer) return;
+    try { fx.partikel("konfetti", new THREE.Vector3(leon.pos.x, FR.h + 1.2, leon.pos.y), { menge: 1 }); fx.slowmo(0.35, 1.4); } catch (e) { }
+  }
+  R.feiern = feiern;
+  Object.defineProperty(R, "fx", { get() { return fx; }, configurable: true });
   R.three = { get renderer() { return renderer; }, get scene() { return scene; }, get camera() { return camera; }, get leon() { return leon.obj; }, get THREE() { return window.THREE; } };
   R.haken = hakenApi;
   Object.defineProperty(R, "monster3d", { get() { return !!renderer && !!scene && monsterModelleOk(); }, configurable: true });

@@ -159,7 +159,7 @@
 
   // ---------- Effekte ----------
   function burst(x, y, n, farben) { for (let i = 0; i < n; i++) { const a = Math.random() * 7, v = 60 + Math.random() * 160; fx.push({ typ: "punkt", x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 80, l: 1, c: farben[i % farben.length], r: 2.5 + Math.random() * 3 }); } }
-  function konfetti() { A.sfx("konfetti"); for (let i = 0; i < 6; i++) setTimeout(() => burst(R.W * (0.15 + 0.7 * Math.random()), R.H * 0.3, 30, ["#ff5d8f", "#ffd166", "#16b5b0", "#7be08a", "#ffffff"]), i * 150); }
+  function konfetti() { if (R.feiern) R.feiern(); A.sfx("konfetti"); for (let i = 0; i < 6; i++) setTimeout(() => burst(R.W * (0.15 + 0.7 * Math.random()), R.H * 0.3, 30, ["#ff5d8f", "#ffd166", "#16b5b0", "#7be08a", "#ffffff"]), i * 150); }
   let wackeln = 0;
 
   // ---------- Blätter ----------
@@ -236,7 +236,7 @@
     { typ: "sammeln", von: "hueseyin", ziele: [80, 150, 300, 600], text: n => `Sammle ${fmt(n)} Münzen von deinen Gebäuden ein.` },
     { typ: "rechnen", von: "bauleiter", ziele: [1, 2, 3], text: n => n === 1 ? "Beantworte eine Bauleiter-Frage richtig." : `Beantworte ${n} Bauleiter-Fragen richtig.` },
     { typ: "ausbauen", von: "bauleiter", ziele: [1, 2], text: n => n === 1 ? "Bau ein Gebäude aus." : `Bau ${n} Gebäude aus.`, ab: 2 },
-    { typ: "lambo", von: "hueseyin", ziele: [1], text: () => "Finde meinen Lambo und tipp ihn an, wenn er vorbeifährt!" },
+    { typ: "lambo", von: "hueseyin", ziele: [1], text: () => R.frei && R.frei.bereit ? "Mein Lambo parkt an der Promenade – steig ein und fahr eine Runde!" : "Finde meinen Lambo und tipp ihn an, wenn er vorbeifährt!" },
     { typ: "monster", von: "yagmur", ziele: [1, 2], text: n => n === 1 ? "Entzaubere ein Sandmonster." : `Entzaubere ${n} Sandmonster.`, ab: 2, bausteine: n => 2 + n }
   ];
   function auftraegeAuffuellen() {
@@ -598,6 +598,13 @@
     },
     // Münz-Rennen (Ringe in 60 s): Belohnung und Bestzeit
     rennenBest: () => (S && S.rennenBest) || null,
+    stufe: () => (S && S.stufe) || 1,
+    // eine Fahrt mit Hüseyins Lambo zählt für den Auftrag "lambo"
+    fahrt: art => {
+      if (!S || art !== "lambo") return;
+      ereignis("lambo", 1);
+      if (!S.lamboGefahren) { S.lamboGefahren = 1; dirty = true; sprich("hueseyin", "Wow, du fährst meinen Lambo! Pass gut auf ihn auf, Chef! 😎", 5000); }
+    },
     rennenEnde: ({ geschafft, zeit, ringe, gesamt }) => {
       if (!S) return null;
       let lohn = geschafft ? 15 + S.stufe * 2 : ringe * 2, neu = false;

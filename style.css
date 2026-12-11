@@ -323,3 +323,22 @@ html.lc3d #lauf-hinweis{left:calc(16px + env(safe-area-inset-left));bottom:calc(
   html.lc3d #lauf-hinweis{bottom:220px}
   html.lc3d #toast{font-size:15px}
 }
+
+/* ---------- Fahren: Lambo und Hoverboard ---------- */
+#gas,#boost,#aussteigen,#board-knopf{position:fixed;z-index:9;border:3px solid #fff;color:#fff;font:700 17px Fredoka,system-ui;touch-action:none;box-shadow:0 5px 0 rgba(6,59,58,.3),0 8px 18px rgba(6,59,58,.25)}
+#gas[hidden],#boost[hidden],#aussteigen[hidden],#board-knopf[hidden]{display:none}
+#gas{right:calc(16px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));width:86px;height:86px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#a6f5a0,#2fae5a 65%,#1f8a45);font-size:20px}
+#boost{right:calc(36px + env(safe-area-inset-right));bottom:calc(118px + env(safe-area-inset-bottom));width:66px;height:66px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffd1ea,#ff6fb5 60%,#e0336b);font-size:15px}
+#aussteigen{right:calc(116px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:6px;height:50px;padding:0 16px 0 10px;border-radius:25px;background:linear-gradient(135deg,#3fe0d8,#0b9f99)}
+#aussteigen .a-icon{font-size:20px}
+#board-knopf{left:calc(14px + env(safe-area-inset-left));top:calc(58px + env(safe-area-inset-top));display:flex;align-items:center;gap:6px;height:46px;padding:0 14px 0 10px;border-radius:23px;background:linear-gradient(135deg,#7ff3ff,#16b5b0)}
+#board-knopf span{font-size:20px}
+#gas.druck,#boost.druck{transform:translateY(3px) scale(.93)}
+#aussteigen:active,#board-knopf:active{transform:translateY(3px) scale(.96)}
+html.faehrt #lauf-hinweis{display:none!important}
+@media (min-height:600px){
+  #gas{width:104px;height:104px;right:24px;bottom:24px}
+  #boost{width:78px;height:78px;right:48px;bottom:150px}
+  #aussteigen{right:150px;bottom:40px;height:58px;font-size:19px}
+  #board-knopf{top:72px}
+}
