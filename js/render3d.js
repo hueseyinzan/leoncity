@@ -1488,6 +1488,7 @@
     });
     if (lamboRing && !autos.some(a => a.lambo)) lamboRing.visible = false;
     volkUpdate(dt, t);
+    monsterUpdate(dt, t);
   }
 
   // ---------- Menschen: bummeln, stehen vor Läden, spielen, joggen, bauen, winken Leon zu ----------
@@ -2027,7 +2028,15 @@
     FR.ray.set(FR.camZiel, kamDir); FR.ray.near = 0.05; FR.ray.far = d + 0.3;
     const hits = pickListe.length ? FR.ray.intersectObjects(pickListe, true) : [];
     let eng = false;
-    for (const h of hits) { if (h.object.visible === false) continue; d = Math.max(0.6, h.distance - 0.3); eng = true; break; }
+    for (const h of hits) {
+      if (h.object.visible === false) continue;
+      // Häuser werden durchsichtig: dort rückt die Kamera nur bis auf 1,8 heran, Turm und Gerüst bleiben fest (voll heranrücken)
+      let o = h.object; while (o && pickListe.indexOf(o) < 0) o = o.parent;
+      const haus = !!o && !(turmRec && o === turmRec.halter);
+      d = Math.max(haus ? Math.min(d, 1.8) : 0.6, h.distance - 0.3); eng = true; break;
+    }
+    // zusätzlich: Häuser auf der Sichtlinie (bis zur Wunsch-Entfernung) halbdurchsichtig
+    blendeUpdate(dt, hits.filter(h => h.object.visible !== false && h.distance < FR.distIst + 0.2));
     kamTmp.copy(FR.camZiel).addScaledVector(kamDir, d);
     if (kamTmp.y < 0.3) kamTmp.y = 0.3;
     const kk = eng && FR.camPos.distanceTo(FR.camZiel) > d ? 1 - Math.exp(-dt * 25) : 1 - Math.exp(-dt * 8);
@@ -2203,6 +2212,123 @@
     _FR: FR
   };
 
+  // ---------- Sandmonster und Sandfreunde als echte 3D-Figuren (LC_MODELLE.monster) ----------
+  // Es gibt höchstens so viele Figuren, wie es gerade Monster gibt (Sandfreunde: die nächsten MON_FREUNDE_MAX).
+  const MON_HOEHE = 0.72 * 1.3, MON_FREUNDE_MAX = 6;
+  const monRecs = new Map();   // Monster- oder Freund-Objekt -> { obj, s, x, z, zeit, ... }
+  let monHoeheEinheit = 0, monFehler = false;
+  const monsterModelleOk = () => !!(window.LC_MODELLE && LC_MODELLE.monster) && !monFehler;
+  function monNeu(freund, acc) {
+    const obj = LC_MODELLE.monster({ verzaubert: !freund, acc: acc || "", huegel: !freund, srgb: true });
+    if (!monHoeheEinheit) { obj.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(obj); monHoeheEinheit = Math.max(0.3, b.max.y - Math.max(0, b.min.y)) || 1.2; }
+    const s = MON_HOEHE / monHoeheEinheit * (freund ? 0.75 : 1);
+    obj.scale.setScalar(s);
+    obj.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+    if (obj.huegel) obj.huegel(!freund);
+    if (freund && obj.verzaubert) obj.verzaubert(false);
+    scene.add(obj);
+    return { obj, s, freund, x: 0, z: 0, blick: 0, idleT: 2 + Math.random() * 3, weg: -1 };
+  }
+  function monWeg(rec) { scene.remove(rec.obj); try { rec.obj.dispose && rec.obj.dispose(); } catch (e) { } }
+  function monsterUpdate(dt, t) {
+    if (!monsterModelleOk()) return;
+    const LM = window.LC_MONSTER, D = LM && LM.debug;
+    const liste = (D && D.liste) || [], walker = (D && D.walker) || [];
+    const lebend = new Set();
+    try {
+      // Sandfreunde: nur die nächsten paar zur Kamera-Mitte
+      const mx = FR.an && freiAktiv() ? leon.pos.x : ziel.x, mz = FR.an && freiAktiv() ? leon.pos.y : ziel.z;
+      const freunde = walker.filter(w => w && typeof w.x === "number")
+        .sort((a, b) => Math.hypot(a.x - mx, a.y - mz) - Math.hypot(b.x - mx, b.y - mz)).slice(0, MON_FREUNDE_MAX);
+      const figuren = liste.filter(m => m && typeof m.x === "number").map(m => ({ m, freund: false, x: m.x + 0.5, z: m.y + 0.5 }))
+        .concat(freunde.map(w => ({ m: w, freund: true, x: w.x, z: w.y })));
+      for (const f of figuren) {
+        lebend.add(f.m);
+        let rec = monRecs.get(f.m);
+        if (!rec) {
+          rec = monNeu(f.freund, f.m.acc); monRecs.set(f.m, rec);
+          rec.x = f.x; rec.z = f.z; rec.feld = f.m.x + "," + f.m.y;
+          if (!f.freund) rec.obj.spiele("auftauchen", { neu: true });
+        }
+        const o = rec.obj;
+        if (!f.freund) {
+          // umgezogen: wieder aus dem Sand buddeln
+          const feld = f.m.x + "," + f.m.y;
+          if (feld !== rec.feld) { rec.feld = feld; rec.x = f.x; rec.z = f.z; o.spiele("auftauchen", { neu: true }); }
+          const a = o.anim;
+          if (a.name === "auftauchen" && a.t > 1.7) o.spiele("sitzen");
+          // leichte Idle-Bewegung: ab und zu wackeln oder kichern
+          if (a.name === "sitzen") { rec.idleT -= dt; if (rec.idleT <= 0) { rec.idleT = 3 + Math.random() * 4; o.spiele(Math.random() < 0.6 ? "wackeln" : "kichern", { neu: true }); } }
+          else if ((a.name === "wackeln" && a.t > 1.2) || (a.name === "kichern" && a.t > 1.0)) { o.spiele("sitzen"); o.gesicht && o.gesicht(); }
+        } else {
+          // Sandfreund läuft: hüpfen, steht er (winkt): jubeln
+          const dx = f.x - rec.x, dz = f.z - rec.z, v = Math.hypot(dx, dz) / Math.max(dt, 1e-3);
+          if (Math.hypot(dx, dz) > 1e-4) rec.blick = Math.atan2(dx, dz);
+          o.spiele(f.m.winken > 0 ? "jubeln" : v > 0.05 ? "huepfen" : "sitzen", { tempo: 0.9 });
+          rec.x = f.x; rec.z = f.z;
+        }
+        // Blickrichtung: zu Leon, wenn er nah ist, sonst Richtung Kamera
+        let soll;
+        const lx = leon.pos.x - f.x, lz = leon.pos.y - f.z;
+        if (Math.hypot(lx, lz) < 2.2) soll = Math.atan2(lx, lz);
+        else if (f.freund) soll = rec.blick;
+        else soll = Math.atan2(camera.position.x - f.x, camera.position.z - f.z);
+        let dd = soll - o.rotation.y; dd = Math.atan2(Math.sin(dd), Math.cos(dd));
+        o.rotation.y += dd * Math.min(1, dt * 4);
+        o.position.set(f.x, 0.01, f.z);
+        o.visible = true;
+        o.update(dt);
+      }
+      // Verschwundene Monster: kurz entzaubern (Glitzer), dann weg. Verschwundene Freunde sofort weg.
+      for (const [m, rec] of monRecs) {
+        if (lebend.has(m)) continue;
+        if (rec.freund) { monWeg(rec); monRecs.delete(m); continue; }
+        if (rec.weg < 0) { rec.weg = 0; rec.obj.spiele("entzaubern", { neu: true }); }
+        rec.weg += dt; rec.obj.update(dt);
+        if (rec.weg > 2.4) { monWeg(rec); monRecs.delete(m); }
+      }
+    } catch (e) { monFehler = true; console.warn("3D-Monster:", e && e.message); for (const [m, rec] of monRecs) monWeg(rec); monRecs.clear(); }
+  }
+
+  // ---------- Häuser zwischen Kamera und Leon durchsichtig machen ----------
+  // Materialien werden pro Mesh geklont (geteilte Materialien dürfen nicht verändert werden) und danach zurückgesetzt.
+  const blendeRecs = new Map();   // halter -> { k, soll }
+  const BLENDE_MIN = 0.35;
+  function blendeSetzen(halter, k) {
+    halter.traverse(o => {
+      if (!o.isMesh && !o.isInstancedMesh) return;
+      const ud = o.userData;
+      if (k >= 0.999) {
+        if (ud.blendeOrig) { const kl = o.material; o.material = ud.blendeOrig; ud.blendeOrig = null; (Array.isArray(kl) ? kl : [kl]).forEach(m => m && m.dispose()); }
+        return;
+      }
+      if (!ud.blendeOrig) {
+        ud.blendeOrig = o.material;
+        const kl = m => { const c = m.clone(); c.transparent = true; c.depthWrite = false; return c; };
+        o.material = Array.isArray(o.material) ? o.material.map(kl) : kl(o.material);
+      }
+      const orig = ud.blendeOrig;
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach((m, i) => { const om = Array.isArray(orig) ? orig[i] : orig; m.opacity = (om && om.transparent ? om.opacity : 1) * k; });
+    });
+  }
+  function blendeUpdate(dt, treffer) {
+    const soll = new Set();
+    for (const h of treffer) {
+      let o = h.object; while (o && pickListe.indexOf(o) < 0) o = o.parent;
+      if (!o || (turmRec && o === turmRec.halter)) continue;
+      soll.add(o);
+    }
+    soll.forEach(h => { if (!blendeRecs.has(h)) blendeRecs.set(h, { k: 1 }); });
+    for (const [h, r] of blendeRecs) {
+      const weg = pickListe.indexOf(h) < 0;
+      const ziel = soll.has(h) && !weg ? BLENDE_MIN : 1;
+      r.k += (ziel - r.k) * Math.min(1, dt * 8); if (Math.abs(ziel - r.k) < 0.02) r.k = ziel;
+      blendeSetzen(h, r.k);
+      if (r.k >= 0.999) blendeRecs.delete(h);
+    }
+  }
+  function blendeAlleZurueck() { for (const [h] of blendeRecs) blendeSetzen(h, 1); blendeRecs.clear(); }
+
   // ---------- Szene pro Bild ----------
   function szene(welt, t, extras) {
     if (!renderer) return alt.szene(welt, t, extras);
@@ -2212,7 +2338,7 @@
     if (!aufgebaut) { aufbauen(welt); groesse(cv2); }
     // Overlay leeren
     ctx2.save(); ctx2.setTransform(1, 0, 0, 1, 0, 0); ctx2.clearRect(0, 0, cv2.width, cv2.height); ctx2.restore();
-    if (freiAktiv()) freiSchritt(dt, t, welt); else { FR.camNeu = true; kameraUpdate(dt); }
+    if (freiAktiv()) freiSchritt(dt, t, welt); else { FR.camNeu = true; if (blendeRecs.size) blendeAlleZurueck(); kameraUpdate(dt); }
     massNeu();
     // Boden (nur bei Änderung neu malen)
     let maske = "";
@@ -2259,6 +2385,8 @@
     setzePR, info: () => ({ fps: Math.round(fpsJetzt), fpsLog: fpsLog.slice(), pr: PR, drawCalls: renderer ? renderer.info.render.calls : 0, dreiecke: renderer ? renderer.info.render.triangles : 0, geometrien: renderer ? renderer.info.memory.geometries : 0, texturen: renderer ? renderer.info.memory.textures : 0 }),
     debugZeit: null, leon, _szene: () => scene, _renderZaehler: () => renderZaehler
   });
+  // Sandmonster zeichnet die 3D-Szene selbst (dann malt monster.js keine 2D-Bilder darüber)
+  Object.defineProperty(R, "monster3d", { get() { return !!renderer && !!scene && monsterModelleOk(); }, configurable: true });
   Object.defineProperty(R, "ctx", { get() { return ctx2 || (alt.ctx); }, configurable: true });
   Object.defineProperty(R, "W", { get() { return W; }, configurable: true });
   Object.defineProperty(R, "H", { get() { return H; }, configurable: true });

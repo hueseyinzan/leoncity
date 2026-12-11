@@ -243,6 +243,13 @@
       osc.stop(t + dauer + 0.05); osc2.stop(t + dauer + 0.05);
       rauschen(c, d, mitte - 0.3, { ftype: "bandpass", freq: 800, freqTo: 400, q: 0.7, vol: 0.08, attack: 0.25, dur: 0.6 });
     },
+    hupe: function (c, d, t) {
+      // freundliches Doppel-Hupen (tüt-tüt)
+      [0, 0.2].forEach(function (o) {
+        ton(c, d, t + o, 415, { type: "square", vol: 0.1, attack: 0.01, hold: 0.09, dur: 0.06, filter: { freq: 1800 } });
+        ton(c, d, t + o, 523, { type: "square", vol: 0.08, attack: 0.01, hold: 0.09, dur: 0.06, filter: { freq: 1800 } });
+      });
+    },
     turm: function (c, d, t) {
       // epische Fanfare mit Pauken
       for (var r = 0; r < 8; r++) pauke(c, d, t + r * 0.06, 38, 0.08 + r * 0.03);

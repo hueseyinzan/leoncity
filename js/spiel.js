@@ -13,6 +13,13 @@
   let code = null, S = null, dirty = false, t = 0, last = 0, nacht = 0, letzteSicherung = 0;
   const lastTops = {}, popAt = {};
   let auswahl = null, fx = [], pops = [], coinsAnStellen = [], lambo = null, naechsterLambo = 25, naechsterTipp = 90;
+  let autoSpuren = null;
+  const AUTO_SPUREN = [
+    { quer: true, lage: 4.3, dir: 1, v: 0.5, ab: 0, farbe: "ff5d5d" },
+    { quer: false, lage: 4.7, dir: 1, v: 0.4, ab: 5, farbe: "ffffff" },
+    { quer: true, lage: 4.7, dir: -1, v: 0.45, ab: 3, farbe: "ffd166" },
+    { quer: false, lage: 4.3, dir: -1, v: 0.35, ab: 1, farbe: "5fa8d3" }
+  ];
   const leute = Array.from({ length: 12 }, (_, i) => ({ quer: i % 2 === 0, s: (i * 0.83) % N, v: (0.25 + (i % 4) * 0.07) * (i % 3 ? 1 : -1), spur: i % 2 ? 4.2 : 4.8, farbe: ["ff5d8f", "16b5b0", "ffd166", "5fa8d3", "7be08a", "ff8a5c"][i % 6] }));
 
   // ---------- Welt ----------
@@ -483,24 +490,37 @@
       }
       naechsterLambo -= dt;
       if (!lambo && naechsterLambo <= 0) { lambo = { s: -1, quer: Math.random() < 0.5 }; naechsterLambo = 40 + Math.random() * 40; A.sfx("lambo"); }
-      if (lambo) { lambo.s += dt * 1.4; if (lambo.quer) { lambo.x = lambo.s; lambo.y = 4.5; } else { lambo.x = 4.5; lambo.y = lambo.s; } if (lambo.s > N + 1) lambo = null; }
+      if (lambo) { const lb = R.frei && R.frei.aktiv ? R.frei.pos() : null, lv = lb ? ((lambo.quer ? lb.x : lb.y) - lambo.s) : 9, ls = lb ? Math.abs((lambo.quer ? lb.y : lb.x) - 4.5) : 9;
+        const lk = ls < 0.36 && lv > -0.1 && lv < 1.2 ? Math.max(0, Math.min(1, (lv - 0.5) / 0.6)) : 1; lambo.k = (lambo.k == null ? 1 : lambo.k); lambo.k += (lk - lambo.k) * Math.min(1, dt * (lk < lambo.k ? 8 : 1.5));
+        if (lk < 0.6 && !(lambo.hupe > 0)) { lambo.hupe = 4; A.sfx("hupe"); } lambo.hupe = (lambo.hupe || 0) - dt;
+        lambo.s += dt * 1.4 * lambo.k; if (lambo.quer) { lambo.x = lambo.s; lambo.y = 4.5; } else { lambo.x = 4.5; lambo.y = lambo.s; } if (lambo.s > N + 1) lambo = null; }
       naechsterTipp -= dt;
       if (naechsterTipp <= 0) { naechsterTipp = 150; if ($("#blatt").hidden && $("#mathe").hidden && S.tut >= 4) sprich("yagmur", D.tipps[(S.tipp = ((S.tipp || 0) + 1)) % D.tipps.length], 5000); }
 
       leute.forEach(p => { p.s += p.v * dt; if (p.s > N) p.s = 0; if (p.s < 0) p.s = N; if (p.quer) { p.x = p.s; p.y = p.spur; } else { p.x = p.spur; p.y = p.s; } });
-      const autos = [
-        { x: ((t * 0.5) % (N + 2)) - 1, y: 4.3, farbe: "ff5d5d" },
-        { x: 4.7, y: ((t * 0.4 + 5) % (N + 2)) - 1, farbe: "ffffff" },
-        { x: N - ((t * 0.45 + 3) % (N + 2)), y: 4.7, farbe: "ffd166" },
-        { x: 4.3, y: N - ((t * 0.35 + 1) % (N + 2)), farbe: "5fa8d3" }
-      ];
+      // Autos fahren ihre Runde; steht Leon (Lauf-Modus) auf der Spur, bremsen sie vor ihm und hupen kurz
+      if (!autoSpuren) autoSpuren = AUTO_SPUREN.map(a => Object.assign({ s: (t * a.v + a.ab) % (N + 2), k: 1, hupe: 0 }, a));
+      const lp = R.frei && R.frei.aktiv ? R.frei.pos() : null;
+      const bremse = (quer, lage, pos, dir) => {
+        if (!lp) return 1;
+        const seit = Math.abs(quer ? lp.y - lage : lp.x - lage), vor = ((quer ? lp.x : lp.y) - pos) * dir;
+        return seit < 0.34 && vor > -0.1 && vor < 1.1 ? Math.max(0, Math.min(1, (vor - 0.45) / 0.55)) : 1;
+      };
+      const autos = autoSpuren.map(a => {
+        const pos = a.dir > 0 ? a.s - 1 : N - a.s, b = bremse(a.quer, a.lage, pos, a.dir);
+        a.k += (b - a.k) * Math.min(1, dt * (b < a.k ? 8 : 1.5));
+        a.hupe -= dt; if (b < 0.6 && a.hupe <= 0) { a.hupe = 4; A.sfx("hupe"); }
+        a.s = (a.s + dt * a.v * a.k) % (N + 2);
+        const p = a.dir > 0 ? a.s - 1 : N - a.s;
+        return a.quer ? { x: p, y: a.lage, farbe: a.farbe } : { x: a.lage, y: p, farbe: a.farbe };
+      });
       if (lambo) autos.push({ x: lambo.x, y: lambo.y, farbe: "26272b", lambo: true });
 
       const ctx = R.ctx;
       ctx.save();
       if (wackeln > 0) { wackeln -= dt; ctx.translate((Math.random() - 0.5) * 6 * wackeln * 4, (Math.random() - 0.5) * 6 * wackeln * 4); }
       R.szene(welt, t, { auswahl, autos, leute: leute.filter(p => !welt.gesperrt(Math.floor(p.x), Math.floor(p.y))), nacht, hinweisFeld: tutorialFeld() });
-      if (window.LC_MONSTER) { window.LC_MONSTER.update(dt); window.LC_MONSTER.zeichne(ctx); }
+      if (window.LC_MONSTER) { window.LC_MONSTER.update(dt); if (!R.monster3d) window.LC_MONSTER.zeichne(ctx); }
       coinsAnStellen = [];
       welt.gebaeude().forEach(o => { const g = o.turm ? S.turm : S.felder[o.x + "," + o.y]; const k = fortschritt(g); if (k !== null) R.kran(o.x, o.y, t, k); });
       Object.entries(S.felder).forEach(([k, g]) => {
@@ -615,7 +635,7 @@
     if (FIG.leon) { $("#avatar").innerHTML = FIG.leon.svg; $("#start-leon").innerHTML = FIG.leon.svg; }
     zeigeStart();
     requestAnimationFrame(schleife);
-    window.LC_DEBUG = { get S() { return S; }, plusMuenzen: n => plusMuenzen(n), zeit: x => { t = x; } };
+    window.LC_DEBUG = { get S() { return S; }, plusMuenzen: n => plusMuenzen(n), zeit: x => { t = x; }, get autos() { return autoSpuren; } };
   }
   document.fonts && document.fonts.ready ? document.fonts.ready.then(los) : los();
 })();
