@@ -1319,6 +1319,30 @@
     return k.nurGeo();
   }
   const palmenPos = [], lampenPos = [];
+  let palmenIM = null, palmenK = [];
+  // Palmen zwischen Kamera und Leon (oder Fahrzeug) klappen sanft klein, damit sie nicht die Sicht versperren
+  function palmenAusweichen(dt) {
+    if (!palmenIM || !camera) return;
+    const fo = FR.folgeObj, an = FR.an && FR.modus === "folgen";
+    const zx = fo ? fo.position.x : leon.pos.x, zz = fo ? fo.position.z : leon.pos.y;
+    const cx = camera.position.x, cz = camera.position.z, vx = zx - cx, vz = zz - cz, l2 = vx * vx + vz * vz || 1;
+    let neu = false;
+    for (let i = 0; i < palmenPos.length; i++) {
+      const [x, z, s] = palmenPos[i];
+      let ziel = 1;
+      if (an && Math.abs(x - cx) < 4 && Math.abs(z - cz) < 4) {
+        const u = Math.max(0, Math.min(1, ((x - cx) * vx + (z - cz) * vz) / l2));
+        const d = Math.hypot(cx + vx * u - x, cz + vz * u - z);
+        if (d < 0.42 * s && u < 0.85) ziel = 0.18;
+      }
+      const k = palmenK[i];
+      if (k === ziel) continue;
+      let k2 = k + (ziel - k) * Math.min(1, dt * 7); if (Math.abs(ziel - k2) < 0.01) k2 = ziel;
+      palmenK[i] = k2; neu = true;
+      palmenIM.setMatrixAt(i, mx(x, 0, z, s * (0.5 + 0.5 * k2), s * k2, s * (0.5 + 0.5 * k2), 0, (x * 3.7 + z * 1.3) % TAU));
+    }
+    if (neu) palmenIM.instanceMatrix.needsUpdate = true;
+  }
   function marinaBauen() {
     jachtGeo = jachtGeometrie();
     const parken = [], rz = rng(9);
@@ -1383,6 +1407,7 @@
     const pm = new THREE.InstancedMesh(G.palme, M.vc, palmenPos.length);
     palmenPos.forEach(([x, z, s], i) => pm.setMatrixAt(i, mx(x, 0, z, s, s, s, 0, (x * 3.7 + z * 1.3) % TAU)));
     pm.castShadow = true; pm.receiveShadow = true; scene.add(pm);
+    palmenIM = pm; palmenK = palmenPos.map(() => 1);
     // Laternen entlang der Straßen auf der Insel
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
       if (!welt.strasse(i, j)) continue;
@@ -1971,12 +1996,14 @@
       if (TASTEN[k] === undefined && k !== " " && k !== "e" && k !== "q" && k !== "f") return;
       if (!freiAktiv() || !apiOffen()) return;
       e.preventDefault();
+      // Leertaste darf keinen gerade fokussierten Knopf mit auslösen
+      const fo = document.activeElement; if (fo && fo !== document.body && fo.tagName === "BUTTON") fo.blur();
       if (k === " ") { if (!e.repeat) { if (FR.fremd) { if (FR.fremd.knopf) FR.fremd.knopf("springen"); } else springen(); } }
       else if (k === "e") { if (!e.repeat) { if (FR.fremd) { if (FR.fremd.knopf) FR.fremd.knopf("sprint"); } else sprintStoss(); } }
       else if (k === "f") { if (!e.repeat) aktionAusfuehren(); }
       else FR.tasten[k] = true;
     });
-    addEventListener("keyup", e => { const k = (e.key || "").toLowerCase(); if (k === "shift") FR.tasten.shift = false; else delete FR.tasten[k]; });
+    addEventListener("keyup", e => { const k = (e.key || "").toLowerCase(); if (k === " " && freiAktiv() && apiOffen() && !/INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || "")) e.preventDefault(); if (k === "shift") FR.tasten.shift = false; else delete FR.tasten[k]; });
     addEventListener("blur", () => { FR.tasten = {}; });
   }
 
@@ -3006,6 +3033,7 @@
     leonUpdate(dt, t);
     if (FR.an) freiZeigen(false);
     turmBlende(dt);
+    try { palmenAusweichen(dt); } catch (e) { }
     try { monsterHinweis(t); } catch (e) { }
     ups.forEach(f => f(dt, t));
     effekteUpdate(t);

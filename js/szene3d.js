@@ -879,7 +879,7 @@
       const sep = Math.abs((L.x - M.x) * rx + (L.z - M.z) * rz);
       const vf = cam.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * cam.aspect);
       const hw = (sep / 2 + (o.rand || 0.85)) * 1.12 / (o.breite || 1);
-      const d = Math.max(hw / Math.tan(hf), (o.hh || 1.25) / Math.tan(vf), o.min || 3);
+      const d = Math.min(Math.max(hw / Math.tan(hf), (o.hh || 1.25) / Math.tan(vf), o.min || 3), o.max || 99);
       z.set((L.x + M.x) / 2, o.y || 0.8, (L.z + M.z) / 2);
       p.set(z.x + Math.sin(a) * Math.cos(el) * d, z.y + Math.sin(el) * d, z.z + Math.cos(a) * Math.cos(el) * d);
       p.y = Math.max(p.y, B.welt.hoehe(p.x, p.z) + 0.5);
@@ -1036,6 +1036,7 @@
       }
       kristall.position.set(x, welt.hoehe(x, z), z); kristall.visible = true; kristallDa = true; kristallZahl++;
       B.glitzerBurst(new THREE.Vector3(x, 0.8, z), 24, ["#7ff3ff", "#ffffff", "#c9a6ff"], 1.0, 0.1); sfx("geheim");
+      if (kristallZahl === 1) hinweis("Hol dir den leuchtenden Kristall!", 3, "kristall");
     }
     function kristallUpdate(dt) {
       if (!kristallDa) { if (!hat && phase === "kampf") { naechsterKristall -= dt; if (naechsterKristall <= 0) kristallSetzen(); } return; }
@@ -1343,8 +1344,8 @@
       B.zeitFaktor = 0.45; leon.spiele("ducken", { neu: true }); leon.gesicht("ups");
       monster.spiele("kichern", { neu: true }); monRuhe = 0; sag(monster, "Hihi! Erwischt! Aber nicht traurig sein!", 2.4);
       const quer = innerWidth > innerHeight;
-      schuss(zweiShot(B, richtung(monster.position, lp) + 1.3 * freieSeite(B, monster.position, lp, 1.3), 0.15, { pendel: 0.12, min: 4, breite: quer ? 0.5 : 1 }), 1.0);
-      if (quer) B.versatzX = 0.24; else B.versatz = 0.12;
+      // Kamera bleibt hinter Leon (dort steht nie eine Düne im Weg), das Bild rückt zur Seite für die Karte
+      if (quer) B.versatzX = 0.22; else B.versatz = 0.14;
       await B.warteEcht(1.3); B.zeitFaktor = 1;
       leon.spiele("stehen", { neu: true }); leon.gesicht("froh"); monster.spiele("sitzen"); monster.gesicht("frech");
       const FIG = window.LC_FIGUREN || {};
@@ -1367,7 +1368,7 @@
       for (const z of ["3", "2", "1"]) { gross(z); sfx("tap"); await B.warteEcht(0.7); }
       gross("Los!"); sfx("konfetti");
       phase = "kampf"; zeigeKristall();
-      if (!hat && !kristallDa) naechsterKristall = 0.5;
+      if (!hat && !kristallDa) naechsterKristall = kristallZahl ? 0.5 : 2.6;
     }
     async function sieg() {
       phase = "finale"; ov.classList.remove("ak-an"); gefahrenWeg(); kristall.visible = false; kristallDa = false; stickRuhe();
@@ -1422,10 +1423,9 @@
     if (B.camera.aspect < 1) hinweis("Tipp: Dreh dein Handy quer!", 2.5);
     titel("Sand-Kampf!<small>Kristall holen · rechnen · zaubern</small>", 1.8); sfx("konfetti");
     ov.classList.add("balken"); zeigeStand(); zeigeHerzen();
-    await B.warteEcht(1.6);
-    hinweis("Links: laufen · Rechts: springen, rollen, zaubern", 2.6);
+    await B.warteEcht(2.1);
     await countdown();
-    hinweis("Hol dir den leuchtenden Kristall!", 3, "kristall");
+    hinweis("Links: laufen · Rechts: springen, rollen, zaubern", 2.6);
     await new Promise(() => {}); // das Ende kommt über sieg()/verloren() → B.schliessen
   }
 
@@ -1540,7 +1540,7 @@
       `<button class="d3-knopf" type="button">Super!</button>`;
     ende.classList.add("da"); sfx("levelup");
     if (quer) { B.versatz = 0; B.versatzX = 0.27; } else B.versatz = 0.1;
-    schuss(zweiShot(B, az, 0.08, { pendel: 0.2, y: 0.95, hh: 1.5, min: quer ? 4.6 : 3, breite: quer ? 0.45 : 1 }), 1.2);
+    schuss(zweiShot(B, az, 0.08, { pendel: 0.2, y: 0.95, hh: 1.5, min: quer ? 4.6 : 3, max: 5.4, breite: quer ? 0.45 : 1 }), 1.2);
     // Glitzer-Regen
     let regen = 0;
     B.aktualisierer.push(dt => {
