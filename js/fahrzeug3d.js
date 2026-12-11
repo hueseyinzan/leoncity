@@ -63,7 +63,7 @@
         "uniform float uZeit; uniform float uStaerke; uniform vec3 uKern; uniform vec3 uRand; varying vec2 vUv;",
         "void main(){ float y = vUv.y; float fl = 0.75 + 0.25*sin(uZeit*40.0 + vUv.x*TAU_F*3.0);",
         "  float a = pow(y, 1.6)*fl*uStaerke; vec3 c = mix(uRand, uKern, pow(y, 3.0));",
-        "  gl_FragColor = vec4(c*2.2, a); }"].join("\n").replace("TAU_F", "6.2832")
+        "  gl_FragColor = vec4(c*6.0, a);", "#include <tonemapping_fragment>", "#include <encodings_fragment>", "}"].join("\n").replace("TAU_F", "6.2832")
     }));
   }
 
@@ -78,13 +78,13 @@
     const modell = new THREE.Group(); modell.scale.setScalar(s); root.add(modell);
     const koerper = new THREE.Group(); modell.add(koerper);        // neigt sich in Kurven
     const M = {
-      lack: W.phys(opts.farbe || "#1d1f27", { roughness: 0.48, metalness: 0.32, clearcoat: 0.3, clearcoatRoughness: 0.45, name: "lack-matt" }),
+      lack: W.phys(opts.farbe || "#1a1f2e", { roughness: 0.42, metalness: 0.4, clearcoat: 0.35, clearcoatRoughness: 0.3, name: "lack-matt" }),
       dunkel: W.std("#101218", { roughness: 0.75, metalness: 0.2, name: "dunkel" }),
       glas: W.phys("#2c5d78", { roughness: 0.04, metalness: 0.65, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.6, name: "glas" }),
       gold: W.std("#ffc531", { roughness: 0.2, metalness: 1, envMapIntensity: 1.4, name: "gold" }),
       reifen: W.std("#2a2c34", { roughness: 0.85, name: "reifen" }),
       felgeInnen: W.std("#3a3d48", { roughness: 0.5, metalness: 0.6 }),
-      front: W.leucht("#e6fbff", 2.6), rueck: W.leucht("#ff2d5e", 2.4), tuerkis: W.leucht("#1fe0d0", 1.6)
+      front: W.leucht("#e6fbff", 7), rueck: W.leucht("#ff2d5e", 5), tuerkis: W.leucht("#1fe0d0", 3)
     };
     M.front.name = "scheinwerfer"; M.rueck.name = "ruecklicht";
     [M.front, M.rueck, M.tuerkis].forEach(m => { m.userData.lcFxSkip = false; });
@@ -103,15 +103,15 @@
     const B = THREE.BoxGeometry, dunkleTeile = [[W.merk(dachG), null]];
     const box = (w, h, d, x, y, z, rx, ry, rz) => [new B(w, h, d), M4(x, y, z, rx, ry, rz)];
     dunkleTeile.push(box(1.7, 0.08, 0.3, 0, 0.24, 2.12));                        // Front-Splitter
-    dunkleTeile.push(box(0.55, 0.16, 0.06, 0.55, 0.36, 2.2, 0, 0.25, 0));        // Front-Einlässe
-    dunkleTeile.push(box(0.55, 0.16, 0.06, -0.55, 0.36, 2.2, 0, -0.25, 0));
-    dunkleTeile.push(box(1.5, 0.22, 0.1, 0, 0.32, -2.24));                        // Diffusor
+    dunkleTeile.push(box(0.55, 0.14, 0.06, 0.55, 0.38, 2.3, 0, 0.25, 0));        // Front-Einlässe
+    dunkleTeile.push(box(0.55, 0.14, 0.06, -0.55, 0.38, 2.3, 0, -0.25, 0));
+    dunkleTeile.push(box(1.5, 0.2, 0.1, 0, 0.3, -2.29));                        // Diffusor
     for (let i = 0; i < 5; i++) dunkleTeile.push(box(1.1, 0.03, 0.08, 0, 0.955 - i * 0.012, -1.0 - i * 0.17, -0.08));   // Motor-Lamellen
     [-1, 1].forEach(sd => {
-      dunkleTeile.push(box(0.06, 0.26, 0.7, sd * 1.0, 0.6, -0.72, 0, 0, sd * 0.12));                                     // Seiten-Lufteinlass
+      dunkleTeile.push(box(0.06, 0.26, 0.7, sd * 1.0, 0.62, -0.72, 0, 0, sd * 0.12));                                     // Seiten-Lufteinlass
       dunkleTeile.push(box(0.2, 0.07, 0.12, sd * 0.86, 0.98, 0.72));                                                     // Spiegel
-      dunkleTeile.push(box(0.012, 0.42, 0.02, sd * 1.005, 0.62, 0.62));                                                   // Türfuge vorn
-      dunkleTeile.push(box(0.012, 0.36, 0.02, sd * 1.005, 0.62, -0.36));                                                  // Türfuge hinten
+      dunkleTeile.push(box(0.012, 0.42, 0.02, sd * 1.012, 0.62, 0.62));                                                   // Türfuge vorn
+      dunkleTeile.push(box(0.012, 0.36, 0.02, sd * 1.012, 0.62, -0.36));                                                  // Türfuge hinten
     });
     dunkleTeile.push(box(1.62, 0.04, 0.3, 0, 1.06, -2.02, 0.12));                     // Heckflügel
     dunkleTeile.push(box(0.05, 0.14, 0.12, 0.55, 0.98, -2.0)); dunkleTeile.push(box(0.05, 0.14, 0.12, -0.55, 0.98, -2.0));
@@ -119,20 +119,20 @@
     dunkleTeile.forEach(([g]) => g.dispose && g.dispose());
     // --- goldene Akzente: Zierlinie, Auspuffringe, Spiegelkappen ---
     const goldTeile = [];
-    [-1, 1].forEach(sd => { goldTeile.push([new B(0.02, 0.025, 2.9), M4(sd * 1.0, 0.42, 0.05)]); goldTeile.push([new B(0.03, 0.03, 0.14), M4(sd * 0.96, 0.98, 0.72)]); });
-    [-0.2, 0.2].forEach(x => goldTeile.push([new THREE.TorusGeometry(0.085, 0.022, 8, 18), M4(x, 0.36, -2.28)]));
-    goldTeile.push([new B(1.5, 0.02, 0.04), M4(0, 0.28, 2.27)]);
+    [-1, 1].forEach(sd => { goldTeile.push([new B(0.02, 0.025, 2.9), M4(sd * 1.012, 0.42, 0.05)]); goldTeile.push([new B(0.03, 0.03, 0.14), M4(sd * 0.96, 0.98, 0.72)]); });
+    [-0.2, 0.2].forEach(x => goldTeile.push([new THREE.TorusGeometry(0.085, 0.022, 8, 18), M4(x, 0.36, -2.36)]));
+    goldTeile.push([new B(1.5, 0.02, 0.04), M4(0, 0.25, 2.31)]);
     const goldM = new THREE.Mesh(W.merk(verschmelzen(goldTeile)), M.gold); koerper.add(goldM);
     goldTeile.forEach(([g]) => g.dispose());
     // --- Licht: schmale, schräge Scheinwerfer, Rücklichter in Pfeilform ---
     const vorne = [], hinten = [];
     [-1, 1].forEach(sd => {
-      vorne.push([new B(0.5, 0.045, 0.12), M4(sd * 0.66, 0.6, 1.96, 0.27, sd * 0.32, sd * -0.08)]);
-      vorne.push([new B(0.16, 0.03, 0.08), M4(sd * 0.92, 0.57, 1.9, 0.27, sd * 0.6, 0)]);
-      hinten.push([new B(0.46, 0.05, 0.04), M4(sd * 0.62, 0.74, -2.25, 0, 0, sd * 0.28)]);
-      hinten.push([new B(0.46, 0.05, 0.04), M4(sd * 0.62, 0.62, -2.25, 0, 0, sd * -0.28)]);
+      vorne.push([new B(0.5, 0.04, 0.14), M4(sd * 0.62, 0.668, 2.08, 0.25, sd * 0.3, sd * -0.06)]);
+      vorne.push([new B(0.16, 0.03, 0.1), M4(sd * 0.9, 0.64, 1.98, 0.25, sd * 0.6, 0)]);
+      hinten.push([new B(0.46, 0.05, 0.04), M4(sd * 0.62, 0.74, -2.335, 0, 0, sd * 0.28)]);
+      hinten.push([new B(0.46, 0.05, 0.04), M4(sd * 0.62, 0.62, -2.335, 0, 0, sd * -0.28)]);
     });
-    hinten.push([new B(0.6, 0.03, 0.04), M4(0, 0.7, -2.255)]);
+    hinten.push([new B(0.6, 0.03, 0.04), M4(0, 0.68, -2.34)]);
     const frontL = new THREE.Mesh(W.merk(verschmelzen(vorne)), M.front); koerper.add(frontL);
     const heckL = new THREE.Mesh(W.merk(verschmelzen(hinten)), M.rueck); koerper.add(heckL);
     vorne.concat(hinten).forEach(([g]) => g.dispose());
@@ -176,7 +176,7 @@
     const flG = W.merk(new THREE.ConeGeometry(0.11, 0.9, 14, 1, true)); flG.rotateX(-PI / 2); flG.translate(0, 0, -0.45);   // Spitze nach hinten (-z)
     const flammen = [];
     [-0.2, 0.2].forEach(x => {
-      const a = new THREE.Mesh(flG, flMat); a.position.set(x, 0.36, -2.3); a.visible = false; koerper.add(a);
+      const a = new THREE.Mesh(flG, flMat); a.position.set(x, 0.36, -2.38); a.visible = false; koerper.add(a);
       const b = new THREE.Mesh(flG, flKern); b.scale.set(0.55, 0.55, 0.7); a.add(b);
       flammen.push(a);
     });
@@ -192,8 +192,8 @@
     root.lenken = w => { raeder.forEach(r => { if (r.vorn) r.lenk.rotation.y = w; }); return root; };
     root.rollen = strecke => { const a = strecke / (RR * s); raeder.forEach(r => { r.spin.rotation.x += a; }); return root; };
     root.tueren = k => { tuerSoll = klemme(k, 0, 1); return root; };
-    root.licht = an => { lichtAn = !!an; M.front.emissiveIntensity = an ? 2.6 : 0.15; M.rueck.emissiveIntensity = an ? 2.4 : 0.3; return root; };
-    root.bremslicht = k => { M.rueck.emissiveIntensity = (lichtAn ? 2.4 : 0.3) + k * 2.5; return root; };
+    root.licht = an => { lichtAn = !!an; M.front.emissiveIntensity = an ? 7 : 0.15; M.rueck.emissiveIntensity = an ? 5 : 0.3; return root; };
+    root.bremslicht = k => { M.rueck.emissiveIntensity = (lichtAn ? 5 : 0.3) + k * 6; return root; };
     root.boost = k => { boostK = klemme(k, 0, 1); return root; };
     root.neigen = (roll, nick) => { koerper.rotation.z = roll; koerper.rotation.x = nick; return root; };
     root.update = dt => {
@@ -207,7 +207,7 @@
       });
       flMat.uniforms.uZeit.value = flKern.uniforms.uZeit.value = zeit;
       flMat.uniforms.uStaerke.value = boostK; flKern.uniforms.uStaerke.value = boostK;
-      unterLicht.visible = boostK > 0.05; M.tuerkis.emissiveIntensity = 1.6 + boostK * 2;
+      unterLicht.visible = boostK > 0.05; M.tuerkis.emissiveIntensity = 3 + boostK * 4;
     };
     root.dispose = () => W.entsorgen(root);
     root.traverse(o => { if (o.isMesh) o.receiveShadow = false; });
@@ -246,16 +246,16 @@
       deck: W.std("#ffffff", { map: tex, roughness: 0.35, metalness: 0.05 }),
       rand: W.std("#f2fbff", { roughness: 0.3, metalness: 0.2 }),
       gold: W.std("#ffc531", { roughness: 0.2, metalness: 1, name: "gold" }),
-      leucht: W.leucht("#1fe8da", 2.2)
+      leucht: W.leucht("#1fe8da", 5)
     };
     const deckG = W.merk(new THREE.ExtrudeGeometry(kapsel(1.1, 0.34), { depth: 0.05, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 3, curveSegments: 16 }));
     deckG.rotateX(-PI / 2);     // Form-y -> -z, Dicke -> +y
-    const deck = new THREE.Mesh(deckG, [M.deck, M.rand]); deck.castShadow = true; brett.add(deck);
+    const deck = new THREE.Mesh(deckG, [M.deck, M.leucht]); deck.castShadow = true; brett.add(deck);
     // Leuchtkante unter dem Deck
-    const aussen = kapsel(1.08, 0.33), innen = kapsel(0.94, 0.22);
+    const aussen = kapsel(1.17, 0.42), innen = kapsel(1.02, 0.28);
     aussen.holes.push(new THREE.Path(innen.getPoints(24).reverse()));
     const kanteG = W.merk(new THREE.ExtrudeGeometry(aussen, { depth: 0.025, bevelEnabled: false, curveSegments: 16 })); kanteG.rotateX(-PI / 2);
-    const kanteM = new THREE.Mesh(kanteG, M.leucht); kanteM.position.y = -0.03; brett.add(kanteM);
+    const kanteM = new THREE.Mesh(kanteG, M.leucht); kanteM.position.y = -0.012; brett.add(kanteM);
     // Schwebe-Düsen
     const duese = W.merk(new THREE.CylinderGeometry(0.085, 0.1, 0.06, 20));
     const dueseL = W.merk(new THREE.CircleGeometry(0.075, 20)); dueseL.rotateX(PI / 2);
@@ -269,11 +269,11 @@
     // Leuchtschein am Boden (additiv, Canvas-Verlauf)
     const gc = document.createElement("canvas"); gc.width = gc.height = 128;
     const gg = gc.getContext("2d"), rg = gg.createRadialGradient(64, 64, 0, 64, 64, 64);
-    rg.addColorStop(0, "rgba(160,255,250,1)"); rg.addColorStop(0.35, "rgba(40,230,220,.55)"); rg.addColorStop(1, "rgba(20,200,200,0)");
+    rg.addColorStop(0, "rgba(190,255,250,1)"); rg.addColorStop(0.4, "rgba(40,235,225,.7)"); rg.addColorStop(1, "rgba(20,200,200,0)");
     gg.fillStyle = rg; gg.fillRect(0, 0, 128, 128);
     const glowT = W.merk(new THREE.CanvasTexture(gc));
-    const glowM = W.merk(new THREE.MeshBasicMaterial({ map: glowT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: W.farbe("#7ff6ff") }));
-    const glow = new THREE.Mesh(W.merk(new THREE.PlaneGeometry(0.9 * s, 1.5 * s)), glowM); glow.rotation.x = -PI / 2; glow.position.y = 0.012; glow.renderOrder = 2; root.add(glow);
+    const glowM = W.merk(new THREE.MeshBasicMaterial({ map: glowT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: W.farbe("#9ffcff"), polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    const glow = new THREE.Mesh(W.merk(new THREE.PlaneGeometry(1.1 * s, 1.8 * s)), glowM); glow.rotation.x = -PI / 2; glow.position.y = 0.05 * s; glow.renderOrder = 2; root.add(glow);
     // Boost-Düsen (türkise Flammen nach hinten)
     const flMat = flammenMat(W, "#ffffff", "#19d3c5");
     const flG = W.merk(new THREE.ConeGeometry(0.06, 0.6, 12, 1, true)); flG.rotateX(-PI / 2); flG.translate(0, 0, -0.3);
@@ -296,8 +296,8 @@
       zeit += dt;
       schwebe.position.y = HOEHE * s + Math.sin(zeit * 2.6) * 0.035 * s;
       const p = 0.75 + 0.25 * Math.sin(zeit * 5.0);
-      M.leucht.emissiveIntensity = 1.8 + p * 0.8 + boostK * 1.5;
-      glowM.opacity = 0.55 + 0.25 * p + boostK * 0.3;
+      M.leucht.emissiveIntensity = 4 + p * 2 + boostK * 4;
+      glowM.color.setRGB(0.55, 1.3, 1.3).multiplyScalar(0.8 + 0.3 * p + boostK * 0.6);
       glow.scale.setScalar(1 - (schwebe.position.y - HOEHE * s) / (0.2 * s));
       flammen.forEach((f, i) => { f.visible = boostK > 0.02; f.scale.set(1, 1, boostK * (0.85 + 0.15 * Math.sin(zeit * 43 + i * 3))); });
       flMat.uniforms.uZeit.value = zeit; flMat.uniforms.uStaerke.value = boostK;
@@ -322,7 +322,7 @@
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
       uniforms: { uZeit: { value: 0 }, uLeben: { value: leben }, uFarbe: { value: new THREE.Color(o.farbe || "#2c2f3a").convertSRGBToLinear() }, uAlpha: { value: o.alpha || 0.5 } },
       vertexShader: "attribute float aGeb; attribute float aSeite; varying float vA; varying float vS; uniform float uZeit; uniform float uLeben; void main(){ float k = clamp((uZeit - aGeb)/uLeben, 0.0, 1.0); vA = 1.0 - k*k; vS = aSeite; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.0); }",
-      fragmentShader: "uniform vec3 uFarbe; uniform float uAlpha; varying float vA; varying float vS; void main(){ float r = 1.0 - smoothstep(0.55, 1.0, abs(vS)); gl_FragColor = vec4(uFarbe, vA*uAlpha*r); }"
+      fragmentShader: "uniform vec3 uFarbe; uniform float uAlpha; varying float vA; varying float vS; void main(){ float r = 1.0 - smoothstep(0.55, 1.0, abs(vS)); gl_FragColor = vec4(uFarbe, vA*uAlpha*r);\n#include <encodings_fragment>\n}"
     });
     const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.userData.lcFxSkip = true; mesh.renderOrder = 1;
     let idx = 0, zeit = 0;
