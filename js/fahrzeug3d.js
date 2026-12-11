@@ -148,7 +148,7 @@
     const modell = new THREE.Group(); modell.scale.setScalar(s); root.add(modell);
     const koerper = new THREE.Group(); modell.add(koerper);        // neigt sich in Kurven
     const M = {
-      lack: W.phys(opts.farbe || "#1c2130", { roughness: 0.6, metalness: 0.18, clearcoat: 0.1, clearcoatRoughness: 0.65, name: "lack-matt" }),
+      lack: W.phys(opts.farbe || "#1c2130", { roughness: 0.74, metalness: 0.05, reflectivity: 0.3, clearcoat: 0.05, clearcoatRoughness: 0.8, name: "lack-matt" }),
       dunkel: W.std("#0d1119", { roughness: 0.32, metalness: 0.6, name: "schwarz-glanz" }),
       glas: W.phys("#18303f", { roughness: 0.04, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.5, transparent: true, opacity: 0.55, name: "glas" }),
       gold: W.std("#ffc531", { roughness: 0.2, metalness: 1, envMapIntensity: 1.4, name: "gold" }),
@@ -244,8 +244,6 @@
     
     // --- Glanzschwarz: Splitter, Schweller, Heckflügel, Diffusor, Auspuff, Lamellen, Scheinwerfer-Gehäuse ---
     const dunkleTeile = [];
-    dunkleTeile.push(box(1.4, 0.02, 4.1, 0, 0.2, 0));                                   // Unterboden
-    dunkleTeile.push(box(1.2, 0.03, 0.2, 0, 0.215, 2.13));                               // Front-Splitter
     [-1, 1].forEach(sd => {
       const a = treffer(V3(sd * 2, 0.27, 0.86), V3(-sd, 0, 0)), b = treffer(V3(sd * 2, 0.27, -0.92), V3(-sd, 0, 0));
       if (a && b) dunkleTeile.push(stab(a.p.add(V3(sd * 0.02, 0, 0)), b.p.add(V3(sd * 0.02, 0, 0)), 0.05, 0.03, V3(sd, 0, 0)));   // Schweller-Blatt
@@ -256,7 +254,6 @@
       dunkleTeile.push(stab([sd * 0.42, 0.9, -1.9], [sd * 0.45, 1.07, -1.98], 0.04, 0.1, V3(1, 0, 0)));   // Stützen
     });
     for (let i = 0; i < 5; i++) dunkleTeile.push(box(0.022, 0.11, 0.3, -0.44 + i * 0.22, 0.28, -2.04));   // Diffusor-Finnen
-    dunkleTeile.push(box(1.3, 0.025, 0.32, 0, 0.215, -2.1));
     [-0.13, 0.13].forEach(x => { const g = new THREE.CylinderGeometry(0.075, 0.075, 0.12, 6); g.rotateX(PI / 2); dunkleTeile.push([g, M4(x, 0.52, HZ(0.52) - 0.015)]); });   // Auspuff (sechseckig)
     // Motorabdeckung: Lamellen links und rechts
     for (let i = 0; i < 6; i++) [-1, 1].forEach(sd => {
@@ -298,6 +295,9 @@
     });
     ins(projDreieck(V3(-0.24, 0.285, 3), V3(0.24, 0.285, 3), V3(-0.24, 0.39, 3), V3(0, 0, -1), 2), null, ATLAS.gitterSchmal);
     ins(projDreieck(V3(0.24, 0.39, 3), V3(-0.24, 0.39, 3), V3(0.24, 0.285, 3), V3(0, 0, -1), 2), null, ATLAS.gitterSchmal);
+    ins(new B(1.4, 0.02, 4.1), M4(0, 0.2, 0), ATLAS.schwarz);                         // Unterboden
+    ins(new B(1.2, 0.03, 0.2), M4(0, 0.215, 2.13), ATLAS.schwarz);                     // Front-Splitter (Carbon matt)
+    ins(new B(1.3, 0.025, 0.32), M4(0, 0.215, -2.1), ATLAS.schwarz);                   // Diffusor-Platte
     { const g = new THREE.PlaneGeometry(1.56, 0.44); g.rotateY(PI); ins(g, M4(0, 0.54, HZ(0.54) - 0.007, HW), ATLAS.gitter); }          // Heckgitter
     [-0.13, 0.13].forEach(x => { const g = new THREE.CircleGeometry(0.052, 6); g.rotateY(PI); ins(g, M4(x, 0.52, HZ(0.52) - 0.077), ATLAS.schwarz); });
     // Radhäuser
@@ -321,14 +321,14 @@
     const gelb = [], gold = [];
     [-1, 1].forEach(sd => {
       const x = sd * 0.36;
-      ins(new B(0.44, 0.1, 0.5), M4(x, 0.36, -0.1), ATLAS.sitz);
-      [-1, 1].forEach(q => ins(new B(0.06, 0.09, 0.48), M4(x + q * 0.22, 0.41, -0.1), ATLAS.sitz));
-      const lehne = M4(x, 0.68, -0.4, -0.26);
+      ins(new B(0.44, 0.1, 0.5), M4(x, 0.36, 0.02), ATLAS.sitz);
+      [-1, 1].forEach(q => ins(new B(0.06, 0.09, 0.48), M4(x + q * 0.22, 0.41, 0.02), ATLAS.sitz));
+      const lehne = M4(x, 0.68, -0.27, -0.26);
       const L = (lx, ly, lz) => lehne.clone().multiply(M4(lx, ly, lz));
       ins(new B(0.44, 0.58, 0.12), lehne, ATLAS.sitz);
       [-1, 1].forEach(q => ins(new B(0.07, 0.5, 0.16), L(q * 0.215, -0.02, 0.03), ATLAS.sitz));
       ins(new B(0.28, 0.19, 0.11), L(0, 0.38, 0), ATLAS.sitz);
-      [-1, 1].forEach(q => { gelb.push([new B(0.008, 0.5, 0.004), L(q * 0.15, -0.04, 0.062)]); gelb.push([new B(0.008, 0.004, 0.46), M4(x + q * 0.15, 0.412, -0.1)]); });
+      [-1, 1].forEach(q => { gelb.push([new B(0.008, 0.5, 0.004), L(q * 0.15, -0.04, 0.062)]); gelb.push([new B(0.008, 0.004, 0.46), M4(x + q * 0.15, 0.412, 0.02)]); });
       gelb.push([new B(0.3, 0.006, 0.004), L(0, 0.29, 0.062)]);
       gold.push([new B(0.014, 0.075, 0.006), L(-0.026, 0.38, 0.058)], [new B(0.014, 0.075, 0.006), L(0.026, 0.38, 0.058)], [new B(0.052, 0.014, 0.006), L(0, 0.38, 0.058)]);
     });
