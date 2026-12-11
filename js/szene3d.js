@@ -823,7 +823,7 @@
       try { renderer.compile(scene, camera); } catch (e) {}
       raf = requestAnimationFrame(bild);
 
-      const B = { THREE, ov, $, scene, camera, leon, effekte, staub, welt, opts, warte, tween, schuss, sag, titel, glitzerBurst, staubWolke, laufStaub, zauberStrahl, strahlAus, handGlanz, ball, weltPos, schliessen, setzeUeberspringbar, aktualisierer, abstandFaktor, schattenFuer,
+      const B = { THREE, W, ov, $, scene, camera, leon, effekte, staub, welt, opts, warte, tween, schuss, sag, titel, glitzerBurst, staubWolke, laufStaub, zauberStrahl, strahlAus, handGlanz, ball, weltPos, schliessen, setzeUeberspringbar, aktualisierer, abstandFaktor, schattenFuer,
         get monster() { return monster; }, set monster(m) { monster = m; if (m) schattenWerfen(m); }, blitz, funken,
         get zeitFaktor() { return zeitFaktor; }, set zeitFaktor(v) { zeitFaktor = v; },
         get wackeln() { return wackeln; }, set wackeln(v) { wackeln = v; }, set versatz(v) { versatzSoll = v; }, set versatzX(v) { versatzXSoll = v; },
@@ -842,10 +842,30 @@
   const richtung = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
 
   // ======================================================================
-  // Zauber-Duell
+  // Sand-Kampf: Action-Duell im Querformat. Linker Stick laufen, rechts Springen / Rolle / Zaubern.
+  // Leon sammelt Zauber-Kristalle; mit einem Kristall zaubert er – dann friert die Welt ein und eine
+  // Rechenaufgabe erscheint. Richtig = großer Zauberstrahl, falsch = der Zauber verpufft („Pfff!“).
   // ======================================================================
-  const LEON_P = { x: -0.7, z: 0.8 }, MON_P = { x: 0.7, z: -1.0 };
-  // Kamera, die Leon und das Monster immer beide ganz ins Bild nimmt (auch im schmalen Hochformat)
+  const ARENA = { x: 0.1, z: -0.2, rx: 3.5, rz: 3.0 };
+  const MON_HEIM = { x: 0.1, z: -2.3 };
+  const LEON_START = { x: 0.1, z: 1.7 };
+  const winkelNach = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return a + d * Math.min(1, k); };
+  const SVG = {
+    herz: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.3 3 4.5 6.6 4.5c2.2 0 3.8 1.3 5.4 3.2 1.6-1.9 3.2-3.2 5.4-3.2 3.6 0 5.7 3.8 4.2 7.3C19.5 16.4 12 21 12 21z" fill="#ff4f8b" stroke="#fff" stroke-width="1.6"/><ellipse cx="7.8" cy="8.7" rx="2" ry="1.3" fill="#fff" opacity=".65" transform="rotate(-30 7.8 8.7)"/></svg>',
+    kristall: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l6.5 7.5L12 22 5.5 9.5z" fill="#7ff3ff" stroke="#2f9fc2" stroke-width="1.3" stroke-linejoin="round"/><path d="M5.5 9.5h13M12 2l-2.6 7.5L12 22l2.6-12.5z" stroke="#fff" stroke-width=".9" fill="none" opacity=".8"/></svg>',
+    zauber: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20L14.5 9.5" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/><path d="M17 1.5l1.3 3.6 3.6 1.3-3.6 1.3L17 11.3l-1.3-3.6-3.6-1.3 3.6-1.3z" fill="#fff"/><circle cx="20" cy="13" r="1.3" fill="#fff"/><circle cx="11" cy="3.5" r="1" fill="#fff"/></svg>',
+    sprung: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l7.5 8.5h-4.8v6.5H9.3V11H4.5z" fill="#fff"/><rect x="5" y="19.6" width="14" height="2.4" rx="1.2" fill="#fff" opacity=".85"/></svg>',
+    rolle: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12.5a8 8 0 1 1-2.8-6.4" stroke="#fff" stroke-width="3.2" fill="none" stroke-linecap="round"/><path d="M19.6 2.2l.2 6-5.8-1z" fill="#fff"/></svg>',
+    drehen: '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="23" y="6" width="18" height="34" rx="4" fill="none" stroke="#fff" stroke-width="3" opacity=".6"/><rect x="12" y="30" width="40" height="22" rx="5" fill="#4fe0d8" stroke="#fff" stroke-width="3"/><path d="M47 12a17 17 0 0 1 7 14" stroke="#ffd75e" stroke-width="3.5" fill="none" stroke-linecap="round"/><path d="M58 23.5l-4 6-4.6-5z" fill="#ffd75e"/></svg>'
+  };
+  const TIPPS = {
+    ball: "Siehst du den Kreis im Sand? Da landet gleich ein Sandball – lauf schnell raus, mein Schatz!",
+    welle: "Wenn die Sandwelle kommt, drück auf Springen – dann hüpfst du einfach drüber!",
+    wirbel: "Vor dem Wirbelsturm kannst du weglaufen oder mit der Rolle zur Seite flitzen!",
+    start: "Hol dir zuerst den leuchtenden Kristall und rechne in Ruhe – beim Zaubern bleibt die Zeit stehen!"
+  };
+
+  // Kamera, die Leon und das Monster beide ganz ins Bild nimmt (Fragen, Finale)
   function zweiShot(B, az, el, o) {
     o = o || {};
     return (t, p, z) => {
@@ -861,132 +881,547 @@
     };
   }
 
-  async function duellAblauf(B) {
-    const { THREE, opts, leon, warte, tween, schuss, sag, titel, $ } = B;
+  async function kampfAblauf(B) {
+    const { THREE, opts, leon, warte, tween, schuss, sag, titel, $, ov, welt } = B;
     const S = opts.S || {};
     const RUNDEN = klemme(opts.runden || 3, 1, 5);
     const BONUS = opts.bonus == null ? 5 : opts.bonus;
     const MA = window.LC_MATHE;
+    if (!MA && typeof opts.frage !== "function") throw new Error("LC_MATHE fehlt");
+    // Erfahrung = Zahl der schon befreundeten Sandmonster: das erste Monster ist ganz leicht
+    const ERF = Math.min(6, S.monster && Array.isArray(S.monster.freunde) ? S.monster.freunde.length : 0);
     const monster = window.LC_MODELLE.monster({ verzaubert: true }); B.monster = monster; B.scene.add(monster);
-    monster.position.set(MON_P.x, 0, MON_P.z); monster.visible = false;
-    const lp = new THREE.Vector3(LEON_P.x, 0, LEON_P.z), mp = new THREE.Vector3(MON_P.x, 0, MON_P.z);
-    const blickLeon = mix(richtung(lp, mp), -0.2, 0.6), blickMon = mix(richtung(mp, lp), 0, 0.3);
-    monster.scale.setScalar(1.3); B.schattenFuer(monster, 1.25);
-    let treffer = 0, bonusSumme = 0, richtigN = 0, patzer = 0;
+    monster.scale.setScalar(1.35); B.schattenFuer(monster, 1.3);
+    monster.position.set(MON_HEIM.x, 0, MON_HEIM.z); monster.visible = false;
+    leon.rotation.order = "YXZ";
+    const lp = new THREE.Vector3(LEON_START.x, 0, LEON_START.z); // logische Position (ohne Sprung/Rolle)
+    leon.position.copy(lp); leon.rotation.y = Math.PI;
 
-    // ---------- Kamera-Einstellungen ----------
-    const duellSchuss = zweiShot(B, -0.1, 0.13, { pendel: 0.05, rand: 0.62 });
-    const monsterNah = (t, p, z) => { const vf = B.camera.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * B.camera.aspect), d = Math.max(2.6, 1.05 / Math.tan(hf));
-      z.set(MON_P.x, 0.75, MON_P.z); p.set(MON_P.x + 0.25 + Math.sin(t * 0.4) * 0.3, 1.05, MON_P.z + d); };
+    // ---------- Bedienoberfläche ----------
+    ov.classList.add("ak");
+    const ebene = document.createElement("div");
+    ebene.innerHTML = `<div class="ak-hud"><div class="ak-herzen">${SVG.herz.repeat(3)}</div><div class="ak-kristall" aria-label="Zauber-Kristall">${SVG.kristall}</div></div>
+      <div class="ak-vignette"></div><div class="ak-stickzone"></div><div class="ak-stick"><div class="ak-knauf"></div></div>
+      <div class="ak-knoepfe"><button type="button" class="ak-k ak-zauber" disabled aria-label="Zaubern">${SVG.zauber}<small>Zaubern</small></button><button type="button" class="ak-k ak-sprung" aria-label="Springen">${SVG.sprung}<small>Springen</small></button><button type="button" class="ak-k ak-rolle" aria-label="Rolle">${SVG.rolle}<small>Rolle</small></button></div>
+      <div class="ak-hinweis"></div><div class="ak-gross"></div>
+      <div class="ak-drehen">${SVG.drehen}<b>Dreh dein Handy quer!</b><span>Der Sand-Kampf spielt sich im Querformat.</span><button type="button" class="d3-knopf zweit">So spielen</button></div>`;
+    while (ebene.firstChild) ov.appendChild(ebene.firstChild);
+    const herzEls = [...ov.querySelectorAll(".ak-herzen svg")], kristallEl = $(".ak-kristall"), hinweisEl = $(".ak-hinweis"), grossEl = $(".ak-gross");
+    const stickEl = $(".ak-stick"), knauf = $(".ak-knauf"), zone = $(".ak-stickzone");
 
-    // ---------- 1. Intro ----------
-    B.setzeUeberspringbar(true, () => {
-      leon.position.set(LEON_P.x, 0, LEON_P.z); leon.rotation.y = blickLeon; leon.spiele("stehen");
-      monster.visible = true; monster.spiele("sitzen", { neu: true });
+    // ---------- Eingabe: Touch-Stick, Knöpfe, Tastatur (und LC_3D_EINGABE für Tests) ----------
+    const ein = { x: 0, y: 0, sprung: false, rolle: false, zauber: false }, tasten = {};
+    let stickId = null, sx0 = 0, sy0 = 0;
+    const stickRuhe = () => { stickEl.style.left = ""; stickEl.style.top = ""; knauf.style.transform = ""; stickEl.classList.remove("aktiv"); };
+    zone.addEventListener("pointerdown", e => {
+      if (stickId !== null) return; e.preventDefault(); stickId = e.pointerId; try { zone.setPointerCapture(e.pointerId); } catch (x) {}
+      sx0 = e.clientX; sy0 = e.clientY; stickEl.style.left = sx0 + "px"; stickEl.style.top = sy0 + "px"; stickEl.classList.add("aktiv"); ein.x = ein.y = 0;
     });
-    // Flug: hoch über dem Meer (dort stehen keine Häuser), über die Dünen hinunter auf die Straße vor Leon
-    const flug = new THREE.CatmullRomCurve3([new THREE.Vector3(38, 34, 34), new THREE.Vector3(18, 15, 15), new THREE.Vector3(5, 5, 1), new THREE.Vector3(-0.3, 1.9, -8)]);
-    const flugZiel = new THREE.CatmullRomCurve3([new THREE.Vector3(-4, 30, -95), new THREE.Vector3(-1, 7, -55), new THREE.Vector3(-1, 2.5, -25), new THREE.Vector3(-1, 1.0, -17)]);
-    schuss((t, p, z) => { const k = glatt(t / 3.4); flug.getPoint(k, p); flugZiel.getPoint(k, z); });
-    leon.position.set(STR_X, 0, -23); leon.rotation.y = 0; leon.spiele("stehen");
-    B.aktualisierer.push(dt => { if (leon.anim.name === "rennen") B.laufStaub(dt, 1.4); else if (leon.anim.name === "laufen") B.laufStaub(dt, 0.7); });
-    await warte(1.6);
-    leon.spiele("rennen", { tempo: 1.1 });
-    const lauf = tween(6.4, k => {
-      const e = k < 0.7 ? k / 0.7 * 0.82 : 0.82 + sanft((k - 0.7) / 0.3) * 0.18;
-      leon.position.z = mix(-23, LEON_P.z, e); leon.position.x = mix(STR_X, LEON_P.x, glatt((k - 0.6) / 0.4));
-      if (k > 0.72 && leon.anim.name === "rennen") leon.spiele("laufen");
+    zone.addEventListener("pointermove", e => {
+      if (e.pointerId !== stickId) return;
+      let dx = e.clientX - sx0, dy = e.clientY - sy0; const l = Math.hypot(dx, dy), m = 54;
+      if (l > m) { dx *= m / l; dy *= m / l; }
+      knauf.style.transform = `translate(${dx}px,${dy}px)`; ein.x = dx / m; ein.y = dy / m;
     });
-    await warte(1.6);
-    schuss((t, p, z) => { const q = leon.position; z.set(q.x, 0.95, q.z); p.set(q.x + 0.7, 1.35, q.z + 3.4); }, 0.9);
-    await lauf;
-    leon.spiele("stehen"); leon.gesicht("froh");
-    await warte(0.3);
-    // Es rumpelt im Sand …
-    B.wackeln = 0.06; leon.blick(0.8); leon.gesicht("staunen");
-    for (let i = 0; i < 5; i++) B.staubWolke(MON_P.x, MON_P.z, 3, 1.4);
-    schuss(zweiShot(B, -0.3, 0.16, { rand: 1.0 }), 0.8);
-    dreheZu(B, leon, blickLeon, 0.6);
-    await warte(0.7);
-    monster.visible = true; monster.spiele("auftauchen", { neu: true }); sfx("oeffnen");
-    await warte(1.5);
-    monster.spiele("kichern", { neu: true });
-    sag(monster, "Hihi! Ich bin ein verzaubertes Sandmonster! Rechne mit mir um die Wette!", 3.2);
-    schuss(monsterNah, 0.7);
-    await warte(3.0);
-    monster.spiele("sitzen", { neu: true }); monster.gesicht("frech");
-    leon.gesicht("froh"); leon.blick(0.3);
-    schuss(duellSchuss, 1.0);
-    sag(leon, "Dich entzaubere ich mit Rechnen!", 2.2);
-    await warte(1.2);
-    B.setzeUeberspringbar(false);
-    titel("Zauber-Duell!<small>Jede richtige Antwort ist ein Zauber</small>", 2.0); sfx("konfetti");
-    B.ov.classList.add("balken");
+    const loslassen = e => { if (e.pointerId !== stickId) return; stickId = null; ein.x = ein.y = 0; stickRuhe(); };
+    zone.addEventListener("pointerup", loslassen); zone.addEventListener("pointercancel", loslassen);
+    function knopf(sel, k) {
+      const b = $(sel);
+      b.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); if (b.disabled) return; ein[k] = true; b.classList.add("druck"); });
+      const auf = () => b.classList.remove("druck");
+      ["pointerup", "pointerleave", "pointercancel"].forEach(n => b.addEventListener(n, auf));
+      b.addEventListener("click", e => e.preventDefault());
+      return b;
+    }
+    const kZauber = knopf(".ak-zauber", "zauber"); knopf(".ak-sprung", "sprung"); knopf(".ak-rolle", "rolle");
+    function taste(e, an) {
+      if (!ov.classList.contains("ak-an")) return;
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(k)) e.preventDefault();
+      tasten[k] = an;
+      if (an && !e.repeat) { if (k === " ") ein.sprung = true; if (k === "Shift" || k === "k") ein.rolle = true; if (k === "e" || k === "j") ein.zauber = true; }
+    }
+    const kd = e => taste(e, true), ku = e => taste(e, false);
+    addEventListener("keydown", kd); addEventListener("keyup", ku);
+    B.beimSchliessen(() => { removeEventListener("keydown", kd); removeEventListener("keyup", ku); });
+    function eingabe() {
+      let x = ein.x, y = ein.y;
+      const t = tasten;
+      if (t.ArrowLeft || t.a) x -= 1; if (t.ArrowRight || t.d) x += 1; if (t.ArrowUp || t.w) y -= 1; if (t.ArrowDown || t.s) y += 1;
+      const T = window.LC_3D_EINGABE;
+      if (T) { x += T.x || 0; y += T.y || 0; ["sprung", "rolle", "zauber"].forEach(k => { if (T[k]) { ein[k] = true; T[k] = false; } }); }
+      const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+      return { x, y, l: Math.min(1, l) };
+    }
+
+    // ---------- Anzeigen ----------
+    let phase = "intro", herzen = 3, treffer = 0, bonusSumme = 0, richtigN = 0, hat = false, letzteGefahr = "start";
     const leiste = $(".d3-leiste i"), rundeEl = $(".d3-runde");
     const zeigeStand = () => { leiste.style.width = Math.max(0, (1 - treffer / RUNDEN) * 100) + "%"; rundeEl.textContent = `Zauber ${Math.min(treffer + 1, RUNDEN)} von ${RUNDEN}`; };
-    zeigeStand();
-    await warte(1.4);
+    function zeigeHerzen(autsch) {
+      herzEls.forEach((h, i) => {
+        h.classList.toggle("weg", i >= herzen);
+        if (autsch && i === herzen) { h.classList.remove("autsch"); void h.getBoundingClientRect(); h.classList.add("autsch"); }
+      });
+    }
+    function zeigeKristall() {
+      kristallEl.classList.toggle("da", hat);
+      kZauber.disabled = !(hat && phase === "kampf"); kZauber.classList.toggle("bereit", hat && phase === "kampf");
+    }
+    let hinweisBis = 0; const gezeigt = {};
+    function hinweis(text, dauer, einmal) {
+      if (einmal) { if (gezeigt[einmal]) return; gezeigt[einmal] = true; }
+      hinweisEl.innerHTML = text; hinweisEl.classList.add("da"); hinweisBis = B.uhrEcht + (dauer || 2.4);
+    }
+    function gross(text, pink) { grossEl.textContent = text; grossEl.classList.toggle("pink", !!pink); grossEl.classList.remove("da"); void grossEl.offsetWidth; grossEl.classList.add("da"); }
+    const drehEl = $(".ak-drehen"); let trotzdemHoch = false;
+    drehEl.querySelector("button").addEventListener("click", () => { trotzdemHoch = true; sfx("tap"); ov.classList.remove("ak-dreh"); });
+    const hochformat = () => innerHeight > innerWidth * 1.05;
 
-    // ---------- 2. Duell-Runden ----------
-    while (treffer < RUNDEN) {
-      leon.spiele("stehen"); leon.gesicht("froh"); leon.blick(0.3);
-      monster.spiele("sitzen"); monster.gesicht("frech");
-      schuss(duellSchuss, 0.9); B.versatz = 0.22;
-      const r = await frageRunde(B, { S, MA, BONUS, nr: treffer + 1, von: RUNDEN, sandball: () => sandball(B, blickLeon) });
-      if (r.geloest) {
-        richtigN++; if (r.bonus) bonusSumme += r.bonus;
-        treffer++;
-        B.versatz = 0.04;
-        await zauberTreffer(B, treffer >= RUNDEN, treffer / RUNDEN);
-        zeigeStand();
-      } else {
-        patzer++;
-        if (patzer >= 2) { await misserfolg(B); return; }
-        monster.spiele("kichern", { neu: true }); sag(monster, "Hihi! Probier's nochmal!", 2);
-        await warte(1.6);
+    // ---------- Gemeinsame Bausteine (Texturen, Geometrien) ----------
+    const tex = cv => { const t = B.W.merk(new THREE.CanvasTexture(cv)); t.encoding = THREE.sRGBEncoding; return t; };
+    const merk = B.W.merk, farbe = B.W.farbe;
+    const ringTex = tex(leinwand(128, 128, g => {
+      const r = g.createRadialGradient(64, 64, 10, 64, 64, 62);
+      r.addColorStop(0, "rgba(255,120,90,.18)"); r.addColorStop(0.72, "rgba(255,120,90,.28)"); r.addColorStop(0.82, "rgba(255,90,70,.95)"); r.addColorStop(0.92, "rgba(255,230,120,.9)"); r.addColorStop(1, "rgba(255,200,90,0)");
+      g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+    }));
+    const flachGeo = merk(new THREE.PlaneGeometry(1, 1)); flachGeo.rotateX(-Math.PI / 2);
+    const wellenTex = tex(leinwand(8, 64, g => {
+      const lg = g.createLinearGradient(0, 64, 0, 0);
+      lg.addColorStop(0, "rgba(242,185,95,.95)"); lg.addColorStop(0.55, "rgba(255,214,140,.85)"); lg.addColorStop(0.8, "rgba(255,240,205,.75)"); lg.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = lg; g.fillRect(0, 0, 8, 64);
+    }));
+    const wellenGeo = merk(new THREE.CylinderGeometry(1, 1.04, 0.42, 72, 1, true)); wellenGeo.translate(0, 0.21, 0);
+    const wirbelTex = tex(leinwand(64, 64, g => {
+      g.clearRect(0, 0, 64, 64);
+      for (let i = -64; i < 128; i += 16) { g.strokeStyle = "rgba(255,226,170,.85)"; g.lineWidth = 6; g.beginPath(); g.moveTo(i, 64); g.lineTo(i + 40, 0); g.stroke(); g.strokeStyle = "rgba(255,255,255,.5)"; g.lineWidth = 2; g.beginPath(); g.moveTo(i + 6, 64); g.lineTo(i + 46, 0); g.stroke(); }
+    }));
+    wirbelTex.wrapS = wirbelTex.wrapT = THREE.RepeatWrapping;
+    const glanzTex = tex(leinwand(64, 64, g => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(0.35, "rgba(150,245,255,.75)"); r.addColorStop(1, "rgba(120,200,255,0)"); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }));
+    const saeuleTex = tex(leinwand(8, 64, g => { const lg = g.createLinearGradient(0, 64, 0, 0); lg.addColorStop(0, "rgba(255,255,255,.95)"); lg.addColorStop(0.4, "rgba(255,255,255,.35)"); lg.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = lg; g.fillRect(0, 0, 8, 64); }));
+
+    // ---------- Zauber-Kristall ----------
+    const kristall = new THREE.Group(); kristall.visible = false; B.scene.add(kristall);
+    const kStein = new THREE.Mesh(merk(new THREE.OctahedronGeometry(0.2, 0)), merk(new THREE.MeshStandardMaterial({ color: farbe("#9ff7ff"), emissive: farbe("#35d6ff"), emissiveIntensity: 1.5, roughness: 0.12, metalness: 0.15, flatShading: true })));
+    kStein.scale.set(1, 1.55, 1); kStein.position.y = 0.75; kStein.castShadow = true; kristall.add(kStein);
+    const kGlanz = new THREE.Sprite(merk(new THREE.SpriteMaterial({ map: glanzTex, color: 0xffffff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
+    kGlanz.scale.setScalar(1.1); kGlanz.position.y = 0.75; kristall.add(kGlanz);
+    const kSaeule = new THREE.Mesh(merk(new THREE.CylinderGeometry(0.1, 0.16, 3.2, 16, 1, true)), merk(new THREE.MeshBasicMaterial({ map: saeuleTex, color: farbe("#7ff3ff"), transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })));
+    kSaeule.position.y = 1.6; kristall.add(kSaeule);
+    const kBoden = new THREE.Mesh(flachGeo, merk(new THREE.MeshBasicMaterial({ map: glanzTex, color: farbe("#7ff3ff"), transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
+    kBoden.scale.setScalar(1.3); kBoden.position.y = 0.03; kristall.add(kBoden);
+    let kristallDa = false, naechsterKristall = 99, kristallZahl = 0;
+    function kristallSetzen() {
+      const M = monster.position;
+      let x = 0, z = 0;
+      for (let v = 0; v < 40; v++) {
+        const a = Math.random() * TAU, rr = 0.3 + Math.random() * 0.6;
+        x = ARENA.x + Math.cos(a) * rr * ARENA.rx * 0.9; z = ARENA.z + Math.sin(a) * rr * ARENA.rz * 0.9;
+        const dl = Math.hypot(x - lp.x, z - lp.z), dm = Math.hypot(x - M.x, z - M.z);
+        if (dm > 2.1 && dl > 1.6 && (kristallZahl > 0 || dl < 3.2)) break;
+      }
+      kristall.position.set(x, welt.hoehe(x, z), z); kristall.visible = true; kristallDa = true; kristallZahl++;
+      B.glitzerBurst(new THREE.Vector3(x, 0.8, z), 24, ["#7ff3ff", "#ffffff", "#c9a6ff"], 1.0, 0.1); sfx("geheim");
+    }
+    function kristallUpdate(dt) {
+      if (!kristallDa) { if (!hat && phase === "kampf") { naechsterKristall -= dt; if (naechsterKristall <= 0) kristallSetzen(); } return; }
+      const T = B.uhr;
+      kStein.rotation.y += dt * 2.2; kStein.position.y = 0.75 + Math.sin(T * 3) * 0.08; kGlanz.position.y = kStein.position.y;
+      kGlanz.material.opacity = 0.75 + Math.sin(T * 6) * 0.2; kSaeule.material.opacity = 0.45 + Math.sin(T * 4) * 0.12;
+      if (Math.random() < dt * 10) B.effekte.emit({ x: kristall.position.x + (Math.random() - 0.5) * 0.5, y: 0.3 + Math.random() * 0.8, z: kristall.position.z + (Math.random() - 0.5) * 0.5, vx: 0, vy: 0.6, vz: 0, farbe: zufall(["#7ff3ff", "#ffffff", "#c9a6ff"]), groesse: 0.06, leben: 0.7, typ: 1 });
+      if (phase === "kampf" && Math.hypot(lp.x - kristall.position.x, lp.z - kristall.position.z) < 0.7) {
+        kristallDa = false; kristall.visible = false; hat = true; zeigeKristall();
+        sfx("muenze"); B.glitzerBurst(B.weltPos(kStein), 40, ["#7ff3ff", "#ffffff", "#ffd75e", "#c9a6ff"], 1.4, 0.12);
+        hinweis("Super! Jetzt den goldenen <b>Zaubern</b>-Knopf drücken!", 3, "zaubern");
       }
     }
 
-    // ---------- 3. Finale ----------
-    await finale(B, { bonusSumme, blickLeon, blickMon });
-    const er = { geschafft: true, bonus: bonusSumme, richtig: richtigN, falsch: B.fehlversuche || 0 };
-    await B.knopfWarten;
-    B.schliessen(er);
-
-    // ---------- Hilfen ----------
-    async function misserfolg(B) {
-      B.versatz = 0.12;
-      monster.spiele("kichern", { neu: true });
-      sag(monster, "Hihi! Diesmal nicht! Tipp mich nochmal an – du schaffst das!", 3.4);
-      schuss(monsterNah, 0.8);
-      await warte(2.6);
-      monster.spiele("abtauchen", { neu: true });
-      leon.gesicht("froh"); leon.spiele("winken", { neu: true });
-      await warte(1.3);
-      monster.visible = false;
-      B.ov.classList.remove("balken");
-      const ende = $(".d3-ende");
-      ende.innerHTML = `<div class="klein">Fast geschafft!</div><p>Das Sandmonster hat sich versteckt. Tipp es nochmal an – beim nächsten Mal klappt's!</p><button class="d3-knopf" type="button">Okay!</button>`;
-      ende.classList.add("da");
-      schuss(zweiShot(B, -0.1, 0.15, { pendel: 0.2 }), 1.0);
-      B.versatz = 0.12;
-      await new Promise(ok => ende.querySelector("button").addEventListener("click", ok, { once: true }));
-      sfx("tap");
-      B.schliessen({ geschafft: false, bonus: 0, richtig: richtigN, falsch: B.fehlversuche || 0 });
+    // ---------- Leon steuern ----------
+    const vel = new THREE.Vector3(), schubs = new THREE.Vector3(), rolleDir = new THREE.Vector3(), tmp = new THREE.Vector3(), fwd = new THREE.Vector3(), rechts = new THREE.Vector3(), soll = new THREE.Vector3();
+    const SPRUNG_D = 0.68, ROLLE_D = 0.5, TEMPO = 3.4;
+    let sprungT = -1, rolleT = -1, rolleCd = 0, unverwundbar = 0, duckBis = 0;
+    const sprungHoehe = () => sprungT >= 0 ? Math.sin(Math.PI * klemme(sprungT / SPRUNG_D, 0, 1)) * 0.75 : 0;
+    function begrenzen(p) {
+      const u = (p.x - ARENA.x) / ARENA.rx, v = (p.z - ARENA.z) / ARENA.rz, l = Math.hypot(u, v);
+      if (l > 1) { p.x = ARENA.x + u / l * ARENA.rx; p.z = ARENA.z + v / l * ARENA.rz; }
     }
+    function leonSteuern(dt) {
+      const e = eingabe();
+      B.camera.getWorldDirection(fwd); fwd.y = 0; if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1); fwd.normalize();
+      rechts.set(-fwd.z, 0, fwd.x);
+      soll.set(0, 0, 0).addScaledVector(rechts, e.x).addScaledVector(fwd, -e.y);
+      if (ein.sprung) {
+        ein.sprung = false;
+        if (sprungT < 0 && rolleT < 0) { sprungT = 0; leon.spiele("springen", { neu: true, ab: 0.18 }); sfx("tap"); B.staubWolke(lp.x, lp.z, 4, 1); }
+      }
+      if (ein.rolle) {
+        ein.rolle = false;
+        if (rolleT < 0 && sprungT < 0 && rolleCd <= 0) {
+          rolleT = 0; rolleCd = 0.75;
+          rolleDir.copy(e.l > 0.2 ? soll : tmp.set(Math.sin(leon.rotation.y), 0, Math.cos(leon.rotation.y))).setY(0).normalize();
+          leon.spiele("ducken", { neu: true, tempo: 2 }); sfx("tap"); B.fovKick(5);
+        }
+      }
+      if (ein.zauber) { ein.zauber = false; if (hat && sprungT < 0 && rolleT < 0) { zaubern().catch(fehler); return; } }
+      rolleCd -= dt; duckBis -= dt;
+      if (rolleT >= 0) {
+        rolleT += dt; const k = rolleT / ROLLE_D;
+        vel.copy(rolleDir).multiplyScalar(6.5 * (1 - k * 0.55));
+        if (k > 0.2 && k < 0.9 && Math.random() < 0.6) B.staubWolke(lp.x, lp.z, 1, 1.2);
+        if (k >= 1) { rolleT = -1; leon.spiele("stehen", { neu: true }); }
+      } else vel.lerp(tmp.copy(soll).multiplyScalar(TEMPO), Math.min(1, dt * 10));
+      lp.x += (vel.x + schubs.x) * dt; lp.z += (vel.z + schubs.z) * dt;
+      schubs.multiplyScalar(Math.exp(-dt * 6));
+      begrenzen(lp);
+      tmp.subVectors(lp, monster.position); tmp.y = 0; const dm = tmp.length();
+      if (dm < 1.3 && dm > 1e-3) lp.addScaledVector(tmp, (1.3 - dm) / dm);
+      if (sprungT >= 0) { sprungT += dt; if (sprungT >= SPRUNG_D) { sprungT = -1; B.staubWolke(lp.x, lp.z, 5, 1.2); } }
+      // Blickrichtung und Bewegung
+      const sp = Math.hypot(vel.x, vel.z);
+      const zielRy = rolleT >= 0 ? Math.atan2(rolleDir.x, rolleDir.z) : sp > 0.4 ? Math.atan2(vel.x, vel.z) : richtung(lp, monster.position);
+      leon.rotation.y = winkelNach(leon.rotation.y, zielRy, dt * (sp > 0.4 ? 12 : 5));
+      if (sprungT < 0 && rolleT < 0 && duckBis <= 0) {
+        const name = sp > 2.3 ? "rennen" : sp > 0.35 ? "laufen" : "stehen";
+        leon.spiele(name);
+        if (leon.anim) leon.anim.tempo = name === "stehen" ? 1 : klemme(sp / (name === "rennen" ? 3.4 : 1.7), 0.6, 1.3);
+        if (sp > 0.35) B.laufStaub(dt, sp > 2.3 ? 1.3 : 0.7);
+      }
+      if (unverwundbar > 0) { unverwundbar -= dt; leon.visible = unverwundbar <= 0 || Math.floor(unverwundbar * 12) % 2 === 0; } else leon.visible = true;
+    }
+    // Darstellung: logische Position + Rolle (Überschlag um die Körpermitte)
+    function leonDarstellen() {
+      leon.position.set(lp.x, welt.hoehe(lp.x, lp.z), lp.z);
+      if (rolleT >= 0) {
+        const k = klemme(rolleT / ROLLE_D, 0, 1), th = glatt(k) * TAU, h = 0.42, ry = leon.rotation.y, s = Math.sin(th);
+        leon.rotation.x = th;
+        leon.position.y += h * (1 - Math.cos(th)) + Math.sin(k * Math.PI) * 0.25;
+        leon.position.x -= h * s * Math.sin(ry); leon.position.z -= h * s * Math.cos(ry);
+      } else leon.rotation.x = 0;
+    }
+    function sterne() {
+      const k = B.weltPos(leon.kopfPunkt);
+      for (let i = 0; i < 12; i++) {
+        const a = i / 12 * TAU;
+        B.effekte.emit({ x: k.x + Math.cos(a) * 0.25, y: k.y + 0.25, z: k.z + Math.sin(a) * 0.25, vx: -Math.sin(a) * 1.2, vy: 0.5, vz: Math.cos(a) * 1.2, farbe: zufall(["#ffe066", "#ffffff", "#ffd75e"]), groesse: 0.09, leben: 0.7, bremse: 0.6, typ: 1 });
+      }
+    }
+    function getroffen(von, art) {
+      if (phase !== "kampf" || unverwundbar > 0 || rolleT >= 0) return false;
+      herzen--; letzteGefahr = art; zeigeHerzen(true); unverwundbar = 1.6;
+      tmp.subVectors(lp, von); tmp.y = 0; if (tmp.lengthSq() < 1e-4) tmp.set(0, 0, 1); tmp.normalize(); schubs.copy(tmp).multiplyScalar(6);
+      B.wackeln = 0.16; B.fovKick(-4); sfx("fehler"); leon.gesicht("ups"); leon.spiele("ducken", { neu: true }); duckBis = 0.4; sprungT = -1;
+      sterne(); B.staubWolke(lp.x, lp.z, 8, 1.6);
+      if (Math.random() < 0.6) { monster.spiele("kichern", { neu: true }); sag(monster, zufall(["Hihi! Erwischt!", "Kicher!", "Hihi! Sandig, was?"]), 1.3); monRuhe = 1.2; }
+      setTimeout(() => { if (!B.zu && phase === "kampf") leon.gesicht("froh"); }, 900);
+      if (herzen <= 0) verloren().catch(fehler);
+      return true;
+    }
+
+    // ---------- Monster: bewegt sich hin und her und greift an ----------
+    let monT = 0, angriffT = 2.4, monRuhe = 0, letzterAngriff = "";
+    const sf = () => 1 + ERF * 0.09 + treffer * 0.07;
+    const pauseZeit = () => Math.max(1.5, (ERF === 0 ? 3.7 : 3.1) - ERF * 0.2 - treffer * 0.35) * (0.85 + Math.random() * 0.3);
+    function monsterKI(dt) {
+      monT += dt;
+      const w = 1.2 + ERF * 0.1, vx = monster.position.x;
+      monster.position.x = MON_HEIM.x + Math.sin(monT * 0.45) * w; monster.position.z = MON_HEIM.z + Math.sin(monT * 0.31 + 1) * 0.35;
+      if (Math.abs(monster.position.x - vx) > dt * 0.3 && Math.random() < dt * 6) B.staubWolke(monster.position.x, monster.position.z + 0.3, 1, 0.8);
+      monster.rotation.y = winkelNach(monster.rotation.y, richtung(monster.position, lp), dt * 4);
+      if (monRuhe > 0) { monRuhe -= dt; if (monRuhe <= 0) { monster.spiele("sitzen"); monster.gesicht("frech"); } }
+      angriffT -= dt;
+      if (angriffT <= 0) { angriffT = pauseZeit(); angriff(); }
+    }
+    function angriff() {
+      const pool = ["ball", "ball"];
+      if (ERF >= 1 || treffer >= 1) pool.push("welle");
+      if (ERF >= 2 || treffer >= 2) pool.push("wirbel");
+      let a = zufall(pool); if (a === letzterAngriff && pool.length > 2) a = zufall(pool.filter(x => x !== a)); letzterAngriff = a;
+      if (a === "ball") {
+        monster.spiele("werfen", { neu: true }); monster.gesicht("kichern"); monRuhe = 1.1;
+        const n = ERF >= 3 || (ERF >= 1 && treffer >= 2) ? 2 : 1;
+        for (let i = 0; i < n; i++) gefahren.push({ art: "ballStart", t: -0.42 - i * 0.45 });
+      } else if (a === "welle") {
+        monster.spiele("huepfen", { neu: true }); monRuhe = 1.0;
+        gefahren.push({ art: "welleStart", t: -0.55 });
+      } else {
+        monster.spiele("kichern", { neu: true }); monRuhe = 1.2;
+        gefahren.push({ art: "wirbelStart", t: -0.6 });
+        sag(monster, "Wirbelwind!", 1.2);
+      }
+    }
+
+    // ---------- Gefahren: Sandbälle, Sandwellen, Wirbelstürme ----------
+    const gefahren = [];
+    const ballMesh = () => { const m = new THREE.Mesh(B.ball.geometry, B.ball.material); m.castShadow = true; B.scene.add(m); return m; };
+    function ringMesh() { const m = new THREE.Mesh(flachGeo, merk(new THREE.MeshBasicMaterial({ map: ringTex, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2 }))); m.renderOrder = 2; B.scene.add(m); return m; }
+    function wellenMesh() { const m = new THREE.Mesh(wellenGeo, merk(new THREE.MeshStandardMaterial({ map: wellenTex, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 1, emissive: farbe("#ffb347"), emissiveIntensity: 0.25 }))); B.scene.add(m); return m; }
+    function wirbelMesh() {
+      const g = new THREE.Group();
+      [[0.16, 0.34, 0.55, 0.28], [0.34, 0.58, 0.6, 0.82], [0.58, 0.86, 0.62, 1.4]].forEach(([r0, r1, h, y], i) => {
+        const tx = wirbelTex.clone(); tx.needsUpdate = true; merk(tx); tx.repeat.set(2 + i, 1);
+        const m = new THREE.Mesh(merk(new THREE.CylinderGeometry(r1, r0, h, 28, 1, true)), merk(new THREE.MeshStandardMaterial({ map: tx, color: farbe("#ffe2a8"), transparent: true, opacity: 0.78, depthWrite: false, side: THREE.DoubleSide, roughness: 1, emissive: farbe("#ffcf7a"), emissiveIntensity: 0.3 })));
+        m.position.y = y; m.userData.tx = tx; m.userData.v = 7 - i * 1.5; g.add(m);
+      });
+      g.scale.setScalar(0.01); B.scene.add(g); return g;
+    }
+    function weg(o) { if (!o) return; o.parent && o.parent.remove(o); }
+    function gefahrenWeg() {
+      gefahren.forEach(gf => { weg(gf.ball); weg(gf.ring); weg(gf.mesh); if (gf.mesh || gf.ring) B.staubWolke((gf.ziel || gf.pos || lp).x, (gf.ziel || gf.pos || lp).z, 4, 1); });
+      gefahren.length = 0;
+    }
+    function gefahrenUpdate(dt) {
+      for (let i = gefahren.length - 1; i >= 0; i--) {
+        const gf = gefahren[i]; gf.t += dt;
+        if (gf.art === "ballStart" && gf.t >= 0) {
+          const start = B.weltPos(monster.handR), flug = 1.35 / sf();
+          const ziel = new THREE.Vector3(lp.x + vel.x * flug * 0.45, 0, lp.z + vel.z * flug * 0.45); begrenzen(ziel); ziel.y = welt.hoehe(ziel.x, ziel.z);
+          const mitte = start.clone().add(ziel).multiplyScalar(0.5); mitte.y = 3.3;
+          Object.assign(gf, { art: "ball", t: 0, flug, ziel, kurve: new THREE.QuadraticBezierCurve3(start, mitte, ziel), ball: ballMesh(), ring: ringMesh() });
+          gf.ring.position.set(ziel.x, ziel.y + 0.035, ziel.z);
+          hinweis("Achtung, Sandball! Lauf aus dem roten Kreis!", 2.4, "ball");
+        }
+        if (gf.art === "ball") {
+          const k = Math.min(1, gf.t / gf.flug);
+          gf.kurve.getPoint(k, gf.ball.position); gf.ball.rotation.x += dt * 9; gf.ball.rotation.z += dt * 6;
+          gf.ring.scale.setScalar(1.6 * (0.55 + 0.45 * k) * (1 + Math.sin(gf.t * 18) * 0.04)); gf.ring.material.opacity = 0.55 + 0.45 * k;
+          if (Math.random() < 0.5) B.staub.emit({ x: gf.ball.position.x, y: gf.ball.position.y, z: gf.ball.position.z, vx: 0, vy: -0.3, vz: 0, farbe: "#ffd889", groesse: 0.07, leben: 0.4, typ: 0 });
+          if (k >= 1) {
+            for (let j = 0; j < 3; j++) B.staubWolke(gf.ziel.x, gf.ziel.z, 6, 2);
+            B.wackeln = Math.max(B.wackeln, 0.035);
+            if (Math.hypot(lp.x - gf.ziel.x, lp.z - gf.ziel.z) < 0.8 && sprungHoehe() < 0.5) getroffen(gf.ziel, "ball");
+            weg(gf.ball); weg(gf.ring); gefahren.splice(i, 1);
+          }
+        }
+        if (gf.art === "welleStart" && gf.t >= 0) {
+          Object.assign(gf, { art: "welle", t: 0, pos: monster.position.clone().setY(0), tempo: 2.3 * sf(), mesh: wellenMesh(), traf: false });
+          gf.mesh.position.copy(gf.pos); B.wackeln = Math.max(B.wackeln, 0.07); sfx("bauen_start");
+          hinweis("Sandwelle! Drück auf <b>Springen</b>!", 2.4, "welle");
+        }
+        if (gf.art === "welle") {
+          const r = 0.8 + gf.tempo * gf.t;
+          gf.mesh.scale.set(r, 1 + Math.sin(gf.t * 10) * 0.08, r); gf.mesh.material.opacity = 1 - glatt((r - 5.5) / 2);
+          for (let j = 0; j < 3; j++) { const a = Math.random() * TAU; B.staub.emit({ x: gf.pos.x + Math.cos(a) * r, y: 0.25, z: gf.pos.z + Math.sin(a) * r, vx: Math.cos(a) * 1.2, vy: 1.2, vz: Math.sin(a) * 1.2, farbe: zufall(["#ffe2a0", "#ffd27a", "#fff0cc"]), groesse: 0.07, wachsen: 0.8, leben: 0.4, schwerkraft: 3, typ: 0 }); }
+          const d = Math.hypot(lp.x - gf.pos.x, lp.z - gf.pos.z);
+          if (!gf.traf && Math.abs(d - r) < 0.3 && sprungHoehe() < 0.3) { if (getroffen(gf.pos, "welle")) gf.traf = true; }
+          if (r > 7.5) { weg(gf.mesh); gefahren.splice(i, 1); }
+        }
+        if (gf.art === "wirbelStart" && gf.t >= 0) {
+          const M = monster.position, d = tmp.subVectors(lp, M).setY(0).normalize();
+          Object.assign(gf, { art: "wirbel", t: 0, pos: new THREE.Vector3(M.x + d.x * 1.3, 0, M.z + d.z * 1.3), leben: 5.5, tempo: 1.0 * sf(), mesh: wirbelMesh() });
+          sfx("bauen_start");
+          hinweis("Wirbelsturm! Lauf weg oder mach eine <b>Rolle</b>!", 2.6, "wirbel");
+        }
+        if (gf.art === "wirbel") {
+          const zielR = tmp.subVectors(lp, gf.pos).setY(0); const dl = zielR.length();
+          if (dl > 0.01) gf.pos.addScaledVector(zielR.normalize(), gf.tempo * dt);
+          gf.pos.x += Math.sin(gf.t * 2.3) * dt * 0.6; begrenzen(gf.pos);
+          const auf = glatt(gf.t / 0.5), aus = 1 - glatt((gf.t - gf.leben + 0.6) / 0.6);
+          gf.mesh.scale.setScalar(Math.max(0.01, auf * aus)); gf.mesh.position.set(gf.pos.x, welt.hoehe(gf.pos.x, gf.pos.z), gf.pos.z);
+          gf.mesh.children.forEach(m => { m.rotation.y += dt * m.userData.v; m.userData.tx.offset.x -= dt * 0.8; });
+          for (let j = 0; j < 2; j++) { const a = Math.random() * TAU, h = Math.random() * 1.6; B.staub.emit({ x: gf.pos.x + Math.cos(a) * (0.2 + h * 0.4), y: h, z: gf.pos.z + Math.sin(a) * (0.2 + h * 0.4), vx: -Math.sin(a) * 2, vy: 0.8, vz: Math.cos(a) * 2, farbe: zufall(["#ffe2a0", "#ffd27a", "#fff0cc"]), groesse: 0.06, leben: 0.5, typ: 0 }); }
+          if (auf * aus > 0.6 && dl < 0.7) getroffen(gf.pos, "wirbel");
+          if (gf.t > gf.leben) { weg(gf.mesh); gefahren.splice(i, 1); }
+        }
+      }
+    }
+
+    // ---------- Kamera: schräg hinter Leon, Blick zum Monster ----------
+    const fPos = new THREE.Vector3(), fZiel = new THREE.Vector3(); let fYaw = null, fInit = false;
+    function folge(t, p, z, dt) {
+      dt = dt || 0.016;
+      const M = monster.position; const dx = lp.x - M.x, dz = lp.z - M.z, l = Math.hypot(dx, dz) || 1;
+      const quer = B.camera.aspect > 1;
+      const sollYaw = Math.atan2(dx / l, dz / l) + 0.3;
+      fYaw = fYaw === null ? sollYaw : winkelNach(fYaw, sollYaw, dt * 2.2);
+      const D = quer ? 4.5 : 6.4, H = quer ? 2.2 : 2.9;
+      const sx = lp.x + Math.sin(fYaw) * D, sz = lp.z + Math.cos(fYaw) * D, sy = Math.max(H, welt.hoehe(sx, sz) + 1.1);
+      const tx = mix(lp.x, M.x, 0.42), tz = mix(lp.z, M.z, 0.42);
+      if (!fInit) { fPos.set(sx, sy, sz); fZiel.set(tx, 0.9, tz); fInit = true; }
+      const k = Math.min(1, dt * 5);
+      fPos.x += (sx - fPos.x) * k; fPos.y += (sy - fPos.y) * k; fPos.z += (sz - fPos.z) * k;
+      fZiel.x += (tx - fZiel.x) * k; fZiel.z += (tz - fZiel.z) * k; fZiel.y = 0.9 + sprungHoehe() * 0.25;
+      const sp = Math.hypot(vel.x, vel.z) / TEMPO;
+      p.copy(fPos); p.y += Math.sin(B.uhr * 9) * 0.025 * sp; z.copy(fZiel);
+    }
+
+    // ---------- Zaubern: Welt friert ein, Rechenaufgabe ----------
+    async function zaubern() {
+      phase = "frage"; hat = false; zeigeKristall(); vel.set(0, 0, 0); ein.x = ein.y = 0;
+      leon.rotation.x = 0; leon.rotation.y = richtung(lp, monster.position); leon.visible = true;
+      leon.spiele("zaubern", { neu: true }); leon.gesicht("konzentriert");
+      ov.classList.add("ak-frage"); sfx("geheim");
+      B.handGlanz.material.opacity = 0.8; B.handGlanz.scale.setScalar(0.5);
+      B.tweenEcht(0.35, k => { B.zeitFaktor = mix(1, 0.04, k); });
+      schuss(zweiShot(B, richtung(monster.position, lp) + 0.75, 0.13, { rand: 0.7, pendel: 0.06 }), 0.6);
+      const quer = innerWidth > innerHeight;
+      if (quer) B.versatzX = 0.2; else B.versatz = 0.24;
+      gross("Zeitlupe!");
+      await B.warteEcht(0.45);
+      const r = await frageKarte(B, { S, MA, BONUS, nr: treffer + 1, von: RUNDEN });
+      B.versatzX = 0; B.versatz = 0; ov.classList.remove("ak-frage");
+      gefahrenWeg();
+      B.zeitFaktor = 1; B.handGlanz.material.opacity = 0;
+      if (r.richtig) {
+        richtigN++; bonusSumme += r.bonus || 0; treffer++;
+        phase = "zauber";
+        await trefferSequenz(treffer >= RUNDEN, treffer / RUNDEN);
+        zeigeStand();
+        if (treffer >= RUNDEN) { await sieg(); return; }
+        if (treffer === 1 && ERF === 0) hinweis("Toll! Das Monster wird jetzt etwas wilder …", 2.6);
+      } else {
+        phase = "pfff";
+        await verpuffen();
+      }
+      phase = "kampf"; leon.gesicht("froh"); leon.spiele("stehen", { neu: true });
+      naechsterKristall = 1.2; angriffT = Math.max(angriffT, 1.8); unverwundbar = Math.max(unverwundbar, 0.6);
+      schuss(folge, 0.8); zeigeKristall();
+    }
+    // Richtige Antwort: großer Zauberstrahl, Kamera-Schwenk, Treffer in Zeitlupe
+    async function trefferSequenz(letzter, anteil) {
+      const MP = monster.position.clone(), LP = lp.clone();
+      leon.rotation.y = richtung(LP, MP);
+      schuss(zweiShot(B, richtung(MP, LP) + 0.55, 0.12, { rand: 0.65, dreh: letzter ? -0.55 : -0.4 }), 0.3);
+      leon.spiele("zaubern", { neu: true }); leon.gesicht("konzentriert");
+      await tween(0.3, k => { B.handGlanz.material.opacity = k; B.handGlanz.scale.setScalar(0.3 + k * 0.5); });
+      sfx("bauen_fertig");
+      const von = B.weltPos(leon.handR), nach = B.weltPos(monster.koerper); nach.y += 0.05;
+      B.zeitFaktor = 0.6;
+      await B.zauberStrahl(von, nach, 0.35);
+      B.zeitFaktor = letzter ? 0.22 : 0.32; B.fovKick(-7);
+      sfx("konfetti"); B.wackeln = letzter ? 0.16 : 0.1;
+      monster.spiele("getroffen", { neu: true }); monRuhe = 1.4;
+      monster.glitzerExplosion(letzter ? 40 : 55, ["#b48cff", "#4fe0d8", "#ff9ee6", "#ffffff"], 1.4);
+      B.glitzerBurst(nach, 60, ["#ffd75e", "#ffffff", "#ffe58a", "#7ff3ff"], 1.8, 0.15);
+      B.blitz(nach, letzter ? 120 : 80, 0.9); B.funken(nach, letzter ? 70 : 45); monster.sandSpritzer(letzter ? 34 : 22, 1.5);
+      monster.zauber(Math.max(0.15, 1 - anteil));
+      schuss((t, p, z) => { const a = richtung(MP, LP) + 0.95 - t * 0.7, vf = B.camera.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * B.camera.aspect), dd = Math.max(2.6, 1.05 / Math.tan(hf)); z.set(MP.x, 0.8, MP.z); p.set(MP.x + Math.sin(a) * dd, 1.15, MP.z + Math.cos(a) * dd); }, 0.3);
+      B.strahlAus(0.3);
+      B.tween(0.35, k => { B.handGlanz.material.opacity = 1 - k; });
+      gross(letzter ? "Volltreffer!" : zufall(["Treffer!", "Zack!", "Super!"]));
+      if (!letzter) sag(monster, zufall(["Huch! Das kitzelt!", "Hey! Mein Glitzer!", "Uiii! Schon weniger verzaubert …", "Oh! Du kannst ja rechnen!"]), 1.8);
+      await B.warteEcht(letzter ? 1.5 : 1.2);
+      B.zeitFaktor = 1;
+      leon.spiele(letzter ? "stehen" : "jubeln", { neu: true }); leon.gesicht("lachen");
+      if (!letzter) await warte(0.7);
+    }
+    // Falsche Antwort: der Zauber verpufft lustig, kein Schaden
+    async function verpuffen() {
+      const h = B.weltPos(leon.handR);
+      sfx("falsch"); gross("Pfff!", true);
+      for (let i = 0; i < 28; i++) B.staub.emit({ x: h.x, y: h.y, z: h.z, vx: (Math.random() - 0.5) * 1.6, vy: 0.5 + Math.random() * 1.2, vz: (Math.random() - 0.5) * 1.6, farbe: zufall(["#e6def2", "#f6cde4", "#ffffff", "#d4cbe2"]), groesse: 0.1 + Math.random() * 0.1, wachsen: 1.6, leben: 0.9 + Math.random() * 0.5, bremse: 0.6, schwerkraft: 0, typ: 0 });
+      B.glitzerBurst(h, 8, ["#ffffff", "#ff9ee6"], 0.5, 0.08);
+      leon.spiele("ducken", { neu: true }); leon.gesicht("ups");
+      monster.spiele("kichern", { neu: true }); monRuhe = 1.2;
+      sag(leon, "Pfff! Der nächste Zauber klappt!", 1.8);
+      await warte(1.0);
+      sag(monster, zufall(["Hihi! Der Zauber ist verpufft!", "Kicher! Hol dir den nächsten Kristall!"]), 1.8);
+      await warte(0.5);
+    }
+    // Alle Herzen weg: freundliches „Nochmal!“ mit Tipp von Mama Yagmur
+    let verlorenLaeuft = false;
+    async function verloren() {
+      if (verlorenLaeuft) return; verlorenLaeuft = true;
+      phase = "aus"; gefahrenWeg(); zeigeKristall(); ov.classList.remove("ak-an"); stickRuhe(); ein.x = ein.y = 0;
+      leon.visible = true; leon.rotation.x = 0;
+      B.zeitFaktor = 0.45; leon.spiele("ducken", { neu: true }); leon.gesicht("ups");
+      monster.spiele("kichern", { neu: true }); monRuhe = 0; sag(monster, "Hihi! Erwischt! Aber nicht traurig sein!", 2.4);
+      schuss(zweiShot(B, richtung(monster.position, lp) + 0.6, 0.15, { pendel: 0.15 }), 1.0);
+      await B.warteEcht(1.3); B.zeitFaktor = 1;
+      leon.spiele("stehen", { neu: true }); leon.gesicht("froh"); monster.spiele("sitzen"); monster.gesicht("frech");
+      const FIG = window.LC_FIGUREN || {};
+      const ende = $(".d3-ende");
+      ende.innerHTML = `<div class="name">Nochmal!</div><div class="ak-mama">${FIG.yagmur ? FIG.yagmur.svg : ""}<p><b>Mama Yagmur:</b> „${esc(TIPPS[letzteGefahr] || TIPPS.start)}“</p></div>` +
+        `<div class="ak-zwei"><button class="d3-knopf" type="button" data-w="nochmal">Nochmal!</button><button class="d3-knopf zweit" type="button" data-w="spaeter">Später</button></div>`;
+      ende.classList.add("da"); sfx("oeffnen");
+      const w = await new Promise(ok => ende.querySelectorAll("button").forEach(b => b.addEventListener("click", () => { sfx("tap"); ok(b.dataset.w); }, { once: true })));
+      ende.classList.remove("da");
+      if (w === "spaeter") { B.schliessen({ geschafft: false, bonus: 0, richtig: richtigN, falsch: B.fehlversuche || 0 }); return; }
+      // ohne Strafe weiter: Herzen voll, Fortschritt bleibt
+      herzen = 3; zeigeHerzen(); lp.set(LEON_START.x, 0, LEON_START.z); vel.set(0, 0, 0); schubs.set(0, 0, 0); sprungT = rolleT = -1;
+      leon.rotation.y = Math.PI; angriffT = 3; verlorenLaeuft = false;
+      fInit = false; fYaw = null; schuss(folge, 0.8);
+      await countdown();
+      unverwundbar = 1.5;
+    }
+    async function countdown() {
+      ov.classList.add("ak-an"); zeigeKristall();
+      for (const z of ["3", "2", "1"]) { gross(z); sfx("tap"); await B.warteEcht(0.7); }
+      gross("Los!"); sfx("konfetti");
+      phase = "kampf"; zeigeKristall();
+      if (!hat && !kristallDa) naechsterKristall = 0.5;
+    }
+    async function sieg() {
+      phase = "finale"; ov.classList.remove("ak-an"); gefahrenWeg(); kristall.visible = false; kristallDa = false; stickRuhe();
+      leon.visible = true; leon.rotation.x = 0;
+      await finale(B, { bonusSumme, LP: lp.clone(), MP: monster.position.clone() });
+      await B.knopfWarten;
+      B.schliessen({ geschafft: true, bonus: bonusSumme, richtig: richtigN, falsch: B.fehlversuche || 0 });
+    }
+    function fehler(e) {
+      try { console.info("LeonCity: Sand-Kampf beendet (" + (e && e.message) + ")"); } catch (x) {}
+      if (!B.zu) B.schliessen({ fallback: true });
+    }
+
+    // ---------- Jedes Bild ----------
+    B.aktualisierer.push(dt => {
+      try {
+        if (hinweisBis && B.uhrEcht > hinweisBis) { hinweisEl.classList.remove("da"); hinweisBis = 0; }
+        const pause = phase === "kampf" && hochformat() && !trotzdemHoch;
+        ov.classList.toggle("ak-dreh", pause);
+        if (phase === "kampf" && !pause) { leonSteuern(dt); monsterKI(dt); }
+        if (phase !== "intro" && !pause) gefahrenUpdate(dt);
+        kristallUpdate(dt);
+        if (phase !== "finale" && phase !== "intro") leonDarstellen();
+        ov.dataset.ak = JSON.stringify({ p: phase, h: herzen, t: treffer, hat, k: kristallDa ? [+kristall.position.x.toFixed(2), +kristall.position.z.toFixed(2)] : null,
+          l: [+lp.x.toFixed(2), +lp.z.toFixed(2)], m: [+monster.position.x.toFixed(2), +monster.position.z.toFixed(2)], s: +sprungHoehe().toFixed(2), c: [+fwd.x.toFixed(3), +fwd.z.toFixed(3)],
+          g: gefahren.map(g => { const q = g.ziel || g.pos; return [g.art, q ? +q.x.toFixed(2) : 0, q ? +q.z.toFixed(2) : 0, g.art === "welle" ? +(0.8 + g.tempo * g.t).toFixed(2) : g.art === "ball" ? +(g.t / g.flug).toFixed(2) : 0]; }) });
+      } catch (e) { fehler(e); }
+    });
+
+    // ---------- Intro (antippen = überspringen) ----------
+    B.setzeUeberspringbar(true, () => { monster.visible = true; monster.spiele("sitzen", { neu: true }); leon.spiele("stehen"); });
+    const flug = new THREE.CatmullRomCurve3([new THREE.Vector3(34, 30, 30), new THREE.Vector3(16, 12, 15), new THREE.Vector3(5, 4.2, 9), new THREE.Vector3(1.6, 2.4, 6.3)]);
+    const flugZiel = new THREE.CatmullRomCurve3([new THREE.Vector3(-6, 2, -30), new THREE.Vector3(-2, 1.4, -12), new THREE.Vector3(0, 1.0, -3), new THREE.Vector3(0.1, 0.9, -0.6)]);
+    schuss((t, p, z) => { const k = glatt(t / 3.0); flug.getPoint(k, p); flugZiel.getPoint(k, z); });
+    leon.spiele("stehen"); leon.gesicht("froh");
+    await warte(2.6);
+    B.wackeln = 0.06; leon.gesicht("staunen");
+    for (let i = 0; i < 5; i++) B.staubWolke(MON_HEIM.x, MON_HEIM.z, 3, 1.4);
+    await warte(0.5);
+    monster.visible = true; monster.spiele("auftauchen", { neu: true }); sfx("oeffnen");
+    schuss((t, p, z) => { const vf = B.camera.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * B.camera.aspect), d = Math.max(2.8, 1.1 / Math.tan(hf)); z.set(MON_HEIM.x, 0.85, MON_HEIM.z); p.set(MON_HEIM.x + 0.3 + Math.sin(t * 0.5) * 0.4, 1.15, MON_HEIM.z + d); }, 0.8);
+    await warte(1.4);
+    monster.spiele("kichern", { neu: true });
+    sag(monster, "Hihi! Fang mich doch – wenn du kannst!", 2.4);
+    await warte(2.2);
+    monster.spiele("sitzen", { neu: true }); monster.gesicht("frech");
+    schuss(folge, 1.0);
+    sag(leon, "Mit Rechnen zaubere ich dich frei!", 2.0); leon.gesicht("froh");
+    await warte(1.4);
+    B.setzeUeberspringbar(false);
+    monster.visible = true; leon.rotation.y = Math.PI;
+    if (B.camera.aspect < 1) hinweis("Tipp: Dreh dein Handy quer!", 2.5);
+    titel("Sand-Kampf!<small>Kristall holen · rechnen · zaubern</small>", 1.8); sfx("konfetti");
+    ov.classList.add("balken"); zeigeStand(); zeigeHerzen();
+    await B.warteEcht(1.6);
+    hinweis("Links: laufen · Rechts: springen, rollen, zaubern", 2.6);
+    await countdown();
+    hinweis("Hol dir den leuchtenden Kristall!", 3, "kristall");
+    await new Promise(() => {}); // das Ende kommt über sieg()/verloren() → B.schliessen
   }
 
-  // Eine Rechenaufgabe als Karte (oder über opts.frage). Löst mit { geloest, erster, bonus } auf.
-  function frageRunde(B, o) {
+  // Eine Rechenaufgabe als Karte (oder über opts.frage). Ein Versuch: richtig = Zauber, falsch = verpufft.
+  // Läuft in Echtzeit (die Spielwelt steht derweil fast still). Löst mit { richtig, erster, bonus } auf.
+  function frageKarte(B, o) {
     const { opts, $ } = B;
     if (typeof opts.frage === "function") {
-      return Promise.resolve(opts.frage(o.nr)).then(async r => {
-        if (r && r.richtig) return { geloest: true, erster: true, bonus: 0 };
-        B.fehlversuche = (B.fehlversuche || 0) + 1; await o.sandball(); return { geloest: false };
+      return Promise.resolve(opts.frage(o.nr)).then(r => {
+        if (r && r.richtig) return { richtig: true, erster: true, bonus: 0 };
+        B.fehlversuche = (B.fehlversuche || 0) + 1; return { richtig: false };
       });
     }
     const S = o.S, MA = o.MA;
-    if (!MA) return Promise.reject(new Error("LC_MATHE fehlt"));
     const FIG = window.LC_FIGUREN || {};
     const jokerRest = wer => { if (!S.joker || S.joker.tag !== heute()) S.joker = { tag: heute(), rest: { yagmur: 3, hueseyin: 3 } }; return S.joker.rest[wer] || 0; };
     const a = MA.neu(S, opts.kontext || {});
@@ -994,13 +1429,13 @@
     karte.innerHTML = `<div class="d3-kopf"><span>✨ Zauber-Rätsel ${o.nr} von ${o.von}</span></div>
       <div class="d3-frage">${a.frage}</div>
       <div class="d3-opts">${a.anzeige.map((x, i) => `<button type="button" data-i="${i}">${x}</button>`).join("")}</div>
-      <p class="d3-info">${o.BONUS ? `Richtig = Zauber + <b>${fmt(o.BONUS)} Bonus-Münzen</b>` : "Richtig = Zauber!"}</p>
+      <p class="d3-info">Die Zeit steht still – rechne in Ruhe!${o.BONUS ? ` Richtig = Zauber + <b>${fmt(o.BONUS)} Bonus-Münzen</b>` : ""}</p>
       <div class="d3-joker"><button type="button" data-joker="yagmur">${FIG.yagmur ? FIG.yagmur.svg : ""}<span>Mama fragen<small>2 falsche weg · ${jokerRest("yagmur")}×</small></span></button><button type="button" data-joker="hueseyin">${FIG.hueseyin ? FIG.hueseyin.svg : ""}<span>Hüseyin anrufen<small>Tipp · ${jokerRest("hueseyin")}×</small></span></button></div>`;
     requestAnimationFrame(() => karte.classList.add("da"));
     sfx("oeffnen");
     const info = karte.querySelector(".d3-info");
     const dirty = () => { try { opts.dirty && opts.dirty(); } catch (e) {} };
-    let versuche = 0, jokerBenutzt = false, gesperrt = false;
+    let jokerBenutzt = false, gesperrt = false;
     return new Promise(fertig => {
       karte.querySelectorAll("[data-joker]").forEach(j => {
         if (!jokerRest(j.dataset.joker)) j.disabled = true;
@@ -1018,111 +1453,38 @@
       });
       karte.querySelectorAll("[data-i]").forEach(b => b.onclick = async () => {
         if (gesperrt) return;
+        gesperrt = true;
         const i = +b.dataset.i;
+        karte.querySelectorAll("button").forEach(x => x.disabled = true);
         if (i === a.richtigIndex) {
-          gesperrt = true;
           b.classList.add("richtig"); b.textContent += " ✓"; sfx("richtig");
-          if (versuche === 0) MA.werte(S, a, true);
-          dirty();
-          try { opts.beiRichtig && opts.beiRichtig(versuche === 0); } catch (e) {}
-          const bonus = versuche === 0 ? (jokerBenutzt ? Math.round(o.BONUS / 2) : o.BONUS) : 0;
-          info.innerHTML = versuche === 0 ? `<b class="ok">Richtig! Zauber los!${bonus ? ` +${fmt(bonus)} Bonus-Münzen` : ""}</b>` : `<b class="ok">Jetzt stimmt's! Zauber los!</b>`;
-          karte.querySelectorAll("button").forEach(x => x.disabled = true);
-          await B.warte(0.75);
+          MA.werte(S, a, true); dirty();
+          try { opts.beiRichtig && opts.beiRichtig(true); } catch (e) {}
+          const bonus = jokerBenutzt ? Math.round(o.BONUS / 2) : o.BONUS;
+          info.innerHTML = `<b class="ok">Richtig! Zauber los!${bonus ? ` +${fmt(bonus)} Bonus-Münzen` : ""}</b>`;
+          await B.warteEcht(0.7);
           karte.classList.remove("da");
-          fertig({ geloest: true, erster: versuche === 0, bonus });
+          fertig({ richtig: true, erster: true, bonus });
         } else {
-          versuche++; B.fehlversuche = (B.fehlversuche || 0) + 1; b.classList.add("falsch"); b.disabled = true; sfx("falsch"); gesperrt = true;
-          if (versuche === 1) {
-            MA.werte(S, a, false); dirty();
-            info.innerHTML = `Fast! Tipp: ${a.tipp}`;
-            await o.sandball();
-            gesperrt = false;
-          } else {
-            const rb = karte.querySelector(`[data-i="${a.richtigIndex}"]`); rb.classList.add("richtig");
-            info.innerHTML = `Die Lösung ist <b>${a.anzeige[a.richtigIndex]}</b>. Gleich kommt eine neue Aufgabe!`;
-            karte.querySelectorAll("button").forEach(x => x.disabled = true);
-            await o.sandball();
-            await B.warte(1.4);
-            karte.classList.remove("da");
-            await B.warte(0.4);
-            fertig({ geloest: false });
-          }
+          B.fehlversuche = (B.fehlversuche || 0) + 1; b.classList.add("falsch"); sfx("falsch");
+          MA.werte(S, a, false); dirty();
+          karte.querySelector(`[data-i="${a.richtigIndex}"]`).classList.add("richtig");
+          info.innerHTML = `Pfff! Richtig wäre <b>${a.anzeige[a.richtigIndex]}</b> gewesen. ${a.tipp ? "Tipp: " + a.tipp : ""}`;
+          await B.warteEcht(2.0);
+          karte.classList.remove("da");
+          await B.warteEcht(0.2);
+          fertig({ richtig: false });
         }
       });
     });
   }
 
-  // Richtige Antwort: Leon zaubert, goldener Glitzerstrahl, Monster wird getroffen
-  async function zauberTreffer(B, letzter, anteil) {
-    const { THREE, leon, monster, warte, schuss } = B;
-    const LP = new THREE.Vector3(LEON_P.x, 0, LEON_P.z), MP = new THREE.Vector3(MON_P.x, 0, MON_P.z);
-    const d = new THREE.Vector3().subVectors(MP, LP).normalize();
-    // Gegenschuss von der Monster-Seite: Leons Gesicht beim Zaubern ist gut zu sehen
-    schuss(zweiShot(B, 1.75, 0.1, { rand: 0.6, dreh: 0.04 }), 0);
-    leon.rotation.y = richtung(LP, MP);
-    leon.spiele("zaubern", { neu: true }); leon.gesicht("konzentriert");
-    B.handGlanz.material.opacity = 0;
-    await B.tween(0.3, k => { B.handGlanz.material.opacity = k; B.handGlanz.scale.setScalar(0.3 + k * 0.4); });
-    if (letzter) B.zeitFaktor = 0.4;
-    sfx("bauen_fertig");
-    const von = B.weltPos(leon.handR), nach = B.weltPos(monster.koerper);
-    nach.y += 0.05;
-    await B.zauberStrahl(von, nach, 0.4);
-    // Treffer!
-    sfx("konfetti"); B.wackeln = letzter ? 0.12 : 0.07;
-    monster.spiele("getroffen", { neu: true });
-    monster.glitzerExplosion(letzter ? 30 : 45, ["#b48cff", "#4fe0d8", "#ff9ee6", "#ffffff"], 1.3);
-    B.glitzerBurst(nach, 40, ["#ffd75e", "#ffffff", "#ffe58a"], 1.6, 0.14);
-    B.blitz(nach, letzter ? 90 : 60, letzter ? 1.0 : 0.6); B.funken(nach, letzter ? 50 : 30); monster.sandSpritzer(letzter ? 30 : 18, 1.4);
-    monster.zauber(Math.max(0.15, 1 - anteil));
-    schuss(letzter ? (t, p, z) => { const a = 0.5 - t * 0.5, vf = B.camera.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * B.camera.aspect), dd = Math.max(2.4, 1.0 / Math.tan(hf)); z.set(MON_P.x, 0.75, MON_P.z); p.set(MON_P.x + Math.sin(a) * dd, 1.0 + t * 0.1, MON_P.z + Math.cos(a) * dd); }
-      : (t, p, z) => { const vf = B.camera.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * B.camera.aspect), dd = Math.max(2.8, 1.15 / Math.tan(hf)); z.set(MON_P.x, 0.75, MON_P.z); p.set(MON_P.x + 0.5, 1.1, MON_P.z + dd); }, letzter ? 0.35 : 0.5);
-    B.strahlAus(0.35);
-    B.tween(0.4, k => { B.handGlanz.material.opacity = 1 - k; });
-    if (!letzter) B.sag(monster, zufall(["Huch! Das kitzelt!", "Hey! Mein Glitzer!", "Uiii! Schon weniger verzaubert …", "Oh! Du kannst ja rechnen!"]), 2.0);
-    await warte(letzter ? 0.6 : 1.1);
-    B.zeitFaktor = 1;
-    leon.spiele(letzter ? "stehen" : "jubeln", { neu: true }); leon.gesicht("lachen");
-    if (!letzter) { await warte(0.9); leon.spiele("stehen"); leon.gesicht("froh"); }
-  }
-
-  // Falsche Antwort: Monster kichert und wirft harmlos einen Sandball, Leon duckt sich
-  async function sandball(B, blickLeon) {
-    const { THREE, leon, monster, warte, ball } = B;
-    monster.spiele("werfen", { neu: true }); monster.gesicht("kichern");
-    B.sag(monster, zufall(["Hihi! Sandball!", "Hihi! Fang!", "Kicher! Daneben gerechnet!"]), 1.6);
-    await warte(0.42);
-    const start = B.weltPos(monster.handR);
-    const LP = new THREE.Vector3(LEON_P.x, 0, LEON_P.z);
-    const dir = new THREE.Vector3(LP.x - MON_P.x, 0, LP.z - MON_P.z).normalize();
-    const ziel = LP.clone().addScaledVector(dir, 2.2); ziel.y = 0.05;
-    const mitte = LP.clone(); mitte.y = 2.3;
-    const kurve = new THREE.QuadraticBezierCurve3(start, new THREE.Vector3().addVectors(start, ziel).multiplyScalar(0.5).setY(3.4), ziel);
-    ball.visible = true;
-    let geduckt = false;
-    await B.tween(0.85, k => {
-      kurve.getPoint(k, ball.position); ball.rotation.x += 0.3; ball.rotation.z += 0.2;
-      if (Math.random() < 0.5) B.staub.emit({ x: ball.position.x, y: ball.position.y, z: ball.position.z, vx: 0, vy: -0.3, vz: 0, farbe: "#ffd889", groesse: 0.07, leben: 0.4, typ: 0 });
-      if (!geduckt && k > 0.2) { geduckt = true; leon.spiele("ducken", { neu: true }); leon.gesicht("ups"); }
-    });
-    ball.visible = false;
-    for (let i = 0; i < 4; i++) B.staubWolke(ziel.x, ziel.z, 5, 2);
-    B.wackeln = 0.035;
-    monster.spiele("kichern", { neu: true });
-    await warte(0.9);
-    leon.spiele("stehen", { neu: true }); leon.gesicht("froh"); leon.rotation.y = blickLeon;
-    B.sag(leon, zufall(["Puh! Knapp daneben!", "Hey! Ich versuch's nochmal!", "Ups! Gleich klappt's!"]), 1.6);
-    await warte(0.5);
-    monster.spiele("sitzen"); monster.gesicht("frech");
-  }
-
   // Verzauberung weg: Glitzer-Explosion, Freundschaft, Abklatschen, Belohnung
   async function finale(B, o) {
     const { THREE, leon, monster, warte, tween, schuss, sag, opts, $ } = B;
-    const MP = new THREE.Vector3(MON_P.x, 0, MON_P.z), LP = new THREE.Vector3(LEON_P.x, 0, LEON_P.z);
+    const MP = o.MP.clone(), LP = o.LP.clone();
     B.versatz = 0.05;
-    schuss((t, p, z) => { const a = 0.35 - t * 0.22, vf = B.camera.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * B.camera.aspect), dd = Math.max(2.8, 1.3 / Math.tan(hf)); z.set(MP.x, 0.8, MP.z); p.set(MP.x + Math.sin(a) * dd, 1.15, MP.z + Math.cos(a) * dd); }, 0.6);
+    schuss((t, p, z) => { const a = richtung(MP, LP) + 0.35 - t * 0.22, vf = B.camera.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * B.camera.aspect), dd = Math.max(2.8, 1.3 / Math.tan(hf)); z.set(MP.x, 0.8, MP.z); p.set(MP.x + Math.sin(a) * dd, 1.15, MP.z + Math.cos(a) * dd); }, 0.6);
     monster.spiele("entzaubern", { neu: true }); sfx("geheim");
     await warte(1.0);
     sfx("konfetti"); B.wackeln = 0.08;
@@ -1135,10 +1497,10 @@
     sag(monster, opts.name ? "Juhuu! Danke, Leon! Jetzt bin ich wieder fröhlich!" : "Juhuu! Danke, Leon!", 2.4);
     await warte(1.6);
     // Zu Leon hüpfen und abklatschen
-    const ziel = LP.clone().lerp(MP, 0.45); const startP = monster.position.clone();
+    const ziel = LP.clone().lerp(MP, 0.45); ziel.y = 0; const startP = monster.position.clone();
     monster.huegel(false); monster.spiele("huepfen", { neu: true });
     monster.rotation.y = richtung(MP, LP);
-    schuss(zweiShot(B, 0.1, 0.15), 0.9);
+    schuss(zweiShot(B, richtung(MP, LP) + 1.4, 0.15), 0.9);
     leon.rotation.y = richtung(LP, MP); leon.gesicht("lachen");
     await tween(1.25, k => { monster.position.lerpVectors(startP, ziel, k); });
     monster.spiele("jubeln", { neu: true });
@@ -1150,7 +1512,7 @@
     await warte(0.7);
     // Belohnung
     leon.spiele("jubeln", { neu: true });
-    monster.rotation.y = mix(richtung(monster.position, LP), 0, 0.6);
+    monster.rotation.y = richtung(monster.position, LP);
     const lohn = opts.belohnung ? opts.belohnung(o.bonusSumme) : null;
     const ende = $(".d3-ende");
     ende.innerHTML = (opts.name ? `<div class="klein">Neuer Sandfreund:</div><div class="name">${esc(opts.name)}!</div><p>${esc(opts.name)} wohnt jetzt in deiner Stadt.</p>`
@@ -1159,7 +1521,7 @@
       `<button class="d3-knopf" type="button">Super!</button>`;
     ende.classList.add("da"); sfx("levelup");
     B.versatz = 0.1;
-    schuss(zweiShot(B, 0.15, 0.07, { pendel: 0.35, y: 0.95 }), 1.2);
+    schuss(zweiShot(B, richtung(MP, LP) + 1.5, 0.07, { pendel: 0.35, y: 0.95 }), 1.2);
     // Glitzer-Regen
     let regen = 0;
     B.aktualisierer.push(dt => {
