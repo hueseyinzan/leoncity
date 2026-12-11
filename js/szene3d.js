@@ -124,6 +124,7 @@
 #lcd3.ak .d3-runde{align-self:center;white-space:nowrap}
 #lcd3 .ak-hud{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));display:flex;align-items:center;gap:8px;z-index:3;pointer-events:none;opacity:0;transition:opacity .3s}
 #lcd3.ak-an .ak-hud{opacity:1}
+@media (orientation:portrait){#lcd3.ak .d3-oben{left:12px;right:60px;width:auto;margin-left:0}#lcd3 .ak-hud{top:calc(64px + env(safe-area-inset-top))}#lcd3 .ak-hinweis{top:calc(112px + env(safe-area-inset-top))}}
 #lcd3 .ak-herzen{display:flex;gap:3px;background:rgba(255,255,255,.92);border:3px solid #ff7eb6;border-radius:99px;padding:4px 9px;box-shadow:0 4px 12px rgba(200,60,120,.25)}
 #lcd3 .ak-herzen svg{width:26px;height:26px;transition:transform .3s,opacity .3s,filter .3s}
 #lcd3 .ak-herzen svg.weg{opacity:.3;transform:scale(.75);filter:grayscale(1)}
