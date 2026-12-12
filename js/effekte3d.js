@@ -18,6 +18,14 @@
  *     – weiche Kontaktschatten (ein InstancedMesh) unter Figuren, Fahrzeugen, Palmen, Laternen; fx.kontaktSchatten(obj, radius)
  *       meldet eigene Objekte an, userData.lcSchatten = false schließt eines aus
  *     – Sonnenglitzer-Pfad auf dem Wasser, goldene Stunde + Dämmerung (Himmel-Abendrot, Farbstimmung), Gold-Glühen im Bloom
+ *   Ultra (ab Version 1.2, fx.qualitaet("ultra"), nur WebGL2 – sonst „hoch“): für starke Geräte (z. B. aktuelle iPhone Pro)
+ *     – SSAO aus dem Tiefenpuffer (kein zweiter Szenen-Durchlauf, daher kaum Draw Calls), lavendel getönt, nie schwarz
+ *     – Sonnenstrahlen (God Rays) aus dem Himmel, golden zur goldenen Stunde
+ *     – Env-Map (PMREM) aus dem aktuellen Himmel, folgt Tageszeit; Glas/Gold spiegeln stärker
+ *     – Wasser mit Bildschirm-Spiegelung (Häuser, Palmen, Turm spiegeln sich), Rest Himmel
+ *     – Tiefenschärfe nur auf Wunsch: fx.tiefenschaerfe(staerke 0..1, fokusDistanz, bereich) – z. B. Intro/Zwischensequenz, 0 = aus
+ *     – ACES hell und warm; fällt die Bildrate unter 45 fps, schaltet es selbst auf „hoch“ zurück (opts.fpsWache = false: aus)
+ *     LC_EFFEKTE.aktuelleStufe zeigt die gerade aktive Stufe (liest z. B. turm3d.js)
  * Alle Farben sind sRGB-Angaben und werden für einen Renderer mit outputEncoding = sRGBEncoding umgerechnet.
  * Bloom & Co. brauchen js/lib/postprocessing/*.js und js/lib/shaders/*.js (three r128 examples).
  * Fehlen sie, läuft alles ohne Nachbearbeitung weiter.
@@ -36,9 +44,10 @@
   const STUFEN = {
     hoch:    { bloom: true,  msaa: true,  fxaa: false, grade: true, wasser: "voll",    okt: 5, wolken: true, rim: 1,   partikel: 1600, uferAufl: 256, ao: 1,   goldGlow: 1,   blobs: 256, blobTakt: 1 },
     mittel:  { bloom: true,  msaa: false, fxaa: true,  grade: true, wasser: "voll",    okt: 3, wolken: true, rim: 1,   partikel: 900,  uferAufl: 192, ao: 1,   goldGlow: 0.8, blobs: 160, blobTakt: 2 },
+    ultra:   { bloom: true,  msaa: false, fxaa: true,  grade: true, wasser: "voll",    okt: 6, wolken: true, rim: 1,   partikel: 2400, uferAufl: 384, ao: 1,   goldGlow: 1.15, blobs: 384, blobTakt: 1, ultra: true },
     niedrig: { bloom: false, msaa: false, fxaa: false, grade: false, wasser: "einfach", okt: 2, wolken: false, rim: 0.6, partikel: 350, uferAufl: 128, ao: 0,   goldGlow: 0,   blobs: 64,  blobTakt: 4 }
   };
-  const REIHE = ["niedrig", "mittel", "hoch"];
+  const REIHE = ["niedrig", "mittel", "hoch", "ultra"];
 
   // ----------------------------------------------------------------------
   // GLSL-Bausteine
@@ -92,6 +101,53 @@
       "  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);",
       "}"].join("\n")
   };
+
+  // ----------------------------------------------------------------------
+  // Ultra: ein Vollbild-Pass für SSAO + Sonnenstrahlen + Tiefenschärfe (liest Farbe und Tiefe der Szene)
+  // ----------------------------------------------------------------------
+  const VOLLBILD_VERT = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }";
+  const TIEFE_GLSL = [
+    "uniform sampler2D tTiefe; uniform float uNah; uniform float uFern; uniform vec2 uProj;",
+    "float lcZ(vec2 uv){ float z = texture2D(tTiefe, uv).x*2.0 - 1.0; return 2.0*uNah*uFern/(uFern + uNah - z*(uFern - uNah)); }",
+    "vec3 lcPos(vec2 uv, float z){ return vec3((uv*2.0 - 1.0)/uProj*z, -z); }"].join("\n");
+  const ULTRA_FRAG = [
+    "uniform sampler2D tDiffuse; uniform vec2 uAufl; uniform float uAo; uniform float uAoR; uniform vec3 uAoF;",
+    "uniform vec3 uSonneUv; uniform vec3 uStrahlF; uniform float uStrahlen; uniform float uDof; uniform float uFokus; uniform float uDofB;",
+    TIEFE_GLSL,
+    "varying vec2 vUv;",
+    "void main(){",
+    "  float d0 = texture2D(tTiefe, vUv).x; bool himmel = d0 > 0.99999; float z0 = lcZ(vUv);",
+    "  float h = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)))*43758.5453);",
+    "  vec3 c = texture2D(tDiffuse, vUv).rgb;",
+    // Tiefenschärfe (nur wenn eingeschaltet): Scheiben-Sammeln mit Goldener-Winkel-Spirale
+    "  if (uDof > 0.001) {",
+    "    float coc = himmel ? uDof : clamp(abs(z0 - uFokus)/uDofB - 0.12, 0.0, 1.0)*uDof;",
+    "    if (coc > 0.02) { vec3 s = c; for (int i = 0; i < 16; i++) { float a = float(i)*2.39996 + h*6.2832; float r = sqrt(float(i) + 0.5)*0.25;",
+    "      s += texture2D(tDiffuse, vUv + vec2(cos(a), sin(a))*r*coc*10.0/uAufl).rgb; } c = s/17.0; }",
+    "  }",
+    // SSAO: Normale aus der Tiefe, 12 Proben in einer Spirale, Abfall mit Abstand; Tönung lavendel statt schwarz
+    "  if (!himmel && uAo > 0.001 && z0 < 160.0) {",
+    "    vec3 p = lcPos(vUv, z0); vec3 n = normalize(cross(dFdx(p), dFdy(p)));",
+    "    float rUv = min(uAoR*uProj.y/z0*0.5, 0.12); float occ = 0.0;",
+    "    for (int i = 0; i < 12; i++) { float fi = (float(i) + h)/12.0; float a = fi*18.85 + h*6.2832;",
+    "      vec2 o = vec2(cos(a)*uAufl.y/uAufl.x, sin(a))*rUv*fi; vec2 uv2 = clamp(vUv + o, 0.001, 0.999);",
+    "      vec3 q = lcPos(uv2, lcZ(uv2)) - p; float l = length(q) + 1e-4;",
+    "      occ += max(dot(q, n)/l - 0.24, 0.0)*(1.0 - smoothstep(uAoR*0.6, uAoR*2.0, l)); }",
+    "    float ao = clamp(1.0 - occ/12.0*2.4*uAo, 0.45, 1.0); ao = mix(ao, 1.0, smoothstep(90.0, 160.0, z0));",
+    "    c *= mix(uAoF, vec3(1.0), ao);",
+    "  }",
+    // Sonnenstrahlen: entlang des Wegs zur Sonne zählen, wie viel Himmel frei ist
+    "  if (uStrahlen > 0.001) {",
+    "    vec2 st = (uSonneUv.xy - vUv)/24.0; vec2 u3 = vUv + st*h; float acc = 0.0, dec = 1.0;",
+    "    for (int i = 0; i < 24; i++) { u3 += st; acc += step(0.99999, texture2D(tTiefe, clamp(u3, 0.001, 0.999)).x)*dec; dec *= 0.955; }",
+    "    float nah = 1.0 - smoothstep(0.0, 1.25, length((vUv - uSonneUv.xy)*vec2(uAufl.x/uAufl.y, 1.0)));",
+    "    float sa = acc/15.6; c += uStrahlF*sa*sa*nah*nah*nah*uStrahlen*(himmel ? 1.0 : 0.55);",
+    "  }",
+    "  gl_FragColor = vec4(c, 1.0);",
+    "}"].join("\n");
+  // Spiegel-Kopie für das Wasser: Farbe + lineare Tiefe (halbe Auflösung)
+  const SPIEGEL_FRAG = ["uniform sampler2D tDiffuse;", TIEFE_GLSL, "varying vec2 vUv;",
+    "void main(){ gl_FragColor = vec4(texture2D(tDiffuse, vUv).rgb, lcZ(vUv)/uFern); }"].join("\n");
 
   // ----------------------------------------------------------------------
   // Himmel-Shader
@@ -161,6 +217,9 @@
     "uniform float uLcZeit; uniform float uLcNacht; uniform vec3 uLcOben; uniform vec3 uLcMitte; uniform vec3 uLcHor; uniform vec3 uLcSonne; uniform vec3 uLcSonneF; uniform float uLcGold; uniform float uLcGlitzer;",
     "uniform vec3 uTief; uniform vec3 uFlach; uniform vec3 uSchaum; uniform sampler2D uUfer; uniform vec4 uUferBox; uniform float uHatUfer; uniform float uUferMax;",
     "uniform float uWellen; uniform float uSkala; uniform float uSchaumB; uniform float uFlachB;",
+    "#ifdef SPIEGEL",
+    "uniform sampler2D uSpiegel; uniform mat4 uSpVP; uniform float uSpFern; uniform float uSpStaerke; uniform float uSpAn;",
+    "#endif",
     "varying vec3 vW;",
     "#include <common>",
     "#include <fog_pars_fragment>",
@@ -193,6 +252,16 @@
     "  farbe += vec3(0.55, 0.95, 0.9)*pow(k1, 6.0)*flach*0.45*(1.0 - uLcNacht);",
     "#endif",
     "  vec3 c = mix(farbe, himmel, clamp(fres*0.8, 0.0, 0.7));",
+    // Ultra: Bildschirm-Spiegelung (Strahl in Weltkoordinaten, gegen Farbe+Tiefe des letzten Bilds getestet)
+    "#ifdef SPIEGEL",
+    "  { vec3 rs = reflect(-v, normalize(vec3(n.x*0.4, 1.0, n.z*0.4))); vec3 hit = vec3(0.0); float tr = 0.0, tt = 0.5;",
+    "    for (int i = 0; i < 22; i++) { vec3 qw = vW + rs*tt; vec4 cp = uSpVP*vec4(qw, 1.0); if (cp.w <= 0.0) break; vec2 su = cp.xy/cp.w*0.5 + 0.5;",
+    "      if (su.x < 0.0 || su.y < 0.0 || su.x > 1.0 || su.y > 1.0) break;",
+    "      vec4 sp = texture2D(uSpiegel, su); float sz = sp.a*uSpFern;",
+    "      if (cp.w > sz + 0.03 && cp.w - sz < max(1.2, tt*0.3)) { hit = sp.rgb; vec2 rd = abs(su*2.0 - 1.0); tr = 1.0 - smoothstep(0.8, 1.0, max(rd.x, rd.y)); break; }",
+    "      tt *= 1.27; }",
+    "    c = mix(c, mix(farbe, hit, 0.88), tr*uSpStaerke*uSpAn*clamp(0.4 + fres*1.5, 0.0, 0.92)); }",
+    "#endif",
     // Sonnenglanz + Glitzer (wird vom Bloom aufgegriffen)
     "  vec3 sd = normalize(uLcSonne); vec3 hv = normalize(sd + v); float nh = max(dot(n, hv), 0.0);",
     "  vec3 glanzF = uLcSonneF*2.0 + vec3(1.0, 0.9, 0.7)*0.7;",
@@ -461,7 +530,10 @@
     let auto = !o.qualitaet || o.qualitaet === "auto";
     let stufe = auto ? (o.start || (gl2 ? "hoch" : "mittel")) : o.qualitaet;
     if (!STUFEN[stufe]) stufe = "mittel";
+    const ultraMoeglich = () => gl2 && halbFloat && hatPost && !!(THREE.Pass && THREE.FullScreenQuad && THREE.DepthTexture);
+    if (stufe === "ultra" && !ultraMoeglich()) stufe = "hoch";
     let S = STUFEN[stufe];
+    window.LC_EFFEKTE.aktuelleStufe = stufe;
     let aktivAn = true;
     const opt = Object.assign({ bloomStaerke: 0.45, bloomRadius: 0.35, bloomSchwelle: 4.0, bloomSchwelleNacht: 0.9, bloomSchwelleLdr: 0.9, hdr: true, vignette: 0.22, saettigung: 1.22, waerme: 0.55, kontrast: 1.08, helligkeit: 1.02, partikelSkala: 1 }, o);
 
@@ -478,6 +550,96 @@
       paare.forEach(p => { p.c.needsUpdate = true; p.m.needsUpdate = true; });
     }
     const groesse = new THREE.Vector2(), letzteGr = new THREE.Vector3(-1, -1, -1);
+    // Ultra-Zustand: Pässe, Spiegel-Ziel (Farbe + Tiefe des letzten Bilds), Tiefenschärfe-Ziele
+    const UL = { ultraPass: null, spiegelPass: null, spRt: null, spiegelTex: { value: null }, spVP: { value: new THREE.Matrix4() }, spFern: { value: 2000 }, spAn: { value: 0 }, spBereit: false,
+      dof: 0, dofSoll: 0, fokus: 20, fokusSoll: 20, dofB: 25, tiefen: [] };
+    const sonneTmp = new THREE.Vector3(), blickTmp = new THREE.Vector3();
+    function vollbildPass(frag, uniforms, swap, ziel) {
+      const mat = new THREE.ShaderMaterial({ uniforms: Object.assign({ tDiffuse: { value: null }, tTiefe: { value: null }, uNah: { value: 0.1 }, uFern: { value: 2000 }, uProj: { value: new THREE.Vector2(1, 1) } }, uniforms),
+        vertexShader: VOLLBILD_VERT, fragmentShader: frag, depthTest: false, depthWrite: false });
+      const p = new THREE.Pass(), quad = new THREE.FullScreenQuad(mat);
+      p.needsSwap = swap; p.material = mat;
+      p.render = function (r, writeBuffer, readBuffer) {
+        const u = mat.uniforms;
+        u.tDiffuse.value = readBuffer.texture; u.tTiefe.value = readBuffer.depthTexture;
+        u.uNah.value = camera.near; u.uFern.value = camera.far; u.uProj.value.set(camera.projectionMatrix.elements[0], camera.projectionMatrix.elements[5]);
+        r.setRenderTarget(ziel ? ziel() : this.renderToScreen ? null : writeBuffer); quad.render(r);
+      };
+      p.dispose = () => { quad.dispose(); mat.dispose(); };
+      return p;
+    }
+    function ultraPaesse() {
+      // beide Ping-Pong-Ziele brauchen eine eigene Tiefentextur (clone() würde sie teilen -> Rückkopplung)
+      [composer.renderTarget1, composer.renderTarget2].forEach(rt => { const t = new THREE.DepthTexture(); t.type = THREE.UnsignedIntType; rt.depthTexture = t; UL.tiefen.push(t); });
+      UL.spRt = new THREE.WebGLRenderTarget(Math.max(1, groesse.x * renderer.getPixelRatio() / 2), Math.max(1, groesse.y * renderer.getPixelRatio() / 2),
+        { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: THREE.HalfFloatType, depthBuffer: false, stencilBuffer: false });
+      UL.spiegelTex.value = UL.spRt.texture; UL.spBereit = false; UL.spAn.value = 0;
+      UL.spiegelPass = vollbildPass(SPIEGEL_FRAG, {}, false, () => UL.spRt);
+      const spRender = UL.spiegelPass.render;
+      UL.spiegelPass.render = function (r, w, rb) {   // Kamera dieses Bilds merken: das Wasser im nächsten Bild projiziert damit
+        spRender.call(this, r, w, rb);
+        UL.spVP.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); UL.spFern.value = camera.far; UL.spAn.value = UL.spBereit ? 1 : 0; UL.spBereit = true;
+      };
+      UL.ultraPass = vollbildPass(ULTRA_FRAG, { uAufl: { value: new THREE.Vector2(1, 1) }, uAo: { value: 1 }, uAoR: { value: 2.0 }, uAoF: { value: lin("#a69ee8") },
+        uSonneUv: { value: new THREE.Vector3(0.5, 0.8, 0) }, uStrahlF: { value: new THREE.Color(1, 0.8, 0.45) }, uStrahlen: { value: 0 },
+        uDof: { value: 0 }, uFokus: { value: 20 }, uDofB: { value: 25 } }, true);
+      composer.addPass(UL.spiegelPass); composer.addPass(UL.ultraPass);
+    }
+    function ultraWeg() {
+      if (UL.ultraPass) { UL.ultraPass.dispose(); UL.spiegelPass.dispose(); }
+      if (UL.spRt) UL.spRt.dispose();
+      UL.tiefen.forEach(t => t.dispose()); UL.tiefen.length = 0;
+      UL.ultraPass = UL.spiegelPass = UL.spRt = null; UL.spiegelTex.value = null; UL.spBereit = false; UL.spAn.value = 0;
+    }
+    function ultraUniforms() {
+      const u = UL.ultraPass.material.uniforms;
+      u.uAufl.value.set(groesse.x, groesse.y);
+      // Sonne auf dem Bildschirm (Richtung weit weg projiziert); hinter der Kamera: keine Strahlen
+      sonneTmp.copy(U.uLcSonne.value).normalize(); camera.getWorldDirection(blickTmp);
+      const vorn = sonneTmp.dot(blickTmp);
+      sonneTmp.multiplyScalar(camera.far * 0.5).add(camera.position).project(camera);
+      const rand = Math.max(Math.abs(sonneTmp.x), Math.abs(sonneTmp.y));
+      const sicht = vorn > 0 ? klemme((2.2 - rand) / 1.2, 0, 1) * klemme(vorn * 3, 0, 1) : 0;
+      u.uSonneUv.value.set(sonneTmp.x * 0.5 + 0.5, sonneTmp.y * 0.5 + 0.5, sicht);
+      const g = U.uLcGold.value;
+      u.uStrahlen.value = sicht * (0.3 + g * 0.9) * (1 - nacht * 0.85);
+      u.uStrahlF.value.setRGB(1, 0.86 - g * 0.12, 0.6 - g * 0.22).multiplyScalar(hdrMoeglich() ? 0.55 : 0.3);
+      u.uAo.value = aktivAn ? 1 : 0;
+      UL.dof += (UL.dofSoll - UL.dof) * 0.08; UL.fokus += (UL.fokusSoll - UL.fokus) * 0.15;
+      u.uDof.value = UL.dof < 0.005 ? 0 : UL.dof; u.uFokus.value = UL.fokus; u.uDofB.value = UL.dofB;
+    }
+    function tiefenschaerfe(staerke, fokus, bereich) {
+      UL.dofSoll = klemme(staerke || 0, 0, 1);
+      if (fokus !== undefined) UL.fokusSoll = Math.max(0.5, fokus);
+      if (bereich !== undefined) UL.dofB = Math.max(1, bereich);
+      return S.ultra;
+    }
+    // Ultra-Env-Map: PMREM aus dem aktuellen Himmel, wird bei Tageszeit-Wechsel neu gebacken (höchstens alle 1,5 s)
+    const UE = { rt: null, alt: undefined, pm: null, szene: null, mat: null, t: 0, sig: "" };
+    function ultraUmgebung(an) {
+      if (!an) {
+        if (UE.rt) { if (scene.environment === UE.rt.texture) scene.environment = UE.alt || null; UE.rt.dispose(); UE.rt = null; }
+        return;
+      }
+      const jetzt = performance.now(), sig = Math.round(nacht * 10) + "/" + Math.round(U.uLcGold.value * 10) + "/" + Math.round(U.uLcDaemmer.value * 10);
+      if (UE.rt && (sig === UE.sig || jetzt - UE.t < 1500)) return;
+      try {
+        const q = H.quelle || himmelU;
+        if (!UE.szene) {
+          UE.szene = new THREE.Scene();
+          UE.mat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, defines: { OKT: 2 }, uniforms: { uOben: { value: new THREE.Color() }, uMitte: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSonne: { value: new THREE.Vector3() }, uSonneF: { value: new THREE.Color() }, uLcZeit: { value: 0 }, uLcNacht: { value: 0 }, uLcGold: { value: 0 }, uLcDaemmer: { value: 0 }, uLcWolken: { value: 0 }, uLcStrahlen: { value: 0 }, uLcScheibe: { value: 1 } }, vertexShader: HIMMEL_VERT, fragmentShader: HIMMEL_FRAG });
+          UE.szene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), UE.mat));
+          const boden = new THREE.Mesh(new THREE.CircleGeometry(90, 24), new THREE.MeshBasicMaterial({ color: lin("#bff4ea") })); boden.rotation.x = -Math.PI / 2; boden.position.y = -6; UE.szene.add(boden);
+          UE.pm = new THREE.PMREMGenerator(renderer);
+        }
+        const u = UE.mat.uniforms;
+        u.uOben.value.copy(q.uOben.value); u.uMitte.value.copy(q.uMitte.value); u.uHor.value.copy(q.uHor.value); u.uSonne.value.copy(q.uSonne.value); u.uSonneF.value.copy(q.uSonneF.value);
+        u.uLcNacht.value = nacht; u.uLcGold.value = U.uLcGold.value; u.uLcDaemmer.value = U.uLcDaemmer.value;
+        const neu = UE.pm.fromScene(UE.szene, 0.02, 0.1, 300);
+        if (!UE.rt) UE.alt = scene.environment; else UE.rt.dispose();
+        UE.rt = neu; scene.environment = neu.texture; UE.sig = sig; UE.t = jetzt;
+      } catch (e) { console.warn("LC_EFFEKTE: Ultra-Umgebung", e && e.message); UE.t = jetzt; }
+    }
     function postBauen() {
       postWeg();
       if (!hatPost || !S.grade) return;
@@ -489,6 +651,7 @@
       composer = new THREE.EffectComposer(renderer, rt);
       composer.setPixelRatio(pr); composer.setSize(groesse.x, groesse.y);
       renderPass = new THREE.RenderPass(scene, camera); composer.addPass(renderPass);
+      if (S.ultra) ultraPaesse();
       if (S.bloom && hatBloom) {
         bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(groesse.x, groesse.y), opt.bloomStaerke, opt.bloomRadius, hdrMoeglich() ? opt.bloomSchwelle : opt.bloomSchwelleLdr);
         composer.addPass(bloomPass);
@@ -506,6 +669,7 @@
       if (!composer) return;
       [composer.renderTarget1, composer.renderTarget2].forEach(r => r && r.dispose());
       if (bloomPass && bloomPass.dispose) bloomPass.dispose();
+      ultraWeg();
       composer = renderPass = bloomPass = gradePass = fxaaPass = null;
     }
     function groesseCheck() {
@@ -513,6 +677,7 @@
       if (groesse.x === letzteGr.x && groesse.y === letzteGr.y && pr === letzteGr.z) return;
       letzteGr.set(groesse.x, groesse.y, pr);
       if (composer) { composer.setPixelRatio(pr); composer.setSize(groesse.x, groesse.y); }
+      if (UL.spRt) { UL.spRt.setSize(Math.max(1, groesse.x * pr / 2), Math.max(1, groesse.y * pr / 2)); UL.spBereit = false; UL.spAn.value = 0; }
       if (gradePass) gradePass.uniforms.uAufl.value.set(groesse.x, groesse.y);
       if (fxaaPass) fxaaPass.material.uniforms.resolution.value.set(1 / (groesse.x * pr), 1 / (groesse.y * pr));
     }
@@ -576,19 +741,28 @@
       } catch (e) { console.warn("LC_EFFEKTE: Umgebung", e && e.message); return null; }
     }
 
+    function wasserDefines() {
+      if (!Wa.mat) return;
+      const d = Wa.mat.defines;
+      if (S.wasser === "einfach") d.EINFACH = 1; else delete d.EINFACH;
+      if (S.ultra && composer && UL.spRt) d.SPIEGEL = 1; else delete d.SPIEGEL;
+      Wa.mat.needsUpdate = true;
+    }
+
     // ---------- Wasser ----------
     const Wa = { mesh: null, alt: null, mat: null, ufer: null, opts: null };
     function wasserMaterial(wo) {
       const m = new THREE.ShaderMaterial({
         fog: true,
-        defines: S.wasser === "einfach" ? { EINFACH: 1 } : {},
+        defines: S.wasser === "einfach" ? { EINFACH: 1 } : S.ultra && composer && UL.spRt ? { SPIEGEL: 1 } : {},
         uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), {
           uLcZeit: U.uLcZeit, uLcNacht: U.uLcNacht, uLcOben: U.uLcOben, uLcMitte: U.uLcMitte, uLcHor: U.uLcHor, uLcSonne: U.uLcSonne, uLcSonneF: U.uLcSonneF,
           uLcGold: U.uLcGold, uLcGlitzer: { value: wo.glitzer !== undefined ? wo.glitzer : 1 },
           uTief: { value: lin(wo.tief || "#0598c8") }, uFlach: { value: lin(wo.flach || "#3ff0da") }, uSchaum: { value: lin(wo.schaum || "#ffffff") },
           uUfer: { value: null }, uUferBox: { value: new THREE.Vector4(0, 0, 1, 0) }, uHatUfer: { value: 0 }, uUferMax: { value: 6 },
           uWellen: { value: wo.wellen !== undefined ? wo.wellen : 1 }, uSkala: { value: wo.skala || 1 },
-          uSchaumB: { value: wo.schaumBreite || 1.0 }, uFlachB: { value: wo.flachBreite || 5 }
+          uSchaumB: { value: wo.schaumBreite || 1.0 }, uFlachB: { value: wo.flachBreite || 5 },
+          uSpiegel: UL.spiegelTex, uSpVP: UL.spVP, uSpFern: UL.spFern, uSpAn: UL.spAn, uSpStaerke: { value: wo.spiegel !== undefined ? wo.spiegel : 1 }
         }),
         vertexShader: WASSER_VERT, fragmentShader: WASSER_FRAG
       });
@@ -710,7 +884,7 @@
     function abgleich() {
       for (let i = 0; i < paare.length; i++) {
         const p = paare[i], m = p.m, c = p.c;
-        if (m.envMapIntensity !== undefined) c.envMapIntensity = m.envMapIntensity * (envEigen ? (p.art === "normal" ? 0.12 + (m.metalness || 0) * 0.8 : 1.1) : p.envF);
+        if (m.envMapIntensity !== undefined) c.envMapIntensity = m.envMapIntensity * (envEigen ? (p.art === "normal" ? 0.12 + (m.metalness || 0) * 0.8 : 1.1) : p.envF) * (S.ultra && p.art !== "normal" ? 1.35 : 1);
         if (m.emissive) { c.emissive.copy(m.emissive); c.emissiveIntensity = m.emissiveIntensity * (m.emissiveMap ? 1 + nacht * 1.5 : 1); }
         if (p.art === "normal" && m.color) c.color.copy(m.color);
         c.opacity = m.opacity; c.visible = m.visible;
@@ -727,7 +901,7 @@
     // ---------- Weiche Kontaktschatten (ein InstancedMesh für alle) ----------
     // Figuren, Fahrzeuge und schlanke, stehende Dinge (Palmen, Laternen …) bekommen einen weichen, lavendelfarbenen Fleck
     // am Boden. Figuren/Fahrzeuge werden jedes Bild nachgeführt, der Rest im Takt der Stufe.
-    const KS = { mesh: null, liste: [], schluessel: new Set(), max: 256, takt: 0 };
+    const KS = { mesh: null, liste: [], schluessel: new Set(), max: 384, takt: 0 };
     const ksM = new THREE.Matrix4(), ksV = new THREE.Vector3(), ksV2 = new THREE.Vector3(), ksQ = new THREE.Quaternion(), ksS = new THREE.Vector3(), ksB = new THREE.Box3(), ksSz = new THREE.Vector3();
     function kontaktMesh() {
       if (KS.mesh) return KS.mesh;
@@ -921,13 +1095,16 @@
       if (neu === undefined) return stufe;
       if (neu === "auto") { auto = true; mess.fenster = 0; return stufe; }
       if (!STUFEN[neu]) return stufe;
+      if (neu === "ultra" && !ultraMoeglich()) neu = "hoch";
       auto = false;
       if (neu === stufe && (composer || !S.grade)) return stufe;
-      stufe = neu; S = STUFEN[neu];
+      stufe = neu; S = STUFEN[neu]; window.LC_EFFEKTE.aktuelleStufe = stufe;
       postBauen();
+      if (!S.ultra) ultraUmgebung(false);
       if (H.mat) wolkenDefine(H.mat);
-      if (Wa.mat) { if (S.wasser === "einfach") Wa.mat.defines.EINFACH = 1; else delete Wa.mat.defines.EINFACH; Wa.mat.needsUpdate = true; }
+      if (Wa.mat) wasserDefines();
       if (P) partikelBauen();
+      if (S.ultra) mess.fenster = 0;     // nach dem Umschalten erst messen, dann ggf. zurück
       return stufe;
     }
     const mess = { t0: 0, n: 0, fps: 60, log: [], fenster: 0 };
@@ -937,7 +1114,10 @@
       if (jetzt - mess.t0 < 2500) return;
       mess.fps = mess.n * 1000 / (jetzt - mess.t0); mess.t0 = jetzt; mess.n = 0; mess.fenster++;
       mess.log.push(Math.round(mess.fps)); if (mess.log.length > 20) mess.log.shift();
-      if (!auto || mess.fenster < 2 || document.hidden) return;
+      if (mess.fenster < 2 || document.hidden) return;
+      // Ultra wird immer bewacht (auch wenn von außen gesetzt): unter 45 fps zurück auf „hoch“, dann normal automatisch weiter
+      if (stufe === "ultra") { if (opt.fpsWache !== false && mess.fps < 45) { qualitaet("hoch"); auto = true; mess.fenster = 0; mess.runter = (mess.runter || 0) + 1; } return; }
+      if (!auto) return;
       const i = REIHE.indexOf(stufe);
       if (mess.fps < (stufe === "hoch" ? 45 : 33) && i > 0) { qualitaet(REIHE[i - 1]); auto = true; mess.fenster = 0; }
     }
@@ -967,6 +1147,7 @@
       autoQualitaet(performance.now());
       const z = kameraVor();
       const mitPost = aktivAn && !!composer;
+      if (S.ultra && aktivAn) ultraUmgebung(true);
       toneMappingSetzen(mitPost && hdrMoeglich() ? THREE.NoToneMapping : toneMap0);
       renderer.info.autoReset = false; renderer.info.reset();
       try {
@@ -977,6 +1158,7 @@
             const basis = hdrMoeglich() ? opt.bloomSchwelle + (opt.bloomSchwelleNacht - opt.bloomSchwelle) * nacht : opt.bloomSchwelleLdr;
             bloomPass.threshold = basis; bloomPass.strength = opt.bloomStaerke * (1 + nacht * 0.4);
           }
+          if (UL.ultraPass) { ultraUniforms(); if (gradePass) { gradePass.uniforms.uBelicht.value *= 1.04; gradePass.uniforms.uWaerme.value += 0.12 * (1 - nacht); gradePass.uniforms.uSaett.value = opt.saettigung + 0.08; } }
           renderPass.camera = camera; renderPass.scene = scene;
           composer.render(dt);
         } else renderer.render(scene, camera);
@@ -1001,10 +1183,12 @@
 
     function info() {
       const r = renderer.info.render;
-      return { qualitaet: stufe, auto, fps: Math.round(mess.fps), fpsLog: mess.log.slice(), drawCalls: r.calls, dreiecke: r.triangles, bloom: !!bloomPass, fxaa: !!fxaaPass, msaa: !!(composer && composer.renderTarget1.isWebGLMultisampleRenderTarget), halbFloat, materialKlone: paare.length, aufgewerteteMeshes: aufgewertet.size, wasser: !!Wa.mesh, ufer: Wa.ufer ? Math.round(Wa.ufer.landAnteil * 1000) / 10 + "% Land" : "-", zeitFaktor: J.zeitF, kontaktSchatten: KS.mesh ? KS.mesh.count : 0, gold: Math.round(U.uLcGold.value * 100) / 100, daemmer: Math.round(U.uLcDaemmer.value * 100) / 100 };
+      return { qualitaet: stufe, auto, fps: Math.round(mess.fps), fpsLog: mess.log.slice(), drawCalls: r.calls, dreiecke: r.triangles, bloom: !!bloomPass, fxaa: !!fxaaPass, msaa: !!(composer && composer.renderTarget1.isWebGLMultisampleRenderTarget), halbFloat, materialKlone: paare.length, aufgewerteteMeshes: aufgewertet.size, wasser: !!Wa.mesh, ufer: Wa.ufer ? Math.round(Wa.ufer.landAnteil * 1000) / 10 + "% Land" : "-", zeitFaktor: J.zeitF, kontaktSchatten: KS.mesh ? KS.mesh.count : 0, gold: Math.round(U.uLcGold.value * 100) / 100, daemmer: Math.round(U.uLcDaemmer.value * 100) / 100,
+        ultra: S.ultra ? { ssao: !!UL.ultraPass, strahlen: UL.ultraPass ? Math.round(UL.ultraPass.material.uniforms.uStrahlen.value * 100) / 100 : 0, spiegel: !!(Wa.mat && Wa.mat.defines.SPIEGEL), env: !!UE.rt, dof: Math.round(UL.dof * 100) / 100, zurueckGeschaltet: mess.runter || 0 } : null, zurueckGeschaltet: mess.runter || 0 };
     }
     function dispose() {
-      an(false); postWeg(); toneMappingSetzen(toneMap0);
+      an(false); postWeg(); toneMappingSetzen(toneMap0); ultraUmgebung(false);
+      if (UE.pm) { UE.pm.dispose(); UE.mat.dispose(); UE.szene.traverse(x => { if (x.geometry) x.geometry.dispose(); if (x.material && x.material !== UE.mat) x.material.dispose(); }); UE.pm = UE.szene = null; }
       if (P) { scene.remove(P.add.pts); scene.remove(P.norm.pts); P.add.geo.dispose(); P.add.mat.dispose(); P.norm.geo.dispose(); P.norm.mat.dispose(); P = null; }
       if (H.eigen && H.mesh) { scene.remove(H.mesh); H.mesh.geometry.dispose(); }
       if (H.mat) H.mat.dispose();
@@ -1017,7 +1201,7 @@
     postBauen();
     const api = {
       render, update, resize, aufwerten, wasser, findeWasser, uferNeu, himmel, umgebung, partikel, shake, fovKick, slowmo, blitz,
-      tageszeit, qualitaet, an, info, dispose, kontaktSchatten,
+      tageszeit, qualitaet, an, info, dispose, kontaktSchatten, tiefenschaerfe,
       setzeKamera(c) { camera = c; },
       get zeitFaktor() { return J.zeitF; },
       get kamera() { return camera; },
@@ -1027,5 +1211,5 @@
     return api;
   }
 
-  window.LC_EFFEKTE = { init, STUFEN, version: "1.1" };
+  window.LC_EFFEKTE = { init, STUFEN, version: "1.2", aktuelleStufe: null };
 })();

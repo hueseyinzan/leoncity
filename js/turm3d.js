@@ -1,5 +1,7 @@
 /* LeonCity – Turm-Feier in 3D (nur in besonderen Momenten).
- * window.LC_TURM3D.zeige(stufe, titel, { nacht: 0..1 }) -> Promise (löst nach dem Schließen auf, nie reject).
+ * window.LC_TURM3D.zeige(stufe, titel, { nacht: 0..1, qualitaet: "ultra" }) -> Promise (löst nach dem Schließen auf, nie reject).
+ * Ultra (opts.qualitaet, sonst LC_TURM3D.qualitaet oder LC_EFFEKTE.aktuelleStufe === "ultra"): schärferes Bild, Glas mit Klarlack-
+ * Spiegelung der Env-Map, feine Geschosskanten und Glas-Pfosten an allen Flügeln, mehr Lichter und mehr Glitzer.
  *   nacht fehlt: window.LC_TURM3D.nacht (0..1, kann das Spiel setzen), sonst Tag. Nachts: Abenddämmerung mit Fensterlichtern.
  * three.js r128 wird erst beim ersten Aufruf geladen. Ohne Netz / ohne WebGL: Promise löst sofort auf,
  * das Spiel zeigt dann einfach die bekannte 2D-Feier. */
@@ -71,16 +73,18 @@
     var nacht = +(opts.nacht !== undefined ? opts.nacht : (window.LC_TURM3D && window.LC_TURM3D.nacht) || 0);
     nacht = nacht > 0 ? Math.min(1, nacht) : 0;
     stufe = Math.max(1, Math.min(10, stufe | 0 || 1));
+    var q = opts.qualitaet || (window.LC_TURM3D && window.LC_TURM3D.qualitaet) || (window.LC_EFFEKTE && window.LC_EFFEKTE.aktuelleStufe);
+    var ultra = q === "ultra";
     if (!webglDa()) return Promise.resolve(false); // ohne WebGL gleich die 2D-Feier (keine Fehlermeldungen in der Konsole)
     laeuft = mitTimeout(ladeThree(), LADE_TIMEOUT)
-      .then(function (THREE) { return spiele(THREE, stufe, titel, nacht); })
+      .then(function (THREE) { return spiele(THREE, stufe, titel, nacht, ultra); })
       .catch(function (e) { try { console.info("LeonCity: 3D-Feier übersprungen (" + (e && e.message) + ")"); } catch (x) {} return false; })
       .then(function (r) { laeuft = null; return r; });
     return laeuft;
   }
 
-  function spiele(THREE, stufe, titel, NK) {
-    NK = NK || 0;
+  function spiele(THREE, stufe, titel, NK, ULTRA) {
+    NK = NK || 0; ULTRA = !!ULTRA;
     return new Promise(function (fertig) {
       cssEinmal();
       var finale = stufe >= 10;
@@ -105,7 +109,7 @@
       document.body.appendChild(ov);
 
       var W = innerWidth, H = innerHeight;
-      renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+      renderer.setPixelRatio(Math.min(ULTRA ? 3 : 2, window.devicePixelRatio || 1));
       renderer.setSize(W, H, false);
       renderer.outputEncoding = THREE.sRGBEncoding;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -115,6 +119,8 @@
       function merk(x) { weg.push(x); return x; }
       function farbe(hex) { return new THREE.Color(hex).convertSRGBToLinear(); }
       function std(o) { return merk(new THREE.MeshStandardMaterial(o)); }
+      // Ultra-Glas: Klarlack spiegelt die Himmels-Env-Map scharf über dem goldenen Glas
+      function glas(o) { return ULTRA ? merk(new THREE.MeshPhysicalMaterial(Object.assign(o, { color: farbe("#ffeab0"), clearcoat: 0.55, clearcoatRoughness: 0.06, roughness: 0.16, envMapIntensity: 1.35 }, o.emissiveMap && NK > 0 ? { emissiveIntensity: (o.emissiveIntensity || 1) * 1.25 } : {}))) : std(o); }
       // Geometrien (schon in Weltlage) zu einer zusammenfassen: position, normal, uv
       function mergeGeos(liste) {
         var teile = liste.map(function (g) { var q = g.index ? g.toNonIndexed() : g; if (q !== g) g.dispose(); return q; }), n = 0;
@@ -278,9 +284,10 @@
       // Alle Abschnitte werden zu wenigen Meshes zusammengefasst (wenige Draw Calls), dafür mehr Details:
       // Glasfassade mit feinen Streifen, Lisenen an den Flügelspitzen, helle Etagenbänder, Lichter an der Spitze.
       var turm = new THREE.Group(); scene.add(turm);
-      var maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1);
+      var maxAniso = Math.min(ULTRA ? 8 : 4, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1);
       // Fassade: goldenes Glas, 8 Geschosse pro Kachel, feine Pfosten alle 8 px, kräftige Lisenen alle 32 px
-      var fassTex = merk(new THREE.CanvasTexture(leinwand(256, 256, function (g, w, h) {
+      var FT = ULTRA ? 512 : 256;   // Ultra: doppelt so feines Raster (gleiche Kachel, doppelt so viele Pfosten und Geschosse)
+      var fassTex = merk(new THREE.CanvasTexture(leinwand(FT, FT, function (g, w, h) {
         for (var fy = 0; fy < h; fy += 32) {
           var lg = g.createLinearGradient(0, fy, 0, fy + 32);
           lg.addColorStop(0, "#fff1bf"); lg.addColorStop(0.35, "#ffd767"); lg.addColorStop(0.7, "#f4b43c"); lg.addColorStop(1, "#ffe39a");
@@ -296,7 +303,7 @@
       fassTex.repeat.set(1 / 9.6, 1 / 4.8);
       var fassNacht = null;
       if (NK > 0) {   // Nachtfenster: zufällig warm leuchtende Fenster, passend zum Raster der Fassade
-        fassNacht = merk(new THREE.CanvasTexture(leinwand(256, 256, function (g, w, h) {
+        fassNacht = merk(new THREE.CanvasTexture(leinwand(FT, FT, function (g, w, h) {
           g.fillStyle = "#000000"; g.fillRect(0, 0, w, h);
           var farben = ["#ffe6a0", "#fff6dc", "#ffd27a", "#bff6ff"];
           for (var y = 0; y < h; y += 32) for (var x = 0; x < w; x += 8) {
@@ -307,9 +314,9 @@
         fassNacht.wrapS = fassNacht.wrapT = THREE.RepeatWrapping; fassNacht.encoding = THREE.sRGBEncoding; fassNacht.repeat.copy(fassTex.repeat);
       }
       var nachtFenster = fassNacht ? { emissive: farbe("#ffffff"), emissiveMap: fassNacht, emissiveIntensity: 1.5 * NK } : {};
-      var goldFass = std(Object.assign({ map: fassTex, color: farbe("#ffffff"), vertexColors: true, metalness: 0.78, roughness: 0.2, envMapIntensity: 1.2 }, nachtFenster));
+      var goldFass = glas(Object.assign({ map: fassTex, color: farbe("#ffffff"), vertexColors: true, metalness: 0.78, roughness: 0.2, envMapIntensity: 1.2 }, nachtFenster));
       var goldDeck = std({ color: farbe("#ffe58a"), vertexColors: true, metalness: 0.8, roughness: 0.3, envMapIntensity: 1.1 });
-      var neuMat = std(Object.assign({ map: fassTex, color: farbe("#ffffff"), vertexColors: true, metalness: 0.8, roughness: 0.18, envMapIntensity: 1.35, emissive: farbe("#ffb020"), emissiveIntensity: 0 }, fassNacht ? { emissiveMap: fassNacht } : {}));
+      var neuMat = glas(Object.assign({ map: fassTex, color: farbe("#ffffff"), vertexColors: true, metalness: 0.8, roughness: 0.18, envMapIntensity: 1.35, emissive: farbe("#ffb020"), emissiveIntensity: 0 }, fassNacht ? { emissiveMap: fassNacht } : {}));
       var neuDeck = std({ color: farbe("#ffe58a"), vertexColors: true, metalness: 0.8, roughness: 0.3, emissive: farbe("#ffb020"), emissiveIntensity: 0 });
       var goldHell = std({ color: farbe("#ffe58a"), metalness: 0.8, roughness: 0.28, envMapIntensity: 1.2 });
       var neuNadel = std({ color: farbe("#ffd75e"), metalness: 0.85, roughness: 0.22, envMapIntensity: 1.3, emissive: farbe("#ffb020"), emissiveIntensity: 0 });
@@ -392,13 +399,28 @@
       }
       var schnitt = finale ? Infinity : BASIS + (KOERPER - BASIS) * stufe / 9;
       var neuAb = BASIS + (KOERPER - BASIS) * (stufe - 1) / 9;
-      var oben = null, altS = sammler(), neuS = sammler(), bandS = sammler(), fins = [];
+      var oben = null, altS = sammler(), neuS = sammler(), bandS = sammler(), fins = [], kanteS = sammler(), pfosten = [];
       abschnitte.forEach(function (s, si) {
         [[s.a, Math.min(s.b, neuAb), altS], [Math.max(s.a, neuAb), s.b, neuS]].forEach(function (p) {
           var lo = p[0], hi = Math.min(p[1], schnitt);
           if (hi - lo < 0.04) return;
           einsortieren(prismaGeo(s.L, s.w, lo, hi - lo), p[2]);
           if (hi >= schnitt - 0.01) oben = s;
+          if (ULTRA) {
+            // feine Geschosskanten (alle 1,2 Einheiten) und schlanke Glas-Pfosten an beiden Seiten jedes Flügels
+            for (var ky = Math.ceil(lo / 1.2) * 1.2; ky < hi - 0.1; ky += 1.2) {
+              if (ky < BASIS + 0.5) continue;
+              einsortieren(prismaGeo(s.L.map(function (l) { return l > 1 ? Math.max(l, 1.85 * s.w) + 0.05 : 0; }), s.w + 0.05, ky, 0.07, false), kanteS);
+            }
+            for (var fi = 0; fi < 3; fi++) {
+              if (s.L[fi] < 1) continue;
+              var fa = WINKEL[fi], cl = Math.max(s.L[fi], 1.85 * s.w) - s.w, nx = -Math.sin(fa), nz = -Math.cos(fa);
+              for (var dd = 1.35 * s.w + 0.35; dd < cl - 0.1; dd += 0.55) for (var sg = -1; sg <= 1; sg += 2) {
+                var ox = Math.cos(fa) * dd + nx * sg * (s.w + 0.05), oz = -Math.sin(fa) * dd + nz * sg * (s.w + 0.05);
+                pfosten.push(boxGeo(0.06, hi - lo, 0.12, ox, lo + (hi - lo) / 2, oz, fa));
+              }
+            }
+          }
           // Lisenen an den Flügelspitzen (Burj-typische Rippen)
           for (var i = 0; i < 3; i++) {
             var spitze = Math.max(s.L[i], 1.85 * s.w); if (s.L[i] < 1) continue;
@@ -415,7 +437,11 @@
       bauen(neuS, [neuDeck, neuMat]);
       bauen(bandS, [bandMat, bandMat]);
       if (fins.length) { var finG = merk(mergeGeos(fins)); turm.add(new THREE.Mesh(finG, finMat)); }
-      [altS, neuS, bandS].forEach(function (z) { z.teile.forEach(function (l) { l.forEach(function (t) { t.g.dispose(); }); }); });
+      if (ULTRA) {
+        bauen(kanteS, [finMat, finMat]);
+        if (pfosten.length) turm.add(new THREE.Mesh(merk(mergeGeos(pfosten)), finMat));
+      }
+      [altS, neuS, bandS, kanteS].forEach(function (z) { z.teile.forEach(function (l) { l.forEach(function (t) { t.g.dispose(); }); }); });
 
       // Sockel (weiß, etwas größer, gleicher Grundriss) mit goldener Kante
       prisma([L0 + 1.5, L0 + 1.5, L0 + 1.5], W0 + 0.9, 0.5, 0.8, std({ color: farbe("#ffffff"), roughness: 0.45, vertexColors: true }));
@@ -483,6 +509,10 @@
         lichter.push([0, spitzeY - 0.1, 0, 2.2, "#ff5d8f", 0]);                       // Kranspitze
         for (q = 0; q < 3; q++) { if (oben.L[q] < 1) continue; var oa = WINKEL[q], orr = Math.max(oben.L[q], 1.85 * oben.w) + 0.3; lichter.push([Math.cos(oa) * orr, schnitt + 0.3, -Math.sin(oa) * orr, 1.5, "#ffffff", q * 0.8]); }
       }
+      if (ULTRA) abschnitte.forEach(function (s, si) {
+        if (si % 3 !== 1 || s.b > Math.min(schnitt, KOERPER) - 0.5) return;
+        for (var i = 0; i < 3; i++) { if (s.L[i] < 1) continue; var a = WINKEL[i], r = Math.max(s.L[i], 1.85 * s.w) + 0.15; lichter.push([Math.cos(a) * r, s.b - 0.1, -Math.sin(a) * r, 0.9, si % 2 ? "#fff3c4" : "#bff6ff", si * 0.37 + i]); }
+      });
       var lichtPunkte = null;
       if (lichter.length) {
         var lg2 = merk(new THREE.BufferGeometry()), lp = [], lc = [], lgr = [], lph = [];
@@ -542,7 +572,7 @@
       }
 
       // ---------- Feuerwerk ----------
-      var MAXP = finale ? 3200 : 1800;
+      var MAXP = (finale ? 3200 : 1800) * (ULTRA ? 1.5 : 1);
       var fPos = new Float32Array(MAXP * 3), fVel = new Float32Array(MAXP * 3), fCol = new Float32Array(MAXP * 3);
       var fA = new Float32Array(MAXP), fS = new Float32Array(MAXP), fL = new Float32Array(MAXP), fL0 = new Float32Array(MAXP), fTyp = new Uint8Array(MAXP);
       var naechstFrei = 0;
@@ -651,8 +681,8 @@
         neuMat.emissiveIntensity = neuDeck.emissiveIntensity = neuNadel.emissiveIntensity = 0.22 + 0.22 * Math.sin(t * 5);
         if (lichtPunkte) lichtPunkte.material.uniforms.uZeit.value = t;
         // Glitzer an der neuen Etage: ständig ein paar Funkelpunkte, beim Text ein großer Schwall
-        glitzerRest += dt * (t < TEXT_AB ? 26 : 12);
-        if (!glitzerBurst && t >= TEXT_AB - 0.2) { glitzerBurst = true; glitzerRest += finale ? 220 : 160; }
+        glitzerRest += dt * (t < TEXT_AB ? 26 : 12) * (ULTRA ? 1.6 : 1);
+        if (!glitzerBurst && t >= TEXT_AB - 0.2) { glitzerBurst = true; glitzerRest += (finale ? 220 : 160) * (ULTRA ? 1.6 : 1); }
         while (glitzerRest >= 1) { glitzerRest -= 1; glitzer(); }
         if (kran) kran.rotation.y = Math.sin(t * 0.5) * 0.9;
         glanz.material.rotation = t * 0.6; var gs = glanzGr * (1 + Math.sin(t * 4) * 0.15); glanz.scale.set(gs, gs, 1);
@@ -729,5 +759,5 @@
     });
   }
 
-  window.LC_TURM3D = { zeige: zeige, nacht: 0 };
+  window.LC_TURM3D = { zeige: zeige, nacht: 0, qualitaet: null };
 })();
