@@ -213,8 +213,10 @@
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const phi = (i + 0.5) / w * M_PHI + (Math.PI / 2 - M_PHI / 2), th = (j + 0.5) / h * M_TH + M_TH0;
       const r = Math.sin(th), x = -r * Math.cos(phi), y = Math.cos(th), z = r * Math.sin(phi);
+      // zum Maskenrand hin ausblenden: dort übernimmt der (gleich weiche) Schatten in den Kopf-Vertexfarben
+      const rand = glatt(Math.min(i, w - 1 - i) / (w * 0.12)) * glatt(Math.min(j, h - 1 - j) / (h * 0.1));
       const b = bartMenge(x, y, z), q = (j * w + i) * 4;
-      id.data[q] = R; id.data[q + 1] = G; id.data[q + 2] = B; id.data[q + 3] = Math.round(255 * klemme(b * staerke * 0.3, 0, 1));
+      id.data[q] = R; id.data[q + 1] = G; id.data[q + 2] = B; id.data[q + 3] = Math.round(255 * klemme(b * staerke * 0.16 * rand, 0, 1));
     }
     g.putImageData(id, 0, 0);
     return (BART_CACHE[key] = cv);
@@ -491,7 +493,7 @@
       const p = kgeo.attributes.position, col = new Float32Array(p.count * 3), h = W.farbe(c.haut), b = W.farbe(c.bartFarbe || "#2a2224"), t = new THREE.Color();
       for (let i = 0; i < p.count; i++) {
         const x = p.getX(i), y = p.getY(i), z = p.getZ(i), l = Math.hypot(x, y, z);
-        const m = c.bart ? bartMenge(x / l, y / l, z / l) * c.bart * 0.4 : 0;
+        const m = c.bart ? bartMenge(x / l, y / l, z / l) * c.bart * 0.55 : 0;
         t.copy(h).lerp(b, m); col[i * 3] = t.r; col[i * 3 + 1] = t.g; col[i * 3 + 2] = t.b;
       }
       kgeo.setAttribute("color", new THREE.BufferAttribute(col, 3));
@@ -510,7 +512,7 @@
     const maske = mesh(forme(merk(new THREE.SphereGeometry(KR * 1.004, U ? 40 : 20, U ? 28 : 13, Math.PI / 2 - M_PHI / 2, M_PHI, M_TH0, M_TH)), kf), gMat);
     maske.renderOrder = 2; schaedel.add(maske);
     // Frisur (von der Figur gebaut, bekommt Kopf-Werkzeuge)
-    const mHaar = mitRand(std("#ffffff", U ? { vertexColors: true, roughness: 0.48, envMapIntensity: 0.45, side: THREE.DoubleSide } : { vertexColors: true, roughness: 0.62, side: THREE.DoubleSide }), W.farbe(c.haarRand || "#ffe0b0"), 0.28);
+    const mHaar = mitRand(std("#ffffff", U ? { vertexColors: true, roughness: 0.58, envMapIntensity: 0.3, side: THREE.DoubleSide } : { vertexColors: true, roughness: 0.62, side: THREE.DoubleSide }), W.farbe(c.haarRand || "#ffe0b0"), 0.28);
     const frisur = new THREE.Group(); schaedel.add(frisur);
     c.frisurBauen({ THREE, W, KR, kf, frisur, kopf, schaedel, mHaar, mesh, D, fx, fy, U });
     // Kleidungsteile in 3D (Kragen, Rock, Schmuck ...)
@@ -682,7 +684,7 @@
       hose: { art: "lang", farbe: "#efe4cc", hell: "#f6eedc" },
       schuhe: { farbe: "#ffffff", sohle: "#d9dde6", akzent: "#c3c8d2" },
       haarRand: "#c9d4ff",
-      rumpfMalen(g, w, h, vBei, fy) {
+      rumpfMalen(g, w, h, vBei, fy, U) {
         // Blazer hellgrau, vorn offen: weißes Hemd mit offenem Kragen (Haut im V), Revers, zwei Knöpfe, türkises Einstecktuch
         g.fillStyle = BLAZER; g.fillRect(0, 0, w, h);
         const Y = y => (1 - vBei(y * fy)) * h, cx = w / 2;   // y im Profil (0..0.455) -> Pixel (oben = Hals)
@@ -700,21 +702,29 @@
         g.fillStyle = "#2fd4c4"; g.beginPath(); g.moveTo(cx - 94, Y(0.33)); g.lineTo(cx - 86, Y(0.37)); g.lineTo(cx - 78, Y(0.345)); g.lineTo(cx - 70, Y(0.372)); g.lineTo(cx - 64, Y(0.33)); g.closePath(); g.fill();
         g.fillStyle = "#9aa2b0"; [-1, 1].forEach(s => g.fillRect(cx + s * 80 - 22, Y(0.07), 44, 4));
         g.fillStyle = "#aeb5c2"; g.fillRect(0, h - 10, w, 10);
+        if (U) { // Ultra: feine Steppnaht an Revers, Tasche und Saum, zarte Schattierung an den Seiten
+          g.strokeStyle = "rgba(255,255,255,.55)"; g.lineWidth = 0.9; g.setLineDash([2.5, 2]);
+          [-1, 1].forEach(s => { g.beginPath(); g.moveTo(cx + s * 41, Y(0.465)); g.lineTo(cx + s * 58, Y(0.42)); g.lineTo(cx + s * 47, Y(0.36)); g.lineTo(cx + s * 9, Y(0.18)); g.stroke(); });
+          g.strokeRect(cx - 99, Y(0.33) - 1, 42, 6); [-1, 1].forEach(s => g.strokeRect(cx + s * 80 - 23, Y(0.07) - 1, 46, 6));
+          g.beginPath(); g.moveTo(0, h - 12); g.lineTo(w, h - 12); g.stroke(); g.setLineDash([]);
+          const sd = g.createLinearGradient(0, 0, w, 0); sd.addColorStop(0, "rgba(60,70,90,.18)"); sd.addColorStop(0.25, "rgba(60,70,90,0)"); sd.addColorStop(0.75, "rgba(60,70,90,0)"); sd.addColorStop(1, "rgba(60,70,90,.18)");
+          g.fillStyle = sd; g.fillRect(0, 0, w, h);
+        }
       },
       frisurBauen(k) {
-        const { THREE, W, KR, kf, frisur, mHaar, mesh } = k;
-        const schwarz = W.farbe(HAAR), seite = W.farbe("#2e2729"), glanz = W.farbe("#24232c");
+        const { THREE, W, KR, kf, frisur, mHaar, mesh, U } = k;
+        const schwarz = W.farbe(HAAR), seite = W.farbe("#2e2729"), glanz = W.farbe(U ? "#3a3a4c" : "#24232c");
         // Kappe: Seiten ganz kurz (Fade, Haut schimmert durch), oben mehr Volumen
         frisur.add(mesh(haarKappe(THREE, W, KR, kf, {
-          stirn: 0.5, schlaefe: 0.12, nacken: -0.45, ws: 26, hs: 18,
+          stirn: 0.5, schlaefe: 0.12, nacken: -0.45, ws: U ? 44 : 26, hs: U ? 30 : 18,
           dicke: (x, y, z) => 0.012 + 0.1 * glatt((y - 0.3) / 0.55) + 0.07 * Math.exp(-((z - 0.5) * (z - 0.5) + (y - 0.78) * (y - 0.78)) / 0.08),
           faerbe: (col, x, y, z, ueber, phi) => { const f = phi > 0.7 ? glatt((y - 0.05) / 0.4) : 1; col.copy(seite).lerp(schwarz, f); }
         }), mHaar));
         // oben: Strähnen nach oben und leicht nach hinten gebürstet (vorn etwas Tolle)
-        const rnd = zufall(77), teile = [], basis = new THREE.ConeGeometry(1, 1, 5, 2, true); basis.translate(0, 0.5, 0);
+        const rnd = zufall(77), teile = [], basis = new THREE.ConeGeometry(1, 1, U ? 7 : 5, U ? 3 : 2, true); basis.translate(0, 0.5, 0);
         const d = new THREE.Vector3(), t = new THREE.Vector3(), x = new THREE.Vector3(), dir = new THREE.Vector3(), nn = new THREE.Vector3(), m = new THREE.Matrix4();
         let vers = 0;
-        while (teile.length < 30 && vers++ < 3000) {
+        while (teile.length < (U ? 54 : 30) && vers++ < 3000) {
           d.set(rnd() * 2 - 1, rnd() * 0.6 + 0.4, rnd() * 2 - 1); if (d.lengthSq() > 1) continue; d.normalize();
           const phi = Math.abs(Math.atan2(d.x, d.z));
           if (d.y < haaransatz(phi, { stirn: 0.5, schlaefe: 0.12, nacken: -0.45 }) + 0.2 || d.y < 0.5 || d.z < -0.5) continue;
@@ -722,13 +732,13 @@
           t.set(d.x * 0.25, 0, -1); t.addScaledVector(d, -t.dot(d)).normalize();   // nach hinten
           dir.copy(t).addScaledVector(d, mix(0.08, 0.5, vornK)).normalize();        // vorn steiler nach oben
           x.crossVectors(dir, d).normalize(); nn.crossVectors(x, dir).normalize();
-          const len = KR * mix(0.22, 0.34, vornK) * (0.85 + rnd() * 0.3), br = KR * 0.26 * (0.85 + rnd() * 0.3), knick = mix(0.7, 0.45, vornK);
+          const len = KR * mix(0.22, 0.34, vornK) * (0.85 + rnd() * 0.3), br = KR * (U ? 0.2 : 0.26) * (0.85 + rnd() * 0.3), knick = mix(0.7, 0.45, vornK);
           const g = basis.clone(), pa = g.attributes.position;
           for (let i = 0; i < pa.count; i++) { const yy = pa.getY(i); pa.setXYZ(i, pa.getX(i) * br * (1 - yy * 0.2), yy * len, pa.getZ(i) * br * 0.3 - knick * yy * yy * len); }
           g.computeVertexNormals();
           const r = kf(d.x, d.y, d.z) * KR * (1.0 + 0.1 * glatt((d.y - 0.3) / 0.55) + 0.02);
           m.makeBasis(x, dir, nn); m.setPosition(d.x * r, d.y * r, d.z * r);
-          teile.push({ geo: g, matrix: m.clone(), farbe: schwarz.clone().lerp(glanz, rnd() * 0.8) });
+          teile.push({ geo: g, matrix: m.clone(), farbe: schwarz.clone().lerp(glanz, U ? 0.25 + 0.75 * Math.exp(-(d.y - 0.8) * (d.y - 0.8) / 0.01) * rnd() : rnd() * 0.8) });
         }
         basis.dispose();
         const sg = W.merk(verschmelze(THREE, teile));
@@ -736,8 +746,13 @@
         frisur.add(mesh(sg, mHaar));
       },
       extras(k) {
-        const { THREE, W, mat, mesh, ku, zy, kap, rumpf, huefte, AL, AR, D, fx, fy, rBei, mSilber, zub } = k;
-        const mBl = mat(BLAZER, { roughness: 0.8 }), mHe = mat(HEMD, { roughness: 0.55 });
+        const { THREE, W, mat, stoff, mesh, ku, zy, kap, rumpf, huefte, AL, AR, D, fx, fy, rBei, vorn, mSilber, zub, U } = k;
+        const mBl = stoff(BLAZER, { roughness: 0.8 }), mHe = stoff(HEMD, { roughness: 0.55 });
+        if (U) { // Ultra: echte Knöpfe, Einstecktuch, Hemdknopf
+          const mKn = mat("#e9edf4", { roughness: 0.3, metalness: 0.2, envMapIntensity: 1.1 }, 0.3);
+          [0.14, 0.06].forEach(y => { const kn = mesh(zy(0.012, 0.012, 0.006, 12), mKn, 0.008, y * fy, vorn(y * fy) + 0.004); kn.rotation.x = Math.PI / 2; rumpf.add(kn); });
+          const tuch = mesh(W.merk(new THREE.ConeGeometry(0.018, 0.03, 4)), mat("#2fd4c4", { roughness: 0.6 }, 0.3), -0.105 * fx, 0.345 * fy, vorn(0.34 * fy) + 0.004); tuch.rotation.z = 0.15; rumpf.add(tuch);
+        }
         // Blazer-Saum über der Hüfte und Kragen hinten
         const saum = mesh(W.merk(new THREE.LatheGeometry([new THREE.Vector2(rBei(0.02) * 1.06, -0.1), new THREE.Vector2(rBei(0.02) * 1.05, 0.0), new THREE.Vector2(rBei(0.04) * 1.01, 0.05)], 22)), mat(BLAZER, { roughness: 0.8, side: THREE.DoubleSide }));
         saum.scale.z = D.TZ * 1.04; rumpf.add(saum);
@@ -792,7 +807,7 @@
       hose: { art: "rock", farbe: K.farbe },
       schuhe: { farbe: "#ffd24a", sohle: "#ffe9a8", metall: 0.4 }, ballerina: true,
       haarRand: "#ffe2b0",
-      rumpfMalen(g, w, h, vBei, fy) {
+      rumpfMalen(g, w, h, vBei, fy, U) {
         // Kleid-Oberteil mit rundem Ausschnitt (Haut), Goldsaum am Ausschnitt, feine Falten
         g.fillStyle = K.farbe; g.fillRect(0, 0, w, h);
         const Y = y => (1 - vBei(y * fy)) * h, cx = w / 2;
@@ -801,20 +816,26 @@
         g.fillStyle = HAUT; g.fillRect(0, 0, w, Math.max(2, Y(0.445)));
         g.strokeStyle = "#ffc531"; g.lineWidth = 6; g.beginPath(); g.moveTo(cx - 72, Y(0.43)); g.quadraticCurveTo(cx, Y(0.315), cx + 72, Y(0.43)); g.stroke();
         g.fillStyle = K.dunkel; g.fillRect(0, h - 6, w, 6);
+        if (U) { // Ultra: weiche Faltenschatten statt harter Streifen, feine Goldpunkte am Ausschnitt
+          for (let i = 0; i < w; i += 22) { const fg = g.createLinearGradient(i - 8, 0, i + 14, 0); fg.addColorStop(0, "rgba(0,60,60,0)"); fg.addColorStop(0.5, "rgba(0,60,60,.08)"); fg.addColorStop(1, "rgba(0,60,60,0)"); g.fillStyle = fg; g.fillRect(i - 8, Y(0.17), 22, h - Y(0.17)); }
+          g.fillStyle = "#fff3c4"; for (let t = 0; t <= 1; t += 1 / 16) { const x = cx - 72 + t * 144, u = 1 - t, y = u * u * Y(0.43) + 2 * u * t * Y(0.315) + t * t * Y(0.43); g.beginPath(); g.arc(x, y + 5, 1.4, 0, TAU); g.fill(); }
+        }
       },
       frisurBauen(k) {
-        const { THREE, W, KR, kf, frisur, kopf, mHaar, mesh, D, fx } = k;
-        const cA = W.farbe(ANSATZ), cM = W.farbe(MITTE), cK = W.farbe(KARAMELL), cH = W.farbe(HONIG);
-        const verlauf = (t, out, hell) => { // Ansatz dunkel -> Karamell -> Honig
+        const { THREE, W, KR, kf, frisur, kopf, mHaar, mesh, D, fx, U } = k;
+        const cA = W.farbe(ANSATZ), cM = W.farbe(MITTE), cK = W.farbe(KARAMELL), cH = W.farbe(HONIG), cG = W.farbe("#ffe2a6");
+        const verlauf = (t, out, hell) => { // Ansatz dunkel -> Karamell -> Honig; Ultra: weiches Glanzband auf den Längen
           if (t < 0.25) out.copy(cA).lerp(cM, glatt(t / 0.25));
           else if (t < 0.6) out.copy(cM).lerp(cK, glatt((t - 0.25) / 0.35));
           else out.copy(cK).lerp(cH, glatt((t - 0.6) / 0.4) * hell);
+          if (U) out.lerp(cG, 0.32 * Math.exp(-(t - 0.42) * (t - 0.42) / 0.006) + 0.18 * Math.exp(-(t - 0.78) * (t - 0.78) / 0.004));
           return out;
         };
+        const NQ = U ? 1.7 : 1, RQ = U ? 6 : 4;
         // Kappe mit Seitenscheitel (Scheitel auf ihrer rechten Seite = Bild links), viel Volumen
         const scheitel = -0.32;
         frisur.add(mesh(haarKappe(THREE, W, KR, kf, {
-          stirn: 0.56, schlaefe: 0.02, nacken: -0.7, ws: 26, hs: 16,
+          stirn: 0.56, schlaefe: 0.02, nacken: -0.7, ws: U ? 44 : 26, hs: U ? 28 : 16,
           ansatzX: (x, z) => z > 0 ? -0.08 * Math.exp(-((x - 0.25) * (x - 0.25)) / 0.08) : 0,
           dicke: (x, y, z) => 0.05 + 0.1 * glatt((y + 0.2) / 0.8) + 0.04 * glatt((x - scheitel) / 0.5) * glatt(y / 0.6),
           faerbe: (col, x, y, z, ueber) => { col.copy(cA).lerp(cM, glatt((0.3 - y) / 1.0) * 0.8); if (Math.abs(x - scheitel) < 0.03 && z > 0 && y > 0.5) col.multiplyScalar(0.6); }
@@ -830,7 +851,7 @@
           [V(-0.36, 1.0, 0.5), V(-0.62, 0.8, 0.64), V(-0.88, 0.4, 0.56), V(-1.02, -0.1, 0.38)],
           [V(-0.34, 1.02, 0.3), V(-0.7, 0.86, 0.4), V(-1.0, 0.42, 0.3), V(-1.08, -0.08, 0.15)]
         ];
-        schwung.forEach((pk, i) => straehneDazu(THREE, puffer, pk, { n: 6, r: 4, aussen: aussenKopf,
+        schwung.forEach((pk, i) => straehneDazu(THREE, puffer, pk, { n: Math.round(6 * NQ), r: RQ, aussen: aussenKopf,
           breite: t => KR * (0.2 + 0.06 * Math.sin(t * Math.PI)) * (1 - 0.35 * t), dicke: t => KR * 0.07 * (1 - 0.4 * t),
           farbe: (t, c) => verlauf(t * 0.3, c, 1).multiplyScalar(0.95 + 0.1 * (i % 2)) }));
         frisur.add(mesh(pufferGeo(THREE, W, puffer), mHaar));
@@ -851,15 +872,15 @@
         };
         const hellAnteil = i => 0.75 + 0.25 * ((i * 7) % 5) / 4;
         // Rücken und Seiten (a = Winkel um die Hochachse, 0 = vorn)
-        const N = 16;
+        const N = U ? 26 : 16;
         for (let i = 0; i < N; i++) {
           const a = Math.PI + (i / (N - 1) - 0.5) * 2 * 1.9 + (rnd() - 0.5) * 0.08;
           const seite = Math.abs(Math.sin(a));
           const y1 = unten * (0.92 + rnd() * 0.12) - 0.04 * seite;
           const pk = welle(a, KR * 1.12 + 0.03 * seite, KR * 0.95, KY + KR * (0.45 - 0.35 * seite), y1, rnd() * 6, 0.07, 0);
           const hl = hellAnteil(i);
-          straehneDazu(THREE, lang, pk, { n: 8, r: 4,
-            breite: t => KR * (0.3 + 0.1 * Math.sin(t * Math.PI)) * (1 - 0.6 * glatt((t - 0.75) / 0.25)),
+          straehneDazu(THREE, lang, pk, { n: Math.round(8 * NQ), r: RQ,
+            breite: t => KR * (U ? 0.22 : 0.3) * (1 + 0.33 * Math.sin(t * Math.PI)) * (1 - 0.6 * glatt((t - 0.75) / 0.25)),
             dicke: t => KR * (0.1 + 0.03 * Math.sin(t * Math.PI)) * (1 - 0.6 * glatt((t - 0.8) / 0.2)),
             farbe: (t, c) => verlauf(t, c, hl) });
         }
@@ -868,7 +889,7 @@
           const pk = [V(s * 0.95, 0.35, 0.2), V(s * 1.12, -0.25, 0.28), V(s * 1.05, -0.9, 0.42), V(s * 0.88, -1.6, 0.66), V(s * 0.95, -2.25, 0.7), V(s * 0.8, -2.85, 0.68)]
             .map(v => { v.y += KY; return v; });
           pk.forEach((v, i) => { v.x += s * Math.sin(i * 1.7 + j) * KR * 0.08; });
-          straehneDazu(THREE, lang, pk, { n: 10, r: 4,
+          straehneDazu(THREE, lang, pk, { n: Math.round(10 * NQ), r: RQ,
             aussen: (P, A) => A.set(P.x * 0.6, 0, Math.max(0.3, P.z / KR)),
             breite: t => KR * (0.22 + 0.06 * Math.sin(t * Math.PI)) * (1 - 0.6 * glatt((t - 0.75) / 0.25)),
             dicke: t => KR * 0.09 * (1 - 0.5 * glatt((t - 0.8) / 0.2)),
@@ -877,14 +898,20 @@
         const lg = mesh(pufferGeo(THREE, W, lang), mHaar); kopf.add(lg);
       },
       extras(k) {
-        const { THREE, W, mat, mesh, ku, zy, rumpf, huefte, AR, D, fx, fy, rBei, vorn, mGold, mPerle, KR } = k;
-        const mK = mat(K.farbe, { roughness: 0.75, side: THREE.DoubleSide });
+        const { THREE, W, mat, stoff, mesh, ku, zy, rumpf, huefte, AR, D, fx, fy, rBei, vorn, mGold, mPerle, KR, U } = k;
+        const mK = stoff(K.farbe, { roughness: 0.75, side: THREE.DoubleSide });
         // Rock: A-Linie bis unter das Knie, goldener Saum, goldener Gürtel
         const rb = rBei(0.03), rl = D.OB + D.UB * 0.32;
-        const rock = mesh(W.merk(new THREE.LatheGeometry([new THREE.Vector2(D.BR * 1.5, -rl), new THREE.Vector2(D.BR * 1.36, -rl * 0.6), new THREE.Vector2(D.BR * 1.14, -rl * 0.25), new THREE.Vector2(rb * 1.02, 0.02), new THREE.Vector2(rb * 0.98, 0.07)], 24)), mK);
+        const rockGeo = W.merk(new THREE.LatheGeometry([new THREE.Vector2(D.BR * 1.5, -rl), new THREE.Vector2(D.BR * 1.36, -rl * 0.6), new THREE.Vector2(D.BR * 1.14, -rl * 0.25), new THREE.Vector2(rb * 1.02, 0.02), new THREE.Vector2(rb * 0.98, 0.07)], U ? 64 : 24));
+        if (U) { // Ultra: weiche Faltenwellen nach unten hin
+          const p = rockGeo.attributes.position;
+          for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), w = Math.atan2(x, z), f = 1 + 0.035 * glatt(-y / rl) * Math.cos(w * 14); p.setX(i, x * f); p.setZ(i, z * f); }
+          rockGeo.computeVertexNormals();
+        }
+        const rock = mesh(rockGeo, mK);
         rock.scale.z = D.TZ * 1.1; huefte.add(rock);
         const saum = mesh(zy(D.BR * 1.5 + 0.004, D.BR * 1.51 + 0.004, 0.028, 24, true), mat("#ffc531", { metalness: 0.7, roughness: 0.3, side: THREE.DoubleSide }, 0.4), 0, -rl + 0.014, 0);
-        saum.scale.z = D.TZ * 1.1; huefte.add(saum);
+        saum.scale.z = D.TZ * 1.1; if (U) { saum.scale.x *= 1.04; saum.scale.z *= 1.04; } huefte.add(saum);
         const g = mesh(zy(rBei(0.16 * fy) * 1.03 + 0.004, rBei(0.16 * fy) * 1.03 + 0.004, 0.035, 24), mGold, 0, 0.16 * fy, 0); g.scale.z = D.TZ * 1.03; rumpf.add(g);
         const sch = mesh(ku(1, 10, 6), mGold, 0, 0.16 * fy, vorn(0.16 * fy) + 0.008); sch.scale.set(0.03, 0.022, 0.012); rumpf.add(sch);
         // Perlenkette um den Halsansatz
