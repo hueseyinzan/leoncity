@@ -1945,7 +1945,7 @@
           const box = new THREE.Box3().setFromObject(o), h = box.max.y - box.min.y;
           const halter = new THREE.Group(); halter.add(o);
           if (h > 0.001 && isFinite(h)) { o.scale.multiplyScalar(HOEHE[typ] / h); o.position.y -= box.min.y * HOEHE[typ] / h; }
-          o.traverse(q => { if (q.isMesh) { q.castShadow = UQ.an; q.receiveShadow = false; } });
+          o.traverse(q => { if (q.isMesh) { q.castShadow = false; q.receiveShadow = false; } });   // viele Teile: nur Kontaktschatten
           halter.update = (dt, modus) => { if (o.update) o.update(dt, modus); };
           halter.entsorgen = () => { if (o.dispose) o.dispose(); };
           volkPersonOk = true; return halter;
@@ -2122,7 +2122,7 @@
     const neuR = tmpV.copy(lr).multiplyScalar(30);
     // Ultra im Lauf-Modus: Schatten-Ausschnitt folgt Leon (schärfer); sonst die ganze Insel
     const sMitte = UQ.an && freiAktiv(), scx = sMitte ? Math.round(leon.pos.x * 8) / 8 : N / 2, scz = sMitte ? Math.round(leon.pos.y * 8) / 8 : N / 2;
-    schattenBox(sMitte ? 8 : 11);
+    schattenBox(sMitte ? 4.5 : 11);   // Ultra im Lauf-Modus: kleiner Ausschnitt um Leon = schärfer und weniger Schattenwerfer
     if (licht.position.distanceToSquared(tmpV2.set(scx, 0, scz).add(neuR)) > 0.01) { licht.position.copy(tmpV2); if (tJetzt - letzterSchatten > 0.5) schattenNeu = true; }
     licht.target.position.set(scx, 0, scz);
     if (Math.abs(nacht - letzteNacht) > 0.01) {
@@ -2296,14 +2296,14 @@
     }
     // Pixeldichte bis 2
     if (an && !prFest) setzePR(Math.min(2, DPR));
-    // Schatten: 2048, PCFSoft, jedes Bild neu (Figuren und Autos werfen echte Schatten)
+    // Schatten: 2048, PCFSoft, jedes dritte Bild neu (Leon, Familie und Autos werfen echte Schatten, Passanten Kontaktschatten)
     const sz = an || (PR || 1) > 1.4 ? 2048 : 1024;
     if (licht.shadow.mapSize.x !== sz) { licht.shadow.mapSize.set(sz, sz); if (licht.shadow.map) { licht.shadow.map.dispose(); licht.shadow.map = null; } }
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.shadowMap.autoUpdate = an; schattenNeu = true;
+    renderer.shadowMap.autoUpdate = false; schattenNeu = true;   // Ultra: Schatten jedes 2. Bild neu (siehe szene)
     licht.shadow.radius = an ? 2 : 1;
     autoPool.forEach(p => { p.m.castShadow = an; });
-    for (const v of volkSlots.values()) if (v.detail) v.detail.traverse(q => { if (q.isMesh) q.castShadow = an; });
+    if (FAM.mama) FAM.mama.traverse(q => { if (q.isMesh) q.castShadow = an; });
     // Env-Map: macht LC_EFFEKTE auf Ultra selbst (folgt dem Himmel); sonst eine eigene goldene
     if (envDa) {
       if (!UQ.envNormal) UQ.envNormal = scene.environment;
@@ -3575,6 +3575,7 @@
     try { monsterHinweis(t); } catch (e) { }
     ups.forEach(f => f(dt, t));
     effekteUpdate(t);
+    if (UQ.an && frame % 3 === 0) schattenNeu = true;   // Ultra: bewegte Schatten (Leon, Autos, Mama) jedes dritte Bild (20/s)
     if (schattenNeu) { renderer.shadowMap.needsUpdate = true; schattenNeu = false; letzterSchatten = t; }
     // Solange das 3D-Duell oder die Turm-Feier den ganzen Bildschirm bedeckt, wird die Stadt nicht gezeichnet
     // (spart die Hälfte der Grafikarbeit; die Bildraten-Messung pausiert, damit die Stadt danach nicht unscharf bleibt).
