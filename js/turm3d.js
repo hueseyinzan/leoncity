@@ -1,5 +1,6 @@
 /* LeonCity – Turm-Feier in 3D (nur in besonderen Momenten).
- * window.LC_TURM3D.zeige(stufe, titel) -> Promise (löst nach dem Schließen auf, nie reject).
+ * window.LC_TURM3D.zeige(stufe, titel, { nacht: 0..1 }) -> Promise (löst nach dem Schließen auf, nie reject).
+ *   nacht fehlt: window.LC_TURM3D.nacht (0..1, kann das Spiel setzen), sonst Tag. Nachts: Abenddämmerung mit Fensterlichtern.
  * three.js r128 wird erst beim ersten Aufruf geladen. Ohne Netz / ohne WebGL: Promise löst sofort auf,
  * das Spiel zeigt dann einfach die bekannte 2D-Feier. */
 (function () {
@@ -64,18 +65,22 @@
     if (glCache === null) { try { var c = document.createElement("canvas"); var gl = c.getContext("webgl") || c.getContext("experimental-webgl"); glCache = !!gl; if (gl && gl.getExtension("WEBGL_lose_context")) gl.getExtension("WEBGL_lose_context").loseContext(); } catch (e) { glCache = false; } }
     return glCache;
   }
-  function zeige(stufe, titel) {
+  function zeige(stufe, titel, opts) {
     if (laeuft) return laeuft;
+    opts = opts || {};
+    var nacht = +(opts.nacht !== undefined ? opts.nacht : (window.LC_TURM3D && window.LC_TURM3D.nacht) || 0);
+    nacht = nacht > 0 ? Math.min(1, nacht) : 0;
     stufe = Math.max(1, Math.min(10, stufe | 0 || 1));
     if (!webglDa()) return Promise.resolve(false); // ohne WebGL gleich die 2D-Feier (keine Fehlermeldungen in der Konsole)
     laeuft = mitTimeout(ladeThree(), LADE_TIMEOUT)
-      .then(function (THREE) { return spiele(THREE, stufe, titel); })
+      .then(function (THREE) { return spiele(THREE, stufe, titel, nacht); })
       .catch(function (e) { try { console.info("LeonCity: 3D-Feier übersprungen (" + (e && e.message) + ")"); } catch (x) {} return false; })
       .then(function (r) { laeuft = null; return r; });
     return laeuft;
   }
 
-  function spiele(THREE, stufe, titel) {
+  function spiele(THREE, stufe, titel, NK) {
+    NK = NK || 0;
     return new Promise(function (fertig) {
       cssEinmal();
       var finale = stufe >= 10;
@@ -110,28 +115,45 @@
       function merk(x) { weg.push(x); return x; }
       function farbe(hex) { return new THREE.Color(hex).convertSRGBToLinear(); }
       function std(o) { return merk(new THREE.MeshStandardMaterial(o)); }
+      // Geometrien (schon in Weltlage) zu einer zusammenfassen: position, normal, uv
+      function mergeGeos(liste) {
+        var teile = liste.map(function (g) { var q = g.index ? g.toNonIndexed() : g; if (q !== g) g.dispose(); return q; }), n = 0;
+        teile.forEach(function (q) { n += q.attributes.position.count; });
+        var out = new THREE.BufferGeometry();
+        [["position", 3], ["normal", 3], ["uv", 2]].forEach(function (a) {
+          var arr = new Float32Array(n * a[1]), o = 0;
+          teile.forEach(function (q) { var at = q.attributes[a[0]]; if (at) arr.set(at.array, o); o += q.attributes.position.count * a[1]; });
+          out.setAttribute(a[0], new THREE.BufferAttribute(arr, a[1]));
+        });
+        teile.forEach(function (q) { q.dispose(); });
+        out.computeBoundingSphere();
+        return out;
+      }
 
       var scene = new THREE.Scene();
       var camera = new THREE.PerspectiveCamera(52, W / H, 0.5, 2500);
-      scene.fog = new THREE.Fog(farbe("#ffd9b0"), 420, 1500);
+      scene.fog = new THREE.Fog(farbe("#ffd9b0").lerp(farbe("#d9a3e6"), NK), 420, 1500);
 
       // ---------- Himmel: Blau -> Rosa -> Gold, mit Sonnenglanz ----------
       var sonnenRicht = new THREE.Vector3(-0.55, 0.11, -0.83).normalize();
       function himmelMat(linear) {
         return merk(new THREE.ShaderMaterial({
           side: THREE.BackSide, depthWrite: false, fog: false,
-          uniforms: { uSonne: { value: sonnenRicht }, uWarm: { value: linear ? 1 : 0 } },
+          uniforms: { uSonne: { value: sonnenRicht }, uWarm: { value: linear ? 1 : 0 }, uNacht: { value: NK } },
           vertexShader: "varying vec3 vP; void main(){ vP = normalize((modelMatrix*vec4(position,1.0)).xyz - cameraPosition); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }",
           fragmentShader: [
-            "uniform vec3 uSonne; uniform float uWarm; varying vec3 vP;",
+            "uniform vec3 uSonne; uniform float uWarm; uniform float uNacht; varying vec3 vP;",
             "void main(){",
             " vec3 d = normalize(vP); float h = d.y;",
-            " vec3 gold = vec3(1.0,0.80,0.40); vec3 rosa = vec3(1.0,0.62,0.76); vec3 blau = vec3(0.26,0.58,0.93); vec3 hell = vec3(1.0,0.93,0.70);",
+            " vec3 gold = mix(vec3(1.0,0.80,0.40), vec3(1.0,0.62,0.36), uNacht); vec3 rosa = mix(vec3(1.0,0.62,0.76), vec3(0.86,0.46,0.86), uNacht);",
+            " vec3 blau = mix(vec3(0.26,0.58,0.93), vec3(0.27,0.33,0.82), uNacht); vec3 hell = mix(vec3(1.0,0.93,0.70), vec3(1.0,0.78,0.6), uNacht);",
             " vec3 c = mix(gold, rosa, smoothstep(0.0, 0.16, h));",
             " c = mix(c, mix(blau, vec3(1.0,0.86,0.62), uWarm), smoothstep(0.14, 0.62, h));",
             " c = mix(c, hell, 1.0 - smoothstep(-0.06, 0.02, h));",
             " float s = max(dot(d, uSonne), 0.0);",
             " c += vec3(1.0,0.75,0.35) * pow(s, 10.0) * 0.45 + vec3(1.0,0.95,0.8) * pow(s, 120.0) * 0.6;",
+            " vec2 sp = vec2(atan(d.z, d.x)*320.0, d.y*320.0); float st = fract(sin(dot(floor(sp), vec2(12.9898, 78.233)))*43758.5453);",
+            " c += vec3(1.0, 0.97, 0.9)*step(0.9975, st)*smoothstep(0.18, 0.5, h)*uNacht*(1.0 - uWarm);",   // Sterne
             " c = min(c, vec3(1.0));",
             " gl_FragColor = linearToOutputTexel(vec4(pow(c, vec3(2.2)), 1.0));",
             "}"].join("\n")
@@ -158,6 +180,7 @@
       })));
       var sonne = new THREE.Sprite(merk(new THREE.SpriteMaterial({ map: sonneTex, fog: false, depthWrite: false, transparent: true })));
       sonne.position.copy(sonnenRicht).multiplyScalar(1200); sonne.scale.set(260, 260, 1); scene.add(sonne);
+      if (NK > 0) { sonne.material.color = farbe("#ffc08a"); sonne.material.opacity = 1 - NK * 0.35; }
 
       // Wölkchen
       var wolkeTex = merk(new THREE.CanvasTexture(leinwand(128, 64, function (g) {
@@ -174,14 +197,14 @@
       }
 
       // ---------- Licht ----------
-      scene.add(new THREE.HemisphereLight(farbe("#cfe8ff"), farbe("#ffe6a8"), 0.75));
-      var sonnenLicht = new THREE.DirectionalLight(farbe("#ffe2a8"), 2.1);
+      scene.add(new THREE.HemisphereLight(farbe("#cfe8ff").lerp(farbe("#a99cff"), NK), farbe("#ffe6a8").lerp(farbe("#ffb3c8"), NK), 0.75 - NK * 0.2));
+      var sonnenLicht = new THREE.DirectionalLight(farbe("#ffe2a8").lerp(farbe("#ff9e6e"), NK), 2.1 - NK * 0.9);
       sonnenLicht.position.copy(sonnenRicht).multiplyScalar(100).add(new THREE.Vector3(0, 60, 0));
       scene.add(sonnenLicht);
-      var fuell = new THREE.DirectionalLight(farbe("#ffd0e6"), 0.6); fuell.position.set(60, 40, 70); scene.add(fuell);
+      var fuell = new THREE.DirectionalLight(farbe("#ffd0e6").lerp(farbe("#7fe6ff"), NK), 0.6 + NK * 0.4); fuell.position.set(60, 40, 70); scene.add(fuell);
 
       // ---------- Meer, Lagune, Insel ----------
-      var meer = new THREE.Mesh(merk(new THREE.CircleGeometry(1400, 48)), std({ color: farbe("#00b2cc"), roughness: 0.32, metalness: 0.0, envMapIntensity: 0.3 }));
+      var meer = new THREE.Mesh(merk(new THREE.CircleGeometry(1400, 48)), std({ color: farbe("#00b2cc").lerp(farbe("#1a8fd0"), NK), roughness: 0.32, metalness: 0.0, envMapIntensity: 0.3 }));
       meer.rotation.x = -Math.PI / 2; meer.position.y = -0.6; scene.add(meer);
       var lagune = new THREE.Mesh(merk(new THREE.CircleGeometry(52, 40)), std({ color: farbe("#3fe6d6"), roughness: 0.3, metalness: 0.0, envMapIntensity: 0.5 }));
       lagune.rotation.x = -Math.PI / 2; lagune.position.y = -0.45; scene.add(lagune);
@@ -199,6 +222,11 @@
         for (var y = 6; y < 64; y += 16) for (var x = 5; x < 64; x += 16) g.fillRect(x, y, 9, 8);
       })));
       fensterTex.wrapS = fensterTex.wrapT = THREE.RepeatWrapping; fensterTex.encoding = THREE.sRGBEncoding;
+      var fensterNacht = NK > 0 ? merk(new THREE.CanvasTexture(leinwand(64, 64, function (g) {
+        g.fillStyle = "#000000"; g.fillRect(0, 0, 64, 64);
+        for (var y = 6, k = 0; y < 64; y += 16) for (var x = 5; x < 64; x += 16, k++) { if (k % 3 !== 1) { g.fillStyle = k % 2 ? "#ffe6a0" : "#fff3d6"; g.fillRect(x, y, 9, 8); } }
+      }))) : null;
+      if (fensterNacht) { fensterNacht.wrapS = fensterNacht.wrapT = THREE.RepeatWrapping; fensterNacht.encoding = THREE.sRGBEncoding; }
       var hausGeo = merk(new THREE.BoxGeometry(1, 1, 1));
       var dachGold = std({ color: farbe("#ffc531"), metalness: 0.85, roughness: 0.3 });
       var dachTurk = std({ color: farbe("#16b5b0"), metalness: 0.2, roughness: 0.4 });
@@ -206,13 +234,17 @@
       function hausMat(rx, ry) {
         var k = rx + "x" + ry; if (hausMats[k]) return hausMats[k];
         var t = merk(fensterTex.clone()); t.needsUpdate = true; t.repeat.set(rx, ry);
-        return (hausMats[k] = std({ map: t, roughness: 0.45, metalness: 0.05 }));
+        var o = { map: t, roughness: 0.45, metalness: 0.05 };
+        if (fensterNacht) { var e = merk(fensterNacht.clone()); e.needsUpdate = true; e.repeat.set(rx, ry); o.emissive = farbe("#ffffff"); o.emissiveMap = e; o.emissiveIntensity = 1.3 * NK; }
+        return (hausMats[k] = std(o));
       }
+      var hausOrte = [];
       var haeuser = [[16, 0.4, 3.2, 9], [18, 1.3, 2.6, 6], [21, 2.2, 3.6, 13], [17, 3.0, 2.8, 7], [24, 3.7, 3.4, 11], [19, 4.4, 2.6, 5.5], [22, 5.1, 3.8, 15], [17, 5.8, 3, 8], [26, 0.9, 2.8, 7], [27, 4.9, 3, 9.5]];
       haeuser.forEach(function (h, i) {
         var bx = h[2], hh = h[3], hr = h[0] * 0.7 + 9; // etwas Abstand zum breiteren Turmsockel
         var m = new THREE.Mesh(hausGeo, hausMat(Math.max(1, Math.round(bx / 1.6)), Math.max(1, Math.round(hh / 1.6))));
         m.scale.set(bx, hh, bx); m.position.set(Math.cos(h[1]) * hr, hh / 2 + 0.2, Math.sin(h[1]) * hr); m.rotation.y = h[1]; scene.add(m);
+        hausOrte.push([m.position.x, m.position.z, bx * 1.25]);
         var d = new THREE.Mesh(hausGeo, i % 2 ? dachGold : dachTurk);
         d.scale.set(bx * 0.6, 0.6, bx * 0.6); d.position.set(m.position.x, hh + 0.5, m.position.z); d.rotation.y = h[1]; scene.add(d);
       });
@@ -222,6 +254,7 @@
       var stammMat = std({ color: farbe("#f0c878"), roughness: 0.9 });
       var blattGeo = merk(new THREE.ConeGeometry(0.75, 3.6, 4)); blattGeo.translate(0, 1.8, 0); blattGeo.scale(1, 1, 0.25);
       var blattMat = std({ color: farbe("#2fd27a"), roughness: 0.6, flatShading: true });
+      var palmTeile = [[], []], schattenOrte = [];   // Palmen werden zu zwei Meshes zusammengefasst; weiche Kontaktschatten
       for (var p = 0; p < 16; p++) {
         var pa = p / 16 * Math.PI * 2 + (p % 3) * 0.17, pr = 31 + (p % 4) * 1.6, ph = 4.2 + (p % 3) * 0.9;
         var palme = new THREE.Group();
@@ -232,34 +265,56 @@
         }
         palme.add(krone);
         palme.position.set(Math.cos(pa) * pr, 0.1, Math.sin(pa) * pr); palme.rotation.y = -pa;
-        scene.add(palme);
+        palme.updateMatrixWorld(true);
+        palme.traverse(function (o) { if (o.isMesh) palmTeile[o.material === stammMat ? 0 : 1].push(o.geometry.clone().applyMatrix4(o.matrixWorld)); });
+        schattenOrte.push([palme.position.x, palme.position.z, 2.2]);
       }
+      scene.add(new THREE.Mesh(merk(mergeGeos(palmTeile[0])), stammMat));
+      scene.add(new THREE.Mesh(merk(mergeGeos(palmTeile[1])), blattMat));
 
       // ---------- Der goldene Mega-Turm ----------
       // Y-Grundriss: drei Flügel mit runden Enden um einen sechseckigen Kern. Die Flügel springen
       // nacheinander (spiralförmig im Uhrzeigersinn) zurück, darüber ein schlanker Schaft und die lange Nadel.
+      // Alle Abschnitte werden zu wenigen Meshes zusammengefasst (wenige Draw Calls), dafür mehr Details:
+      // Glasfassade mit feinen Streifen, Lisenen an den Flügelspitzen, helle Etagenbänder, Lichter an der Spitze.
       var turm = new THREE.Group(); scene.add(turm);
       var maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1);
-      var fassTex = merk(new THREE.CanvasTexture(leinwand(128, 128, function (g, w, h) {
-        for (var fy = 0; fy < h; fy += 32) { // Fensterbänder
+      // Fassade: goldenes Glas, 8 Geschosse pro Kachel, feine Pfosten alle 8 px, kräftige Lisenen alle 32 px
+      var fassTex = merk(new THREE.CanvasTexture(leinwand(256, 256, function (g, w, h) {
+        for (var fy = 0; fy < h; fy += 32) {
           var lg = g.createLinearGradient(0, fy, 0, fy + 32);
-          lg.addColorStop(0, "#ffe9a0"); lg.addColorStop(0.4, "#ffd24f"); lg.addColorStop(0.6, "#efaa22"); lg.addColorStop(0.78, "#ffc531"); lg.addColorStop(1, "#ffe08a");
+          lg.addColorStop(0, "#fff1bf"); lg.addColorStop(0.35, "#ffd767"); lg.addColorStop(0.7, "#f4b43c"); lg.addColorStop(1, "#ffe39a");
           g.fillStyle = lg; g.fillRect(0, fy, w, 32);
         }
-        for (var fx = 0; fx < w; fx += 32) { // Lisenen
-          g.fillStyle = "#fff6d2"; g.fillRect(fx, 0, 4, h);
-          g.fillStyle = "rgba(230,160,40,.45)"; g.fillRect(fx + 4, 0, 2, h);
-        }
+        var sp = g.createLinearGradient(0, 0, w, h);      // Himmelsspiegelung (türkis) schräg übers Glas
+        sp.addColorStop(0, "rgba(120,235,240,0)"); sp.addColorStop(0.45, "rgba(120,235,240,.22)"); sp.addColorStop(0.55, "rgba(255,255,255,.18)"); sp.addColorStop(1, "rgba(120,235,240,0)");
+        g.fillStyle = sp; g.fillRect(0, 0, w, h);
+        for (var fx = 0; fx < w; fx += 8) { g.fillStyle = fx % 32 ? "rgba(255,250,228,.55)" : "#fffbea"; g.fillRect(fx, 0, fx % 32 ? 1 : 3, h); if (!(fx % 32)) { g.fillStyle = "rgba(214,150,40,.45)"; g.fillRect(fx + 3, 0, 1, h); } }
+        for (fy = 0; fy < h; fy += 32) { g.fillStyle = "#fff6d8"; g.fillRect(0, fy, w, 2); g.fillStyle = "rgba(226,160,48,.7)"; g.fillRect(0, fy + 2, w, 3); }
       })));
       fassTex.wrapS = fassTex.wrapT = THREE.RepeatWrapping; fassTex.encoding = THREE.sRGBEncoding; fassTex.anisotropy = maxAniso;
-      fassTex.repeat.set(0.5, 0.42);
-      var goldFass = std({ map: fassTex, color: farbe("#ffffff"), vertexColors: true, metalness: 0.85, roughness: 0.25, envMapIntensity: 1.1 });
+      fassTex.repeat.set(1 / 9.6, 1 / 4.8);
+      var fassNacht = null;
+      if (NK > 0) {   // Nachtfenster: zufällig warm leuchtende Fenster, passend zum Raster der Fassade
+        fassNacht = merk(new THREE.CanvasTexture(leinwand(256, 256, function (g, w, h) {
+          g.fillStyle = "#000000"; g.fillRect(0, 0, w, h);
+          var farben = ["#ffe6a0", "#fff6dc", "#ffd27a", "#bff6ff"];
+          for (var y = 0; y < h; y += 32) for (var x = 0; x < w; x += 8) {
+            var z = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
+            if (z < 0.42) { g.fillStyle = farben[(z * 97 | 0) % 4]; g.fillRect(x + 2, y + 8, 5, 18); }
+          }
+        })));
+        fassNacht.wrapS = fassNacht.wrapT = THREE.RepeatWrapping; fassNacht.encoding = THREE.sRGBEncoding; fassNacht.repeat.copy(fassTex.repeat);
+      }
+      var nachtFenster = fassNacht ? { emissive: farbe("#ffffff"), emissiveMap: fassNacht, emissiveIntensity: 1.5 * NK } : {};
+      var goldFass = std(Object.assign({ map: fassTex, color: farbe("#ffffff"), vertexColors: true, metalness: 0.78, roughness: 0.2, envMapIntensity: 1.2 }, nachtFenster));
       var goldDeck = std({ color: farbe("#ffe58a"), vertexColors: true, metalness: 0.8, roughness: 0.3, envMapIntensity: 1.1 });
-      var neuMat = std({ map: fassTex, color: farbe("#ffffff"), vertexColors: true, metalness: 0.85, roughness: 0.22, envMapIntensity: 1.3, emissive: farbe("#ffb020"), emissiveIntensity: 0 });
+      var neuMat = std(Object.assign({ map: fassTex, color: farbe("#ffffff"), vertexColors: true, metalness: 0.8, roughness: 0.18, envMapIntensity: 1.35, emissive: farbe("#ffb020"), emissiveIntensity: 0 }, fassNacht ? { emissiveMap: fassNacht } : {}));
       var neuDeck = std({ color: farbe("#ffe58a"), vertexColors: true, metalness: 0.8, roughness: 0.3, emissive: farbe("#ffb020"), emissiveIntensity: 0 });
       var goldHell = std({ color: farbe("#ffe58a"), metalness: 0.8, roughness: 0.28, envMapIntensity: 1.2 });
       var neuNadel = std({ color: farbe("#ffd75e"), metalness: 0.85, roughness: 0.22, envMapIntensity: 1.3, emissive: farbe("#ffb020"), emissiveIntensity: 0 });
-      var altMats = [goldDeck, goldFass], neuMats = [neuDeck, neuMat];
+      var bandMat = std({ color: farbe("#fff3cf"), metalness: 0.55, roughness: 0.3, envMapIntensity: 1.2, emissive: farbe("#ffe2a0"), emissiveIntensity: 0.9 * NK });
+      var finMat = std({ color: farbe("#fff0c0"), metalness: 0.85, roughness: 0.22, envMapIntensity: 1.3 });
 
       var S60 = Math.sin(Math.PI / 3), DRITTEL = Math.PI * 2 / 3;
       var WINKEL = [Math.PI / 2, Math.PI / 2 + DRITTEL, Math.PI / 2 + 2 * DRITTEL];
@@ -279,17 +334,46 @@
         }
         return s;
       }
-      function prisma(L, w, y0, hoehe, mats) {
-        var geo = merk(new THREE.ExtrudeGeometry(yForm(L, w), { depth: hoehe, bevelEnabled: false, curveSegments: 4 }));
-        // etwas Schatten in den Kerben zwischen den Flügeln, damit die Y-Form gut lesbar ist
-        var pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
+      // ein Abschnitt als Geometrie in Weltlage (y0 .. y0 + hoehe); v der Textur = Welthöhe (Etagen laufen durch)
+      function prismaGeo(L, w, y0, hoehe, schatten) {
+        var geo = new THREE.ExtrudeGeometry(yForm(L, w), { depth: hoehe, bevelEnabled: false, curveSegments: 4 });
+        var pos = geo.attributes.position, uv = geo.attributes.uv, col = new Float32Array(pos.count * 3);
         for (var v = 0; v < pos.count; v++) {
+          // etwas Schatten in den Kerben zwischen den Flügeln, damit die Y-Form gut lesbar ist
           var r = Math.sqrt(pos.getX(v) * pos.getX(v) + pos.getY(v) * pos.getY(v));
-          var k = Math.min(1, Math.max(0, (r - 1.2 * w) / (2.2 * w))), f = 0.5 + 0.5 * k * k * (3 - 2 * k);
-          col[v * 3] = f; col[v * 3 + 1] = f * 0.97; col[v * 3 + 2] = f * 0.9;
+          var k = Math.min(1, Math.max(0, (r - 1.2 * w) / (2.2 * w))), f = schatten === false ? 1 : 0.55 + 0.45 * k * k * (3 - 2 * k);
+          col[v * 3] = f; col[v * 3 + 1] = f * 0.97; col[v * 3 + 2] = f * 0.92;
+          uv.setY(v, y0 + pos.getZ(v));
         }
         geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-        var m = new THREE.Mesh(geo, mats); m.rotation.x = -Math.PI / 2; m.position.y = y0; turm.add(m); return m;
+        geo.rotateX(-Math.PI / 2); geo.translate(0, y0, 0);
+        return geo;
+      }
+      function prisma(L, w, y0, hoehe, mats) {
+        var m = new THREE.Mesh(merk(prismaGeo(L, w, y0, hoehe)), mats); turm.add(m); return m;
+      }
+      // Sammler: Deckel (Gruppe 0) und Wände (Gruppe 1) vieler Abschnitte -> eine Geometrie mit zwei Gruppen
+      function sammler() { return { teile: [[], []] }; }
+      function einsortieren(geo, ziel) {
+        var g = geo.index ? geo.toNonIndexed() : geo, gruppen = g.groups.length ? g.groups : [{ start: 0, count: g.attributes.position.count, materialIndex: 1 }];
+        gruppen.forEach(function (gr) { ziel.teile[Math.min(1, gr.materialIndex)].push({ g: g, a: gr.start, n: gr.count }); });
+      }
+      function bauen(ziel, mats) {
+        var n = 0, attr = ["position", "normal", "uv", "color"], gr = [0, 0];
+        ziel.teile.forEach(function (l, i) { l.forEach(function (t) { n += t.n; gr[i] += t.n; }); });
+        if (!n) return null;
+        var geo = merk(new THREE.BufferGeometry());
+        attr.forEach(function (a) {
+          var k = a === "uv" ? 2 : 3, arr = new Float32Array(n * k), o = 0;
+          ziel.teile.forEach(function (l) { l.forEach(function (t) { var q = t.g.attributes[a]; if (q) arr.set(q.array.subarray(t.a * k, (t.a + t.n) * k), o * k); else if (a === "color") arr.fill(1, o * k, (o + t.n) * k); o += t.n; }); });
+          geo.setAttribute(a, new THREE.BufferAttribute(arr, k));
+        });
+        geo.addGroup(0, gr[0], 0); geo.addGroup(gr[0], gr[1], 1);
+        geo.computeBoundingSphere();
+        var m = new THREE.Mesh(geo, mats); turm.add(m); return m;
+      }
+      function boxGeo(sx, sy, sz, x, y, z, ry) {
+        var g = new THREE.BoxGeometry(sx, sy, sz); if (ry) g.rotateY(ry); g.translate(x, y, z); return g;
       }
 
       // Maße (Einheiten): Sockel bis 1.9, Flügel bis 72, Schaft bis 96, Nadel bis 120 (= 1/5 der Höhe)
@@ -308,31 +392,60 @@
       }
       var schnitt = finale ? Infinity : BASIS + (KOERPER - BASIS) * stufe / 9;
       var neuAb = BASIS + (KOERPER - BASIS) * (stufe - 1) / 9;
-      var oben = null;
-      abschnitte.forEach(function (s) {
-        [[s.a, Math.min(s.b, neuAb), altMats], [Math.max(s.a, neuAb), s.b, neuMats]].forEach(function (p) {
+      var oben = null, altS = sammler(), neuS = sammler(), bandS = sammler(), fins = [];
+      abschnitte.forEach(function (s, si) {
+        [[s.a, Math.min(s.b, neuAb), altS], [Math.max(s.a, neuAb), s.b, neuS]].forEach(function (p) {
           var lo = p[0], hi = Math.min(p[1], schnitt);
           if (hi - lo < 0.04) return;
-          prisma(s.L, s.w, lo, hi - lo, p[2]);
+          einsortieren(prismaGeo(s.L, s.w, lo, hi - lo), p[2]);
           if (hi >= schnitt - 0.01) oben = s;
+          // Lisenen an den Flügelspitzen (Burj-typische Rippen)
+          for (var i = 0; i < 3; i++) {
+            var spitze = Math.max(s.L[i], 1.85 * s.w); if (s.L[i] < 1) continue;
+            var a = WINKEL[i];
+            fins.push(boxGeo(0.62, hi - lo, 0.34, Math.cos(a) * (spitze - 0.12), lo + (hi - lo) / 2, -Math.sin(a) * (spitze - 0.12), a));
+          }
         });
+        // helles Band an jedem Rücksprung (am Tag feine Streifen, nachts Lichtbänder)
+        var yb = s.b; if (si % 2 === 0 && yb < Math.min(schnitt, KOERPER) - 0.3 && yb > BASIS + 2) {
+          einsortieren(prismaGeo(s.L.map(function (l) { return l > 1 ? Math.max(l, 1.85 * s.w) + 0.12 : 0; }), s.w + 0.12, yb - 0.14, 0.28, false), bandS);
+        }
       });
+      bauen(altS, [goldDeck, goldFass]);
+      bauen(neuS, [neuDeck, neuMat]);
+      bauen(bandS, [bandMat, bandMat]);
+      if (fins.length) { var finG = merk(mergeGeos(fins)); turm.add(new THREE.Mesh(finG, finMat)); }
+      [altS, neuS, bandS].forEach(function (z) { z.teile.forEach(function (l) { l.forEach(function (t) { t.g.dispose(); }); }); });
 
-      // Sockel (weiß, etwas größer, gleicher Grundriss)
-      prisma([L0 + 1.5, L0 + 1.5, L0 + 1.5], W0 + 0.9, 0.5, 0.8, std({ color: farbe("#ffffff"), roughness: 0.45 }));
+      // Sockel (weiß, etwas größer, gleicher Grundriss) mit goldener Kante
+      prisma([L0 + 1.5, L0 + 1.5, L0 + 1.5], W0 + 0.9, 0.5, 0.8, std({ color: farbe("#ffffff"), roughness: 0.45, vertexColors: true }));
       prisma([L0 + 0.7, L0 + 0.7, L0 + 0.7], W0 + 0.45, 1.3, 0.6, [goldHell, goldHell]);
 
+      // Positionslichter (blinkend, ein Draw Call für alle Lichter)
+      var lichter = [];   // [x, y, z, groesse, farbe, phase]
       var spitzeY, glanzGr, kran = null;
       if (finale) {
-        // Nadel: drei Teleskop-Stücke mit feinen Ringen
+        // Nadel: Krone mit Rippen, dann sechseckige Teleskop-Stücke mit vielen feinen Ringen
+        var nadel = [], nadelNeu = [];
         var nadelTeile = [[KOERPER, 10, 0.95, 0.62], [KOERPER + 10, 8, 0.5, 0.3], [KOERPER + 18, NADEL - 18, 0.24, 0.05]];
-        var ringGeo = merk(new THREE.CylinderGeometry(1, 1, 0.25, 10));
         nadelTeile.forEach(function (n, k) {
-          var c = new THREE.Mesh(merk(new THREE.CylinderGeometry(n[3], n[2], n[1], 10)), k === 0 ? neuNadel : goldHell);
-          c.position.y = n[0] + n[1] / 2; turm.add(c);
-          var r = new THREE.Mesh(ringGeo, goldHell); r.scale.set(n[2] * 1.25, 1, n[2] * 1.25); r.position.y = n[0] + 0.12; turm.add(r);
+          var c = new THREE.CylinderGeometry(n[3], n[2], n[1], 6); c.translate(0, n[0] + n[1] / 2, 0); (k === 0 ? nadelNeu : nadel).push(c);
+          for (var y = 0.6; y < n[1] - 0.3; y += k === 2 ? 1.2 : 1.6) {
+            var rr = n[2] + (n[3] - n[2]) * (y / n[1]);
+            var ring = new THREE.CylinderGeometry(rr * 1.18, rr * 1.18, 0.16, 6); ring.translate(0, n[0] + y, 0); nadel.push(ring);
+          }
         });
+        for (var rb = 0; rb < 6; rb++) {   // Rippen der Krone
+          var ra = rb / 6 * Math.PI * 2 + Math.PI / 6, rip = new THREE.BoxGeometry(0.16, 9, 0.16);
+          rip.rotateZ(0.045); rip.rotateY(-ra); rip.translate(Math.cos(ra) * 1.0, KOERPER + 4.4, Math.sin(ra) * 1.0); nadel.push(rip);
+        }
+        var spK = new THREE.SphereGeometry(0.22, 8, 6); spK.translate(0, KOERPER + NADEL, 0); nadel.push(spK);
+        turm.add(new THREE.Mesh(merk(mergeGeos(nadel)), goldHell));
+        turm.add(new THREE.Mesh(merk(mergeGeos(nadelNeu)), neuNadel));
         spitzeY = KOERPER + NADEL; glanzGr = 10;
+        lichter.push([0, spitzeY + 0.2, 0, 3.2, "#ff5d8f", 0]);
+        for (var q = 0; q < 3; q++) { var qa = WINKEL[q]; lichter.push([Math.cos(qa) * 1.25, KOERPER + 9.6, -Math.sin(qa) * 1.25, 1.8, "#ffffff", q * 0.7]); }
+        lichter.push([0, KOERPER + 18, 0, 1.6, "#ffe08a", 1.1]);
       } else {
         // Baustelle: Gerüst um die oberste Etage + Turmdrehkran
         var gerTex = merk(new THREE.CanvasTexture(leinwand(64, 64, function (g) {
@@ -343,7 +456,8 @@
         var gerMat = std({ map: gerTex, alphaTest: 0.5, transparent: true, side: THREE.DoubleSide, roughness: 0.6, color: farbe("#fff6e0") });
         var unsichtbar = merk(new THREE.MeshBasicMaterial({ visible: false }));
         var gH = 3.2, ow = oben.w + 0.45;
-        prisma(oben.L.map(function (l) { return Math.max(l, 1.85 * oben.w) + 0.5; }), ow, schnitt - gH + 0.6, gH, [unsichtbar, gerMat]);
+        var gerG = merk(prismaGeo(oben.L.map(function (l) { return Math.max(l, 1.85 * oben.w) + 0.5; }), ow, schnitt - gH + 0.6, gH, false));
+        turm.add(new THREE.Mesh(gerG, [unsichtbar, gerMat]));
 
         var gitter = function (rx, ry) {
           var t = merk(new THREE.CanvasTexture(leinwand(32, 32, function (g) {
@@ -366,7 +480,37 @@
         var haken = new THREE.Mesh(hausGeo, kranVoll); haken.scale.set(0.6, 0.5, 0.6); haken.position.set(10, mastH - 5.6, 0); kran.add(haken);
         var traeger = new THREE.Mesh(hausGeo, goldHell); traeger.scale.set(3.6, 0.4, 0.5); traeger.position.set(10, mastH - 6.1, 0); kran.add(traeger);
         spitzeY = schnitt + mastH + 3.3; glanzGr = 6;
+        lichter.push([0, spitzeY - 0.1, 0, 2.2, "#ff5d8f", 0]);                       // Kranspitze
+        for (q = 0; q < 3; q++) { if (oben.L[q] < 1) continue; var oa = WINKEL[q], orr = Math.max(oben.L[q], 1.85 * oben.w) + 0.3; lichter.push([Math.cos(oa) * orr, schnitt + 0.3, -Math.sin(oa) * orr, 1.5, "#ffffff", q * 0.8]); }
       }
+      var lichtPunkte = null;
+      if (lichter.length) {
+        var lg2 = merk(new THREE.BufferGeometry()), lp = [], lc = [], lgr = [], lph = [];
+        lichter.forEach(function (l) { lp.push(l[0], l[1], l[2]); var c = farbe(l[4]); lc.push(c.r, c.g, c.b); lgr.push(l[3]); lph.push(l[5]); });
+        lg2.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3)); lg2.setAttribute("aColor", new THREE.Float32BufferAttribute(lc, 3));
+        lg2.setAttribute("aSize", new THREE.Float32BufferAttribute(lgr, 1)); lg2.setAttribute("aPhase", new THREE.Float32BufferAttribute(lph, 1));
+        var lichtMat = merk(new THREE.ShaderMaterial({
+          transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+          uniforms: { uZeit: { value: 0 }, uScale: { value: 1 }, uNacht: { value: NK } },
+          vertexShader: "uniform float uZeit, uScale, uNacht; attribute vec3 aColor; attribute float aSize; attribute float aPhase; varying vec3 vC; varying float vA;" +
+            "void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0); gl_Position = projectionMatrix*mv; float b = 0.35 + 0.65*pow(max(0.0, sin(uZeit*2.4 + aPhase*2.0)), 3.0);" +
+            " gl_PointSize = max(2.0, aSize*(1.0 + uNacht*0.8)*uScale/-mv.z); vC = aColor; vA = b*(0.55 + 0.45*uNacht); }",
+          fragmentShader: "varying vec3 vC; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; float k = exp(-d*d*28.0) + 0.35*exp(-d*d*6.0); gl_FragColor = vec4(mix(vC, vec3(1.0), exp(-d*d*80.0))*k*vA, 1.0); }"
+        }));
+        lichtPunkte = new THREE.Points(lg2, lichtMat); lichtPunkte.frustumCulled = false; lichtPunkte.renderOrder = 4; turm.add(lichtPunkte);
+      }
+      // ---------- Weiche Kontaktschatten (ein Mesh): unter Palmen, Häusern und dem Turm ----------
+      var blobTex = merk(new THREE.CanvasTexture(leinwand(64, 64, function (g) {
+        var r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+        r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(0.5, "rgba(255,255,255,.55)"); r.addColorStop(1, "rgba(255,255,255,0)");
+        g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+      })));
+      var blobs = [];
+      schattenOrte.concat(hausOrte).forEach(function (o) { var g = new THREE.PlaneGeometry(o[2] * 2, o[2] * 2); g.rotateX(-Math.PI / 2); g.translate(o[0], 0.23, o[1]); blobs.push(g); });
+      var tb = new THREE.PlaneGeometry(26, 26); tb.rotateX(-Math.PI / 2); tb.translate(0, 0.505, 0); blobs.push(tb);
+      var blobMesh = new THREE.Mesh(merk(mergeGeos(blobs)), merk(new THREE.MeshBasicMaterial({ map: blobTex, color: farbe("#7a68c8"), transparent: true, opacity: 0.32 + NK * 0.08, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
+      blobMesh.renderOrder = 1; scene.add(blobMesh);
+
       var glanzTex = merk(new THREE.CanvasTexture(leinwand(128, 128, function (g) {
         var r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
         r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(0.18, "rgba(255,240,170,.95)"); r.addColorStop(0.45, "rgba(255,200,80,.35)"); r.addColorStop(1, "rgba(255,180,60,0)");
@@ -424,7 +568,15 @@
         fL[i] = fL0[i] = life; fS[i] = size; fA[i] = 1; fTyp[i] = typ || 0;
         return i;
       }
-      var raketen = [];
+      var raketen = [], glitzerRest = 0, glitzerBurst = false;
+      var GLITZ = [[1, 0.92, 0.55], [1, 1, 1], [1, 0.82, 0.35], [0.6, 1, 0.98]];
+      function glitzer() {
+        var y0 = finale ? KOERPER : neuAb, y1 = finale ? KOERPER + NADEL * 0.6 : Math.min(schnitt, KOERPER);
+        var y = y0 + Math.random() * Math.max(0.5, y1 - y0), a = Math.random() * Math.PI * 2;
+        var rmax = finale ? 1.4 : (y > FL_ENDE ? 2.4 : 2.2 + Math.max(oben ? Math.max(oben.L[0], oben.L[1], oben.L[2]) : 4, 4) * 0.85);
+        var r = rmax * (0.55 + Math.random() * 0.5), sz = (0.35 + Math.random() * 0.4) * Math.max(1, DEND / 70);
+        neuerFunke(Math.cos(a) * r, y, Math.sin(a) * r, Math.cos(a) * 0.8, 0.2 + Math.random() * 0.8, Math.sin(a) * 0.8, GLITZ[(Math.random() * 4) | 0], 0.9 + Math.random() * 0.9, sz, 3);
+      }
       function rakete(groesse) {
         // im Bild verteilen: seitlich vom Turm, leicht zur Kamera hin
         var rechts = new THREE.Vector3().subVectors(camera.position, blick).setY(0).normalize();
@@ -480,6 +632,7 @@
         W = innerWidth; H = innerHeight; renderer.setSize(W, H, false);
         camera.aspect = W / H; aspekt = camera.aspect; camera.updateProjectionMatrix(); DEND = endAbstand();
         fMat.uniforms.uScale.value = renderer.getDrawingBufferSize(new THREE.Vector2()).y / (2 * Math.tan(vfov / 2));
+        if (lichtPunkte) lichtPunkte.material.uniforms.uScale.value = fMat.uniforms.uScale.value;
       }
       groesse();
       addEventListener("resize", groesse);
@@ -496,6 +649,11 @@
 
         // neue Etage pulsiert
         neuMat.emissiveIntensity = neuDeck.emissiveIntensity = neuNadel.emissiveIntensity = 0.22 + 0.22 * Math.sin(t * 5);
+        if (lichtPunkte) lichtPunkte.material.uniforms.uZeit.value = t;
+        // Glitzer an der neuen Etage: ständig ein paar Funkelpunkte, beim Text ein großer Schwall
+        glitzerRest += dt * (t < TEXT_AB ? 26 : 12);
+        if (!glitzerBurst && t >= TEXT_AB - 0.2) { glitzerBurst = true; glitzerRest += finale ? 220 : 160; }
+        while (glitzerRest >= 1) { glitzerRest -= 1; glitzer(); }
         if (kran) kran.rotation.y = Math.sin(t * 0.5) * 0.9;
         glanz.material.rotation = t * 0.6; var gs = glanzGr * (1 + Math.sin(t * 4) * 0.15); glanz.scale.set(gs, gs, 1);
         if (leon) leon.position.y = spitzeY + 9 + Math.sin(t * 3) * 0.6;
@@ -521,9 +679,10 @@
           if (fL[i] <= 0) { fA[i] = 0; continue; }
           var j = i * 3, typ = fTyp[i];
           if (typ === 1) { var drag = Math.pow(0.35, dt); fVel[j] *= drag; fVel[j + 1] = fVel[j + 1] * drag - 5.5 * dt; fVel[j + 2] *= drag; }
+          else if (typ === 3) { var dr3 = Math.pow(0.5, dt); fVel[j] *= dr3; fVel[j + 1] = fVel[j + 1] * dr3 + 0.6 * dt; fVel[j + 2] *= dr3; }
           fPos[j] += fVel[j] * dt; fPos[j + 1] += fVel[j + 1] * dt; fPos[j + 2] += fVel[j + 2] * dt;
           var rest = fL[i] / fL0[i];
-          fA[i] = typ === 2 ? rest * 0.9 : typ === 1 ? Math.min(1, rest * 1.6) * (0.75 + 0.25 * Math.sin(i + t * 30)) : rest;
+          fA[i] = typ === 3 ? Math.min(1, rest * 2.5) * (0.35 + 0.65 * Math.pow(Math.abs(Math.sin(i * 1.7 + t * 9)), 4)) : typ === 2 ? rest * 0.9 : typ === 1 ? Math.min(1, rest * 1.6) * (0.75 + 0.25 * Math.sin(i + t * 30)) : rest;
         }
         aPos.needsUpdate = aCol.needsUpdate = aA.needsUpdate = aS.needsUpdate = true;
 
@@ -570,5 +729,5 @@
     });
   }
 
-  window.LC_TURM3D = { zeige: zeige };
+  window.LC_TURM3D = { zeige: zeige, nacht: 0 };
 })();

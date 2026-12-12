@@ -13,6 +13,11 @@
  *   fx.partikel(typ, pos, opts)– "funken" | "staub" | "glitzer" | "muenze" | "konfetti"
  *   fx.shake(staerke, dauer), fx.fovKick(grad, dauer), fx.slowmo(faktor, dauer), fx.blitz(staerke, farbe)
  *   fx.tageszeit({ nacht, gold }), fx.qualitaet(stufe), fx.an(bool) (Vorher/Nachher), fx.info(), fx.dispose()
+ *   Licht (ab Version 1.1, auf „niedrig“ vereinfacht/aus):
+ *     – Kontakt-AO: Wände werden zum Boden hin sanft lavendel abgedunkelt (aufwerten({ boden: y, aoHoehe }))
+ *     – weiche Kontaktschatten (ein InstancedMesh) unter Figuren, Fahrzeugen, Palmen, Laternen; fx.kontaktSchatten(obj, radius)
+ *       meldet eigene Objekte an, userData.lcSchatten = false schließt eines aus
+ *     – Sonnenglitzer-Pfad auf dem Wasser, goldene Stunde + Dämmerung (Himmel-Abendrot, Farbstimmung), Gold-Glühen im Bloom
  * Alle Farben sind sRGB-Angaben und werden für einen Renderer mit outputEncoding = sRGBEncoding umgerechnet.
  * Bloom & Co. brauchen js/lib/postprocessing/*.js und js/lib/shaders/*.js (three r128 examples).
  * Fehlen sie, läuft alles ohne Nachbearbeitung weiter.
@@ -29,9 +34,9 @@
   // Qualitätsstufen
   // ----------------------------------------------------------------------
   const STUFEN = {
-    hoch:    { bloom: true,  msaa: true,  fxaa: false, grade: true, wasser: "voll",    okt: 5, wolken: true, rim: 1,   partikel: 1600, uferAufl: 256 },
-    mittel:  { bloom: true,  msaa: false, fxaa: true,  grade: true, wasser: "voll",    okt: 3, wolken: true, rim: 1,   partikel: 900,  uferAufl: 192 },
-    niedrig: { bloom: false, msaa: false, fxaa: false, grade: false, wasser: "einfach", okt: 2, wolken: false, rim: 0.6, partikel: 350, uferAufl: 128 }
+    hoch:    { bloom: true,  msaa: true,  fxaa: false, grade: true, wasser: "voll",    okt: 5, wolken: true, rim: 1,   partikel: 1600, uferAufl: 256, ao: 1,   goldGlow: 1,   blobs: 256, blobTakt: 1 },
+    mittel:  { bloom: true,  msaa: false, fxaa: true,  grade: true, wasser: "voll",    okt: 3, wolken: true, rim: 1,   partikel: 900,  uferAufl: 192, ao: 1,   goldGlow: 0.8, blobs: 160, blobTakt: 2 },
+    niedrig: { bloom: false, msaa: false, fxaa: false, grade: false, wasser: "einfach", okt: 2, wolken: false, rim: 0.6, partikel: 350, uferAufl: 128, ao: 0,   goldGlow: 0,   blobs: 64,  blobTakt: 4 }
   };
   const REIHE = ["niedrig", "mittel", "hoch"];
 
@@ -57,11 +62,11 @@
     uniforms: {
       tDiffuse: { value: null }, uVignette: { value: 0.22 }, uSaett: { value: 1.14 }, uWaerme: { value: 0.6 },
       uKontrast: { value: 1.05 }, uHell: { value: 1.03 }, uBlitz: { value: 0 }, uBlitzF: { value: new THREE.Color(1, 1, 1) },
-      uAufl: { value: new THREE.Vector2(1, 1) }, uSrgb: { value: 1 }, uTone: { value: 0 }, uBelicht: { value: 1 }
+      uAufl: { value: new THREE.Vector2(1, 1) }, uSrgb: { value: 1 }, uTone: { value: 0 }, uBelicht: { value: 1 }, uGold: { value: 0 }, uDaemmer: { value: 0 }
     },
     vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }",
     fragmentShader: [
-      "uniform sampler2D tDiffuse; uniform float uVignette, uSaett, uWaerme, uKontrast, uHell, uBlitz, uSrgb, uTone, uBelicht; uniform vec3 uBlitzF; uniform vec2 uAufl;",
+      "uniform sampler2D tDiffuse; uniform float uVignette, uSaett, uWaerme, uKontrast, uHell, uBlitz, uSrgb, uTone, uBelicht, uGold, uDaemmer; uniform vec3 uBlitzF; uniform vec2 uAufl;",
       "varying vec2 vUv;",
       // ACES wie in three r128 (tonemapping_pars_fragment)
       "vec3 lcRRT(vec3 v){ vec3 a = v*(v + 0.0245786) - 0.000090537; vec3 b = v*(0.983729*v + 0.4329510) + 0.238081; return a/b; }",
@@ -75,6 +80,10 @@
       "  c *= uHell;",
       "  c *= vec3(1.0 + uWaerme*0.07, 1.0 + uWaerme*0.015, 1.0 - uWaerme*0.06);",           // warm
       "  float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(mix(vec3(l), c, uSaett), 0.0);", // gesättigt
+      // goldene Stunde: Lichter golden, Schatten leicht rosa; Dämmerung: Schatten lavendel aufgehellt, Lichter pfirsich
+      "  float lg = clamp(l, 0.0, 1.0);",
+      "  c *= mix(vec3(1.0), mix(vec3(1.02, 0.96, 1.04), vec3(1.1, 0.99, 0.84), lg), uGold*0.7);",
+      "  c = mix(c, c*mix(vec3(0.98, 0.9, 1.12), vec3(1.08, 0.96, 0.95), lg) + vec3(0.016, 0.006, 0.03)*(1.0 - lg), uDaemmer);",
       "  if (uSrgb > 0.5) c = lcSrgb(clamp(c, 0.0, 1.0));",
       "  c = (c - 0.5)*uKontrast + 0.5;",
       "  vec2 d = (vUv - 0.5)*vec2(uAufl.x/uAufl.y, 1.0)*0.9; float v = smoothstep(0.95, 0.25, length(d));",
@@ -90,7 +99,7 @@
   const HIMMEL_VERT = "varying vec3 vD; void main(){ vD = (modelMatrix*vec4(position,1.0)).xyz - cameraPosition; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); gl_Position.z = gl_Position.w; }";
   const HIMMEL_FRAG = [
     "uniform vec3 uOben; uniform vec3 uMitte; uniform vec3 uHor; uniform vec3 uSonne; uniform vec3 uSonneF;",
-    "uniform float uLcZeit; uniform float uLcNacht; uniform float uLcWolken; uniform float uLcStrahlen; uniform float uLcScheibe;",
+    "uniform float uLcZeit; uniform float uLcNacht; uniform float uLcWolken; uniform float uLcStrahlen; uniform float uLcScheibe; uniform float uLcGold; uniform float uLcDaemmer;",
     "varying vec3 vD;",
     GLSL_RAUSCH,
     "float lcFbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < OKT; i++){ s += a*lcRausch(p); p = p*2.03 + vec2(17.1, 9.2); a *= 0.5; } return s; }",
@@ -103,6 +112,11 @@
     "  vec3 sf = uSonneF + vec3(0.25, 0.18, 0.08)*tag;",
     // Glühen am Horizont in Sonnenrichtung (Gold)
     "  c += sf*exp(-abs(h)*6.0)*pow(s, 3.0)*0.3*tag;",
+    // Abendrot: goldenes Band rund um den Horizont, in der Dämmerung rosa-violett darüber
+    "  float lcBand = exp(-abs(h - 0.02)*9.0);",
+    "  c += vec3(1.0, 0.62, 0.3)*lcBand*uLcGold*0.28*tag*(0.55 + 0.45*pow(s, 2.0));",
+    "  c = mix(c, c*vec3(1.08, 0.9, 1.12) + vec3(0.1, 0.03, 0.12)*smoothstep(0.05, 0.5, h), uLcDaemmer*0.55);",
+    "  c += vec3(1.0, 0.5, 0.45)*lcBand*uLcDaemmer*0.22;",
     // Lichtstrahlen um die Sonne
     "  vec3 t1 = normalize(cross(sd, vec3(0.0, 1.0, 0.0)) + vec3(1e-4)); vec3 t2 = cross(t1, sd);",
     "  float ang = atan(dot(d, t2), dot(d, t1));",
@@ -144,7 +158,7 @@
     "#include <fog_vertex>",
     "}"].join("\n");
   const WASSER_FRAG = [
-    "uniform float uLcZeit; uniform float uLcNacht; uniform vec3 uLcOben; uniform vec3 uLcMitte; uniform vec3 uLcHor; uniform vec3 uLcSonne; uniform vec3 uLcSonneF;",
+    "uniform float uLcZeit; uniform float uLcNacht; uniform vec3 uLcOben; uniform vec3 uLcMitte; uniform vec3 uLcHor; uniform vec3 uLcSonne; uniform vec3 uLcSonneF; uniform float uLcGold; uniform float uLcGlitzer;",
     "uniform vec3 uTief; uniform vec3 uFlach; uniform vec3 uSchaum; uniform sampler2D uUfer; uniform vec4 uUferBox; uniform float uHatUfer; uniform float uUferMax;",
     "uniform float uWellen; uniform float uSkala; uniform float uSchaumB; uniform float uFlachB;",
     "varying vec3 vW;",
@@ -182,10 +196,16 @@
     // Sonnenglanz + Glitzer (wird vom Bloom aufgegriffen)
     "  vec3 sd = normalize(uLcSonne); vec3 hv = normalize(sd + v); float nh = max(dot(n, hv), 0.0);",
     "  vec3 glanzF = uLcSonneF*2.0 + vec3(1.0, 0.9, 0.7)*0.7;",
-    "  c += glanzF*(pow(nh, 260.0)*8.0 + pow(nh, 40.0)*0.25)*(1.0 - uLcNacht*0.85);",
+    "  c += glanzF*(pow(nh, 260.0)*8.0 + pow(nh, 40.0)*0.25)*(1.0 + uLcGold*0.6)*(1.0 - uLcNacht*0.85);",
     "#ifndef EINFACH",
     "  float gl = step(0.975, lcRausch(p*16.0 + vec2(t*1.7, -t*1.3)))*pow(nh, 6.0);",
     "  c += vec3(1.0, 0.96, 0.85)*gl*6.0*(1.0 - uLcNacht);",
+    // Glitzer-Pfad zur Sonne: viele kleine funkelnde Punkte, die mit den Wellen wandern (goldene Stunde: stärker, golden)
+    "  { vec3 rr = reflect(-v, normalize(vec3(-g.x*uWellen*2.5, 1.0, -g.y*uWellen*2.5)));",
+    "    float pfad = pow(max(dot(normalize(vec3(rr.x, abs(rr.y), rr.z)), sd), 0.0), mix(14.0, 7.0, uLcGold));",
+    "    vec2 gp = vW.xz*(3.2/uSkala) + vec2(t*0.9, -t*0.7); float z1 = lcH21(floor(gp)); vec2 fz = fract(gp) - 0.5;",
+    "    float fu = smoothstep(0.32, 0.0, length(fz))*step(0.82, z1)*(0.5 + 0.5*sin(t*(7.0 + z1*9.0) + z1*40.0));",
+    "    c += mix(vec3(1.0, 0.98, 0.9), vec3(1.0, 0.8, 0.42), uLcGold)*fu*pfad*uLcGlitzer*(5.0 + uLcGold*6.0)*(1.0 - uLcNacht*0.8); }",
     "#endif",
     // Schaum an Küste und Ufer
     "  if (uHatUfer > 0.5) {",
@@ -209,6 +229,7 @@
     "uniform float uLcZeit; uniform float uLcNacht; uniform float uLcRim; uniform vec3 uLcRimF;",
     "uniform vec3 uLcOben; uniform vec3 uLcMitte; uniform vec3 uLcHor;",
     "uniform float uLcNebel; uniform float uLcNebelH; uniform float uLcNebelAbfall; uniform float uLcNebelDichte;",
+    "uniform float uLcAo; uniform float uLcBoden; uniform float uLcAoH; uniform float uLcGoldGlow; uniform float uLcDaemmer;",
     "varying vec3 vLcW; varying vec3 vLcN;",
     GLSL_RAUSCH,
     GLSL_HIMMEL,
@@ -248,7 +269,10 @@
         "  totalEmissiveRadiance += lf*lcFm*an*uLcNacht*2.2; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12, 0.16, 0.4), lcFm*(1.0 - an)*uLcNacht*0.6); }"].join("\n"));
     }
     const extra = ["vec3 lcV = normalize(vViewPosition); float lcNv = clamp(dot(normal, lcV), 0.0, 1.0);",
-      "float lcSenk = 1.0 - abs(normalize(vLcN).y); outgoingLight += uLcRimF*pow(1.0 - lcNv, 4.0)*lcSenk*lcSenk*uLcRim*RIM;"];
+      "float lcSenk = 1.0 - abs(normalize(vLcN).y); outgoingLight += uLcRimF*pow(1.0 - lcNv, 4.0)*lcSenk*lcSenk*uLcRim*RIM;",
+      // Kontakt-AO: senkrechte Flächen werden zum Boden hin weich lavendel (nie schwarz) abgedunkelt
+      "{ float lcA = uLcAo*(1.0 - smoothstep(0.0, uLcAoH, vLcW.y - uLcBoden))*smoothstep(0.2, 0.8, lcSenk)*step(uLcBoden - 0.05, vLcW.y);",
+      "  outgoingLight *= mix(vec3(1.0), vec3(0.66, 0.64, 0.9), lcA); }"];
     if (art === "glas") extra.push(
       "{ vec3 lcRw = inverseTransformDirection(reflect(-lcV, normal), viewMatrix); vec3 lcHi = lcHimmel(lcRw, uLcOben, uLcMitte, uLcHor);",
       "  float lcF = 0.1 + 0.9*pow(1.0 - lcNv, 4.0);",
@@ -266,7 +290,10 @@
     if (art === "gold") extra.push(
       "{ vec2 lcG = floor(vec2(vLcW.x + vLcW.z, vLcW.y)*28.0); float lcR = lcH21(lcG);",
       "  float lcS = step(0.992, lcR)*max(0.0, sin(uLcZeit*4.0 + lcR*60.0));",
-      "  outgoingLight += vec3(1.0, 0.9, 0.6)*lcS*6.0 + vec3(1.0, 0.75, 0.3)*pow(1.0 - lcNv, 2.5)*0.25; }");
+      "  outgoingLight += vec3(1.0, 0.9, 0.6)*lcS*6.0 + vec3(1.0, 0.75, 0.3)*pow(1.0 - lcNv, 2.5)*0.25;",
+      // Gold-Glühen: nur echte Glanzlichter werden heller (der Bloom greift sie auf), in der Dämmerung etwas mehr
+      "  float lcGl = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));",
+      "  outgoingLight += outgoingLight*vec3(1.0, 0.85, 0.55)*smoothstep(0.75, 2.0, lcGl)*uLcGoldGlow*(1.0 + uLcDaemmer*0.5); }");
     fs = fs.replace("gl_FragColor = vec4( outgoingLight, diffuseColor.a );", extra.join("\n") + "\ngl_FragColor = vec4( outgoingLight, diffuseColor.a );");
     // Höhennebel: zusätzlicher Dunst knapp über dem Boden/Wasser, oben klar
     fs = fs.replace("#include <fog_fragment>", [
@@ -288,7 +315,8 @@
     uLcZeit: { value: 0 }, uLcNacht: { value: 0 }, uLcRim: { value: 0.3 }, uLcRimF: { value: lin("#fff0c8") },
     uLcOben: { value: lin("#3d9df0") }, uLcMitte: { value: lin("#a9dcf7") }, uLcHor: { value: lin("#ffd98a") },
     uLcSonne: { value: new THREE.Vector3(0.45, 0.55, -0.7).normalize() }, uLcSonneF: { value: new THREE.Color(1, 0.75, 0.4).multiplyScalar(0.7) },
-    uLcFD: { value: new THREE.Vector2(2.4, 2.6) }, uLcNebel: { value: 0.32 }, uLcNebelH: { value: 0 }, uLcNebelAbfall: { value: 0.45 }, uLcNebelDichte: { value: 0.012 }
+    uLcFD: { value: new THREE.Vector2(2.4, 2.6) }, uLcNebel: { value: 0.32 }, uLcNebelH: { value: 0 }, uLcNebelAbfall: { value: 0.45 }, uLcNebelDichte: { value: 0.012 },
+    uLcAo: { value: 0.55 }, uLcBoden: { value: 0 }, uLcAoH: { value: 1.2 }, uLcGoldGlow: { value: 1.6 }, uLcGold: { value: 0 }, uLcDaemmer: { value: 0 }
   };
 
   // ----------------------------------------------------------------------
@@ -499,7 +527,7 @@
       return new THREE.ShaderMaterial({
         side: THREE.BackSide, depthWrite: false, fog: false,
         defines: { OKT: S.okt, WOLKEN: S.wolken ? 1 : 0 },
-        uniforms: Object.assign({}, uniforms, { uLcZeit: U.uLcZeit, uLcNacht: U.uLcNacht, uLcWolken: { value: 1 }, uLcStrahlen: { value: 1 }, uLcScheibe: { value: 1 } }),
+        uniforms: Object.assign({}, uniforms, { uLcZeit: U.uLcZeit, uLcNacht: U.uLcNacht, uLcGold: U.uLcGold, uLcDaemmer: U.uLcDaemmer, uLcWolken: { value: 1 }, uLcStrahlen: { value: 1 }, uLcScheibe: { value: 1 } }),
         vertexShader: vert || HIMMEL_VERT, fragmentShader: HIMMEL_FRAG
       });
     }
@@ -540,7 +568,7 @@
       try {
         const envS = new THREE.Scene();
         const q = H.quelle || himmelU;
-        const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, defines: { OKT: 2 }, uniforms: { uOben: { value: q.uOben.value.clone() }, uMitte: { value: q.uMitte.value.clone() }, uHor: { value: q.uHor.value.clone() }, uSonne: { value: q.uSonne.value.clone() }, uSonneF: { value: q.uSonneF.value.clone() }, uLcZeit: { value: 0 }, uLcNacht: { value: 0 }, uLcWolken: { value: 0 }, uLcStrahlen: { value: 0 }, uLcScheibe: { value: 1 } }, vertexShader: HIMMEL_VERT, fragmentShader: HIMMEL_FRAG });
+        const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, defines: { OKT: 2 }, uniforms: { uOben: { value: q.uOben.value.clone() }, uMitte: { value: q.uMitte.value.clone() }, uHor: { value: q.uHor.value.clone() }, uSonne: { value: q.uSonne.value.clone() }, uSonneF: { value: q.uSonneF.value.clone() }, uLcZeit: { value: 0 }, uLcNacht: { value: 0 }, uLcGold: { value: 0 }, uLcDaemmer: { value: 0 }, uLcWolken: { value: 0 }, uLcStrahlen: { value: 0 }, uLcScheibe: { value: 1 } }, vertexShader: HIMMEL_VERT, fragmentShader: HIMMEL_FRAG });
         envS.add(new THREE.Mesh(new THREE.SphereGeometry(100, 24, 12), mat));
         const boden = new THREE.Mesh(new THREE.CircleGeometry(90, 24), new THREE.MeshBasicMaterial({ color: lin("#ffe2a0") })); boden.rotation.x = -Math.PI / 2; boden.position.y = -6; envS.add(boden);
         const pm = new THREE.PMREMGenerator(renderer); envRt = pm.fromScene(envS, 0.02, 0.1, 300); pm.dispose(); mat.dispose(); boden.material.dispose();
@@ -556,6 +584,7 @@
         defines: S.wasser === "einfach" ? { EINFACH: 1 } : {},
         uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), {
           uLcZeit: U.uLcZeit, uLcNacht: U.uLcNacht, uLcOben: U.uLcOben, uLcMitte: U.uLcMitte, uLcHor: U.uLcHor, uLcSonne: U.uLcSonne, uLcSonneF: U.uLcSonneF,
+          uLcGold: U.uLcGold, uLcGlitzer: { value: wo.glitzer !== undefined ? wo.glitzer : 1 },
           uTief: { value: lin(wo.tief || "#0598c8") }, uFlach: { value: lin(wo.flach || "#3ff0da") }, uSchaum: { value: lin(wo.schaum || "#ffffff") },
           uUfer: { value: null }, uUferBox: { value: new THREE.Vector4(0, 0, 1, 0) }, uHatUfer: { value: 0 }, uUferMax: { value: 6 },
           uWellen: { value: wo.wellen !== undefined ? wo.wellen : 1 }, uSkala: { value: wo.skala || 1 },
@@ -655,9 +684,12 @@
     function aufwerten(root, ao) {
       ao = Object.assign({ figuren: false, fensterAuto: false }, ao || {});
       if (ao.fensterDichte) U.uLcFD.value.set(ao.fensterDichte[0], ao.fensterDichte[1]);
+      if (ao.boden !== undefined) U.uLcBoden.value = ao.boden;
+      if (ao.aoHoehe !== undefined) U.uLcAoH.value = ao.aoHoehe;
       root = root || scene;
       if (!scene.environment && ao.umgebung !== false) umgebung();
       let n = 0;
+      if (ao.kontakt !== false) kontaktSuchen(root);
       root.traverse(obj => {
         if (!obj.isMesh || obj.userData.lcFx || obj.userData.lcFxSkip) return;
         if (obj === Wa.mesh || obj === H.mesh) return;
@@ -690,6 +722,85 @@
         if (obj.userData.blendeOrig) continue;
         obj.material = an ? obj.userData.lcFxNeu : obj.userData.lcFxOrig;
       }
+    }
+
+    // ---------- Weiche Kontaktschatten (ein InstancedMesh für alle) ----------
+    // Figuren, Fahrzeuge und schlanke, stehende Dinge (Palmen, Laternen …) bekommen einen weichen, lavendelfarbenen Fleck
+    // am Boden. Figuren/Fahrzeuge werden jedes Bild nachgeführt, der Rest im Takt der Stufe.
+    const KS = { mesh: null, liste: [], schluessel: new Set(), max: 256, takt: 0 };
+    const ksM = new THREE.Matrix4(), ksV = new THREE.Vector3(), ksV2 = new THREE.Vector3(), ksQ = new THREE.Quaternion(), ksS = new THREE.Vector3(), ksB = new THREE.Box3(), ksSz = new THREE.Vector3();
+    function kontaktMesh() {
+      if (KS.mesh) return KS.mesh;
+      const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d");
+      const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      r.addColorStop(0, "rgba(255,255,255,0.95)"); r.addColorStop(0.45, "rgba(255,255,255,0.55)"); r.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+      const tex = new THREE.CanvasTexture(c);
+      const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2);
+      const mat = new THREE.MeshBasicMaterial({ map: tex, color: lin("#6d5fc4"), transparent: true, opacity: 0.36, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, toneMapped: false });
+      mat.userData.lcFxSkip = true;
+      const m = new THREE.InstancedMesh(geo, mat, KS.max); m.count = 0; m.frustumCulled = false; m.renderOrder = 1;
+      m.userData.lcFxSkip = true; m.castShadow = m.receiveShadow = false; m.name = "LC_Kontaktschatten";
+      scene.add(m); KS.mesh = m; return m;
+    }
+    function inSzene(o) { while (o.parent) o = o.parent; return o === scene; }
+    function sichtbar(o) { for (; o; o = o.parent) if (!o.visible) return false; return true; }
+    function istBeweglich(o) { return typeof o.spiele === "function" || !!o.userData.lcFigur || !!o.userData.fahrzeugArt; }
+    function kontaktSchatten(obj, radius, opt2) {
+      if (!obj || KS.liste.length >= KS.max) return false;
+      const key = obj.uuid + (opt2 && opt2.index !== undefined ? ":" + opt2.index : "");
+      if (KS.schluessel.has(key)) return false;
+      obj.updateMatrixWorld(true);
+      let r = radius, unten = 0;
+      if (!r) { ksB.setFromObject(obj); ksB.getSize(ksSz); r = Math.max(0.12, Math.max(ksSz.x, ksSz.z) * 0.55); unten = ksB.min.y - obj.getWorldPosition(ksV).y; }
+      KS.liste.push({ obj, key, r, unten, index: opt2 && opt2.index, lokal: opt2 && opt2.lokal, beweglich: istBeweglich(obj), y: Infinity });
+      KS.schluessel.add(key); kontaktMesh(); return true;
+    }
+    function kontaktSuchen(root) {
+      if (KS.liste.length >= KS.max) return;
+      const bb = new THREE.Box3(), gr = new THREE.Vector3(), mi = new THREE.Matrix4(), mw = new THREE.Matrix4();
+      root.traverse(o => {
+        if (KS.liste.length >= KS.max || o.userData.lcSchatten === false || o === KS.mesh || o.userData.lcFxSkip && !istBeweglich(o)) return;
+        if (o === Wa.mesh || o === H.mesh || !o.visible) return;
+        if (istBeweglich(o)) { kontaktSchatten(o); return; }
+        if (!o.isMesh || !o.geometry || (o.material && (o.material.transparent || o.material.isShaderMaterial))) return;
+        for (let p = o.parent; p; p = p.parent) if (istBeweglich(p)) return;            // Teile einer Figur: hat schon einen
+        const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox();
+        const tests = o.isInstancedMesh ? Math.min(o.count, 400) : 1;
+        for (let i = 0; i < tests; i++) {
+          if (o.isInstancedMesh) { o.getMatrixAt(i, mi); mw.multiplyMatrices(o.matrixWorld, mi); } else mw.copy(o.matrixWorld);
+          bb.copy(g.boundingBox).applyMatrix4(mw); bb.getSize(gr);
+          const fuss = Math.max(gr.x, gr.z) * 0.5, h = gr.y;
+          // schlank und stehend (Palme, Laterne, Pfosten), Unterkante nah am Boden
+          if (h < 0.25 || fuss > h * 0.6 || bb.min.y > U.uLcBoden.value + 0.5 || bb.min.y < U.uLcBoden.value - 0.5) continue;
+          const lokal = new THREE.Vector3((g.boundingBox.min.x + g.boundingBox.max.x) / 2, g.boundingBox.min.y, (g.boundingBox.min.z + g.boundingBox.max.z) / 2);
+          kontaktSchatten(o, Math.max(fuss * 1.7, h * 0.16), { index: o.isInstancedMesh ? i : undefined, lokal });
+        }
+      });
+    }
+    function kontaktUpdate(dt) {
+      if (!KS.mesh) return;
+      const m = KS.mesh, an = aktivAn;
+      KS.takt = (KS.takt + 1) % S.blobTakt;
+      const max = Math.min(S.blobs, KS.max);
+      let n = 0;
+      for (let i = 0; i < KS.liste.length; i++) {
+        const e = KS.liste[i];
+        if (!inSzene(e.obj)) { KS.schluessel.delete(e.key); KS.liste.splice(i--, 1); continue; }
+        if (n >= max) continue;
+        if (!e.beweglich && KS.takt && e.m) { m.setMatrixAt(n++, e.m); continue; }
+        if (!an || !sichtbar(e.obj)) continue;
+        if (e.index !== undefined) { e.obj.getMatrixAt(e.index, ksM); ksM.premultiply(e.obj.matrixWorld); } else ksM.copy(e.obj.matrixWorld);
+        if (e.lokal) ksV.copy(e.lokal).applyMatrix4(ksM); else { ksM.decompose(ksV, ksQ, ksS); ksV.y += e.unten; }
+        // Boden merken: fällt sofort mit, steigt nur langsam (Sprung: Fleck bleibt unten und wird kleiner)
+        if (ksV.y < e.y || !isFinite(e.y)) e.y = ksV.y; else e.y += Math.min(ksV.y - e.y, dt * 1.2);
+        const hoch = Math.max(0, ksV.y - e.y), k = Math.max(0, 1 - hoch / (e.r * 3 + 0.5)), r = e.r * (0.55 + 0.45 * k) * 2;
+        if (k <= 0.02) continue;
+        ksV2.set(ksV.x, e.y + 0.012, ksV.z); ksS.set(r, 1, r);
+        e.m = e.m || new THREE.Matrix4(); e.m.compose(ksV2, ksQ.set(0, 0, 0, 1), ksS);
+        m.setMatrixAt(n++, e.m);
+      }
+      m.count = n; m.instanceMatrix.needsUpdate = true; m.visible = an && n > 0;
     }
 
     // ---------- Partikel ----------
@@ -781,10 +892,12 @@
     let nacht = 0, gold = 0;
     const PAL = { nacht: { oben: lin("#1b2a80"), mitte: lin("#3b4cb3"), hor: lin("#8c6ad0") }, gold: { oben: lin("#4a62cf"), mitte: lin("#ff9cc6"), hor: lin("#ffc45c") } };
     const tagF = { oben: himmelU.uOben.value.clone(), mitte: himmelU.uMitte.value.clone(), hor: himmelU.uHor.value.clone(), sonneF: himmelU.uSonneF.value.clone() };
+    // Goldene Stunde: von außen (t.gold) oder automatisch beim Übergang Tag → Nacht (Höhepunkt bei nacht ≈ 0.3)
+    const goldEff = () => Math.max(gold, Math.sin(Math.PI * Math.min(nacht * 1.6, 1)) * 0.85);
     function tageszeit(t) {
       if (t.nacht !== undefined) nacht = klemme(t.nacht, 0, 1); if (t.gold !== undefined) gold = klemme(t.gold, 0, 1);
       if (H.eigen) {     // eigener Himmel: Farben selbst mischen (ein fremder Himmel wird von außen gesteuert)
-        ["oben", "mitte", "hor"].forEach(k => { himmelU["u" + k[0].toUpperCase() + k.slice(1)].value.copy(tagF[k]).lerp(PAL.gold[k], gold * 0.6).lerp(PAL.nacht[k], nacht); });
+        ["oben", "mitte", "hor"].forEach(k => { himmelU["u" + k[0].toUpperCase() + k.slice(1)].value.copy(tagF[k]).lerp(PAL.gold[k], goldEff() * 0.6).lerp(PAL.nacht[k], nacht); });
         himmelU.uSonneF.value.copy(tagF.sonneF).multiplyScalar(1 - nacht);
       }
     }
@@ -794,6 +907,10 @@
       U.uLcOben.value.copy(q.uOben.value); U.uLcMitte.value.copy(q.uMitte.value); U.uLcHor.value.copy(q.uHor.value);
       U.uLcSonne.value.copy(q.uSonne.value); U.uLcSonneF.value.copy(q.uSonneF.value);
       U.uLcNacht.value = nacht;
+      U.uLcGold.value = goldEff() * (1 - nacht * 0.7);
+      U.uLcDaemmer.value = Math.max(Math.sin(Math.PI * nacht), 0.35 * nacht);
+      U.uLcAo.value = 0.55 * S.ao * (aktivAn ? 1 : 0);
+      U.uLcGoldGlow.value = (hdrMoeglich() && composer ? 1.6 : 0.4) * S.goldGlow;
       tmpC.copy(q.uHor.value).lerp(new THREE.Color(1, 1, 1), 0.35); U.uLcRimF.value.copy(tmpC).multiplyScalar(1 - nacht * 0.55);
       U.uLcRim.value = (opt.rim !== undefined ? opt.rim : 0.3) * S.rim * (aktivAn ? 1 : 0);
       if ((H.eigenNebel || H.nebelFarbe) && scene.fog) scene.fog.color.copy(q.uHor.value);
@@ -840,6 +957,7 @@
       abgleich();
       if (autoRoot && aktivAn) { autoScan -= dt; if (autoScan <= 0) { autoScan = 1; aufwerten(autoRoot, autoOpts); } }
       if (H.eigen && H.mesh) H.mesh.position.copy(camera.position);
+      kontaktUpdate(dt);
       updateGemacht = true;
       return dtS;
     }
@@ -854,7 +972,7 @@
       try {
         if (mitPost) {
           groesseCheck();
-          if (gradePass) { const gu = gradePass.uniforms; gu.uBlitz.value = J.blitz; gu.uBelicht.value = renderer.toneMappingExposure; gu.uWaerme.value = opt.waerme * (1 - nacht) - nacht * 0.4; }
+          if (gradePass) { const gu = gradePass.uniforms; gu.uBlitz.value = J.blitz; gu.uBelicht.value = renderer.toneMappingExposure; gu.uWaerme.value = opt.waerme * (1 - nacht) - nacht * 0.4; gu.uGold.value = U.uLcGold.value; gu.uDaemmer.value = U.uLcDaemmer.value; }
           if (bloomPass) {
             const basis = hdrMoeglich() ? opt.bloomSchwelle + (opt.bloomSchwelleNacht - opt.bloomSchwelle) * nacht : opt.bloomSchwelleLdr;
             bloomPass.threshold = basis; bloomPass.strength = opt.bloomStaerke * (1 + nacht * 0.4);
@@ -883,7 +1001,7 @@
 
     function info() {
       const r = renderer.info.render;
-      return { qualitaet: stufe, auto, fps: Math.round(mess.fps), fpsLog: mess.log.slice(), drawCalls: r.calls, dreiecke: r.triangles, bloom: !!bloomPass, fxaa: !!fxaaPass, msaa: !!(composer && composer.renderTarget1.isWebGLMultisampleRenderTarget), halbFloat, materialKlone: paare.length, aufgewerteteMeshes: aufgewertet.size, wasser: !!Wa.mesh, ufer: Wa.ufer ? Math.round(Wa.ufer.landAnteil * 1000) / 10 + "% Land" : "-", zeitFaktor: J.zeitF };
+      return { qualitaet: stufe, auto, fps: Math.round(mess.fps), fpsLog: mess.log.slice(), drawCalls: r.calls, dreiecke: r.triangles, bloom: !!bloomPass, fxaa: !!fxaaPass, msaa: !!(composer && composer.renderTarget1.isWebGLMultisampleRenderTarget), halbFloat, materialKlone: paare.length, aufgewerteteMeshes: aufgewertet.size, wasser: !!Wa.mesh, ufer: Wa.ufer ? Math.round(Wa.ufer.landAnteil * 1000) / 10 + "% Land" : "-", zeitFaktor: J.zeitF, kontaktSchatten: KS.mesh ? KS.mesh.count : 0, gold: Math.round(U.uLcGold.value * 100) / 100, daemmer: Math.round(U.uLcDaemmer.value * 100) / 100 };
     }
     function dispose() {
       an(false); postWeg(); toneMappingSetzen(toneMap0);
@@ -893,12 +1011,13 @@
       if (Wa.mat) Wa.mat.dispose(); if (Wa.ufer) Wa.ufer.tex.dispose();
       paare.forEach(p => p.c.dispose()); paare.length = 0; klonCache.clear();
       if (envRt) { if (scene.environment === envRt.texture) scene.environment = null; envRt.dispose(); }
+      if (KS.mesh) { scene.remove(KS.mesh); KS.mesh.geometry.dispose(); KS.mesh.material.map.dispose(); KS.mesh.material.dispose(); KS.mesh = null; KS.liste.length = 0; KS.schluessel.clear(); }
     }
 
     postBauen();
     const api = {
       render, update, resize, aufwerten, wasser, findeWasser, uferNeu, himmel, umgebung, partikel, shake, fovKick, slowmo, blitz,
-      tageszeit, qualitaet, an, info, dispose,
+      tageszeit, qualitaet, an, info, dispose, kontaktSchatten,
       setzeKamera(c) { camera = c; },
       get zeitFaktor() { return J.zeitF; },
       get kamera() { return camera; },
@@ -908,5 +1027,5 @@
     return api;
   }
 
-  window.LC_EFFEKTE = { init, STUFEN, version: "1.0" };
+  window.LC_EFFEKTE = { init, STUFEN, version: "1.1" };
 })();
