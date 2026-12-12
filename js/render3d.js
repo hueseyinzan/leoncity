@@ -848,6 +848,20 @@
   const geb = new Map();   // "x,y" -> Datensatz
   let stadtGruppe = null, funkelPunkte = [], rauchPunkte = [];
   function modellBauen(def, lvl, fx0, fy0) {
+    // Wahrzeichen aus js/wahrzeichen3d.js (Gebäude mit "modell3d" in data.js)
+    const W3 = window.LC_WAHRZEICHEN3D;
+    if (W3 && def.modell3d && W3.hat(def.modell3d)) {
+      try {
+        let q = "hoch"; try { if (fx && fx.qualitaet) q = fx.qualitaet(); } catch (e) { }
+        const r = W3.bauen(def, Math.max(1, Math.min(5, lvl)), { detail: UQ.an ? "ultra" : q === "niedrig" ? "niedrig" : "hoch", THREE });
+        if (r) {
+          r.nachtMats.forEach(m => { if (!nachtMats.includes(m)) nachtMats.push(m); });
+          r.mats.forEach(m => { if (!alleMats.includes(m)) { m.userData.env = m.envMapIntensity; alleMats.push(m); } });
+          letzteNacht = -1;
+          return { g: r.gruppe, top: r.top, funkel: r.funkel || [], rauch: [], schilder: [] };
+        }
+      } catch (e) { console.warn("LeonCity 3D Wahrzeichen:", def.modell3d, e); }
+    }
     const k = new Kit(), f = B[def.look] || B.haus;
     k.schilder = []; k.ultra = UQ.an; k.welt = [(fx0 || 0) + 0.5, (fy0 || 0) + 0.5];
     try { f(k, def, Math.max(1, Math.min(5, lvl))); } catch (e) { console.warn("LeonCity 3D:", def.look, e); }
@@ -1801,6 +1815,63 @@
     if (lamboRing && !autos.some(a => a.lambo)) lamboRing.visible = false;
     volkUpdate(dt, t);
     monsterUpdate(dt, t);
+    try { familieUpdate(dt, t); } catch (e) { if (!FAM.fehler) { FAM.fehler = true; console.warn("Familie 3D:", e && e.message); } }
+  }
+
+  // ---------- Leons Familie (js/familie3d.js): Hüseyin am Lambo, Mama Yagmur spaziert auf der Promenade ----------
+  // echter Maßstab: Hüseyin 1,80 m, Yagmur 1,68 m (aufGroesse(METER)), Leon 1,40 m
+  const FAM = { hue: null, mama: null, fehler: false, winkT: 6, winkBis: 0, mamaX: 6.2, mamaDir: 1, mamaPause: 0, mamaWink: 0, mamaZust: "" };
+  const MAMA_Z = () => N + 0.3, MAMA_X = [5.5, 8.6];
+  function familieUpdate(dt, t) {
+    if (FAM.fehler || !window.LC_FAMILIE) return;
+    const [lx, lz] = LAMBO_P(), nahLeon = (x, z) => Math.hypot(leon.pos.x - x, leon.pos.y - z);
+    if (!FAM.hue && LC_FAMILIE.hueseyin) {
+      FAM.hue = LC_FAMILIE.hueseyin({ srgb: true }).aufGroesse(METER);
+      FAM.hue.position.set(lx - 0.03, 0, lz - 0.15);   // auf der Stadtseite neben der Fahrertür
+      FAM.hue.rotation.y = 0.5;
+      FAM.hue.traverse(o => { if (o.isMesh) o.castShadow = true; });
+      scene.add(FAM.hue); ks(FAM.hue, 0.045);
+    }
+    if (!FAM.mama && LC_FAMILIE.yagmur) {
+      FAM.mama = LC_FAMILIE.yagmur({ srgb: true, kleid: "tuerkis" }).aufGroesse(METER);
+      FAM.mama.position.set(FAM.mamaX, 0, MAMA_Z());
+      FAM.mama.traverse(o => { if (o.isMesh) o.castShadow = UQ.an; });
+      scene.add(FAM.mama); ks(FAM.mama, 0.04);
+    }
+    const h = FAM.hue;
+    if (h) {
+      // Hüseyin: steht locker am Lambo, schaut zu Leon, wenn er nah ist, und winkt ab und zu
+      const d = nahLeon(h.position.x, h.position.z);
+      let soll = 0.5;
+      if (d < 1.2) soll = Math.atan2(leon.pos.x - h.position.x, leon.pos.y - h.position.z);
+      let dr = soll - h.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); h.rotation.y += dr * Math.min(1, dt * 3);
+      FAM.winkT -= dt;
+      if (t > FAM.winkBis && (FAM.winkT <= 0 || (d < 0.45 && FAM.winkT < 4))) { h.spiele("winken"); FAM.winkBis = t + 2.2; FAM.winkT = 9 + Math.random() * 6; }
+      else if (FAM.winkBis && t > FAM.winkBis) { h.spiele("stehen"); FAM.winkBis = 0; }
+      h.update(dt);
+      // nur sichtbar, solange der Lambo auf seinem Platz steht oder Leon nicht damit fährt
+      h.visible = true;
+    }
+    const m = FAM.mama;
+    if (m) {
+      // Mama: spaziert langsam hin und her, bleibt stehen und winkt, wenn Leon vorbeikommt
+      const d = nahLeon(m.position.x, m.position.z);
+      let zust = "gehen";
+      if (d < 0.3 && t > FAM.mamaWink - 6) { if (t > FAM.mamaWink) FAM.mamaWink = t + 2.4; }
+      if (t < FAM.mamaWink) zust = "winken";
+      else if (FAM.mamaPause > 0) { FAM.mamaPause -= dt; zust = "stehen"; }
+      let soll = FAM.mamaDir > 0 ? PI / 2 : -PI / 2;
+      if (zust === "winken") soll = Math.atan2(leon.pos.x - m.position.x, leon.pos.y - m.position.z);
+      if (zust === "gehen") {
+        const v = ((m.geschwindigkeit && m.geschwindigkeit.gehen) || 1.1) * m.scale.x * 0.75;
+        FAM.mamaX += FAM.mamaDir * v * dt;
+        if (FAM.mamaX > MAMA_X[1] || FAM.mamaX < MAMA_X[0]) { FAM.mamaX = clamp(FAM.mamaX, MAMA_X[0], MAMA_X[1]); FAM.mamaDir = -FAM.mamaDir; FAM.mamaPause = 2.5; }
+      }
+      if (zust !== FAM.mamaZust) { FAM.mamaZust = zust; try { m.spiele(zust === "gehen" ? "laufen" : zust); } catch (e) { } }
+      m.position.set(FAM.mamaX, 0, MAMA_Z());
+      let dr = soll - m.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); m.rotation.y += dr * Math.min(1, dt * 4);
+      m.update(dt, zust);
+    }
   }
 
   // ---------- Menschen: bummeln, stehen vor Läden, spielen, joggen, bauen, winken Leon zu ----------
@@ -3280,10 +3351,12 @@
   const monRecs = new Map();   // Monster- oder Freund-Objekt -> { obj, s, x, z, zeit, ... }
   let monHoeheEinheit = 0, monFehler = false;
   const monsterModelleOk = () => !!(window.LC_MODELLE && LC_MODELLE.monster) && !monFehler;
-  function monNeu(freund, acc) {
-    const obj = LC_MODELLE.monster({ verzaubert: !freund, acc: acc || "", huegel: !freund, srgb: true });
-    if (!monHoeheEinheit) { obj.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(obj); monHoeheEinheit = Math.max(0.3, b.max.y - Math.max(0, b.min.y)) || 1.2; }
-    const s = MON_HOEHE / monHoeheEinheit * (freund ? 0.75 : 1);
+  const monHoehen = {};   // Modellhöhe je Monster-Art (Sand-, Spinatmonster …)
+  function monNeu(freund, acc, art) {
+    const obj = LC_MODELLE.monster({ verzaubert: !freund, acc: acc || "", huegel: !freund, srgb: true, art });
+    const ak = art || "sand";
+    if (!monHoehen[ak]) { obj.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(obj); monHoehen[ak] = Math.max(0.3, b.max.y - Math.max(0, b.min.y)) || 1.2; if (!monHoeheEinheit) monHoeheEinheit = monHoehen[ak]; }
+    const s = MON_HOEHE / monHoehen[ak] * (freund ? 0.75 : 1);
     obj.scale.setScalar(s);
     obj.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
     if (obj.huegel) obj.huegel(!freund);
@@ -3308,7 +3381,7 @@
         lebend.add(f.m);
         let rec = monRecs.get(f.m);
         if (!rec) {
-          rec = monNeu(f.freund, f.m.acc); monRecs.set(f.m, rec);
+          rec = monNeu(f.freund, f.m.acc, f.m.art); monRecs.set(f.m, rec);
           rec.x = f.x; rec.z = f.z; rec.feld = f.m.x + "," + f.m.y;
           if (!f.freund) rec.obj.spiele("auftauchen", { neu: true });
         }
@@ -3405,7 +3478,7 @@
     if (INTRO.gespielt || !leon.obj || !apiOffen()) return;
     INTRO.gespielt = true;
     try { if (sessionStorage.getItem("lcIntro")) return; sessionStorage.setItem("lcIntro", "1"); } catch (e) { }
-    INTRO.aktiv = true; INTRO.t0 = jetztS(); FR.ein.x = 0; FR.ein.y = 0; FR.rein.x = 0; FR.rein.y = 0;
+    INTRO.aktiv = true; INTRO.t0 = jetztS(); INTRO.zeit = 0; INTRO.letzt = INTRO.t0; FR.ein.x = 0; FR.ein.y = 0; FR.rein.x = 0; FR.rein.y = 0;
     try {
       if (!document.getElementById("lc-intro-stil")) {
         const st = document.createElement("style"); st.id = "lc-intro-stil";
@@ -3434,7 +3507,9 @@
   // Intro läuft in echter Zeit (die Spielzeit wird bei Rucklern gebremst)
   const jetztS = () => (window.performance ? performance.now() : Date.now()) / 1000;
   function introKamera() {
-    const k = clamp((jetztS() - INTRO.t0) / INTRO.dauer, 0, 1);
+    // echte Zeit (nicht die gebremste Spielzeit), aber höchstens 0,25 s pro Bild: auch bei ruckeligem Start sieht man den Flug
+    const jetzt = jetztS(); INTRO.zeit += Math.min(0.25, Math.max(0, jetzt - INTRO.letzt)); INTRO.letzt = jetzt;
+    const k = clamp(INTRO.zeit / INTRO.dauer, 0, 1);
     if (k >= 1) { introEnde(); return; }
     const e = k * k * (3 - 2 * k), C = turmMitte();
     const a = INTRO.a0 + (INTRO.aEnd - INTRO.a0) * e, r = lerp(14, 6, e), y = lerp(9.5, 3.2, e);
