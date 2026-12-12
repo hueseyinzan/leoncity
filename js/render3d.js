@@ -3089,7 +3089,7 @@
     // effekte3d: Staub-Puff am Fuß etwa alle 0,28 s, Spritzer an der Wasserkante, Tempo-Linien beim Sprinten
     if (fx) {
       FR.fxStaubT = (FR.fxStaubT || 0) - dt; FR.platschT = (FR.platschT || 0) - dt;
-      if (FR.boden && sp > 0.5 * VS && FR.fxStaubT <= 0) {
+      if (false && FR.boden && sp > 0.5 * VS && FR.fxStaubT <= 0) { // Lauf-Staub aus (Wunsch: kein Sand hinter Leon)
         FR.fxStaubT = 0.28;
         fxP("staub", new THREE.Vector3(leon.pos.x - FR.vel.x / sp * 0.02, FR.unten, leon.pos.y - FR.vel.y / sp * 0.02), { staerke: clamp(sp / (2.5 * VS), 0, 1), richtung: { x: FR.vel.x / sp * 0.3, z: FR.vel.y / sp * 0.3 } });
       }
@@ -3097,6 +3097,7 @@
       FR.amWasser = null;
       try { fx.tempo && fx.tempo(FR.boden && (sp > 1.75 * VS || FR.dashT > 0) ? 1 : 0); } catch (e) { }
     }
+    return; // Lauf-Staubspur aus (Wunsch: kein Sand hinter Leon beim Rennen)
     FR.staubT -= dt;
     if (!FR.boden || sp < 1.7 * VS || FR.staubT > 0) return;
     FR.staubT = FR.dashT > 0 ? 0.03 : 0.08;
