@@ -1,4 +1,4 @@
-/* LeonCity – Leons Familie in 3D: Mama Yagmur und Hüseyin (Mamas Freund), three.js r128.
+/* LeonCity – Leons Familie in 3D: Mama Yagmur und Hüseyin (Mamas Freund und Leons bester Freund), three.js r128.
  * Gleicher Stil und gleiche Maßstäbe wie LC_MODELLE.person() (weiche Kapseln, Drehkörper, Randlicht,
  * Gesicht als Leinwand-Textur), aber mit eigenem Aussehen. Nur Fabrikfunktionen, kein eigenes Rendern.
  *
