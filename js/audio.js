@@ -513,7 +513,7 @@
       id: "baupower", name: "Bau-Power", emoji: "🏗️", info: "Funky Baustellen-Groove zum Mitwippen",
       bpm: 112, takt: 16, swing16: 0.1, lead: ["pfeife", "blech"], leadVol: 0.15,
       bass: { instr: "synthbass", vol: 0.24, muster: "R..r..O.R..5.o.R" },
-      comp: { instr: "clav", vol: 0.045, muster: "..c..c....c..c.c", pan: 0.3 },
+      comp: { instr: "clav", vol: 0.038, muster: "..c..c....c..c.c", pan: 0.3 },
       drums: { kick: "x.....x...x.....", snare: "....x.......x...", hat: "x.o.x.o.x.o.x.oo" },
       fill: { snare: "....x...o.o.oxox", hat: "x.o.x.o........." },
       teile: {
@@ -545,7 +545,7 @@
     },
     {
       id: "monsterjagd", name: "Monster-Jagd", emoji: "👾", info: "Auf Zehenspitzen hinter dem Sandmonster her",
-      bpm: 126, takt: 16, lead: ["zupf", "glocke"], leadVol: 0.17,
+      bpm: 126, takt: 16, lead: ["zupf", "glocke"], leadVol: 0.21,
       bass: { instr: "zupfbass", vol: 0.26, muster: "R...5...R...5.r." },
       comp: { instr: "orgel", vol: 0.035, muster: "....c.......c...", pan: -0.3 },
       drums: { kick: "x.......x.......", snare: "....o.......o...", bongoT: "x...x...x...x...", bongoH: "..xx..x...xx..x.", tamb: "..x...x...x...x." },
@@ -580,8 +580,8 @@
     },
     {
       id: "karussell", name: "Karussell", emoji: "🎠", info: "Walzer mit Spieluhr und Akkordeon",
-      bpm: 150, takt: 12, lead: ["glocke", "akkordeon"], leadVol: 0.14,
-      bass: { instr: "zupfbass", vol: 0.24, muster: "R...........5..........." },
+      bpm: 150, takt: 12, lead: ["glocke", "akkordeon"], leadVol: 0.2,
+      bass: { instr: "zupfbass", vol: 0.3, muster: "R...........5..........." },
       comp: { instr: "orgel", vol: 0.03, muster: "....c...c...", pan: 0.25 },
       drums: { kick: "o...........", block: "....o...o...", tri: "x" + Array(48).join(".") },
       teile: {

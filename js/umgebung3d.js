@@ -45,7 +45,7 @@
  *      instanceMatrix.needsUpdate, dekoQualitaet nutzt count – beides unterstützt die Gruppe)
  *   3) inselBauen(): statt bodenCanvas/bodenTex/top:
  *        UB = UG.boden({ N, span: B_SPAN(), detail: UGD0 }); scene.add(UB.mesh);
- *      und für den Sandsockel: std({ color: ... }) -> UG.material("sand", { detail: UGD0, kachel: 0.25 })
+ *      (Sandsockel darunter bleibt einfarbig; UG.material("sand", ...) passt für waagrechte Flächen mit Welt-UVs, z. B. Sandscheiben)
  *   4) bodenMalen(welt): ganz am Anfang
  *        if (UB) { UB.malen(welt, { plaetze: [[4.5, N + 0.75, 0.62, "#ffd166"], [...BRUNNEN2(), 0.48, "#2fc4bc"]] }); return; }
  *   5) sperrDeko(welt): statt der Kit-Halbkugeln (duenenInsel = k.bauen(false))
@@ -188,7 +188,9 @@
     const map = T.map.clone(); map.needsUpdate = true; map.repeat.set(k, k);
     const p = { map, roughness: RAU[art] || 0.9, metalness: 0, envMapIntensity: 0.3 };
     if (T.normalMap) { const n = T.normalMap.clone(); n.needsUpdate = true; n.repeat.set(k, k); p.normalMap = n; p.normalScale = new THREE.Vector2(0.8, 0.8); }
-    return new THREE.MeshStandardMaterial(Object.assign(p, opts.params || {}));
+    const m = new THREE.MeshStandardMaterial(Object.assign(p, opts.params || {}));
+    m.onBeforeCompile = sh => nachtEinbauen(sh, 1); m.customProgramCacheKey = () => "lcuNacht";
+    return m;
   }
   // Höhen gepackt als DataTexture (für den Boden-Shader): D1 = asphalt, pflaster, gras, sand; D2 = holz, platten, makro
   const datCache = new Map();
@@ -204,8 +206,8 @@
   // ---------- Verwaltung: Teile für info() ----------
   const TEILE = [];
   function melden(name, obj) { TEILE.push({ name, obj }); obj.userData.lcuTeil = name; return obj; }
-  function info() {
-    const teile = []; let dc = 0, tri = 0;
+  function info(mitMeshes) {
+    const teile = [], detail = mitMeshes ? [] : null; let dc = 0, tri = 0;
     TEILE.forEach(({ name, obj }) => {
       if (!obj.parent && !obj.userData.lcuOhneSzene) return;
       let d = 0, t = 0;
@@ -213,15 +215,21 @@
         if (!m.isMesh || m.visible === false) return;
         const g = m.geometry, n = m.isInstancedMesh ? m.count : 1; if (!n) return;
         const tr = (g.index ? g.index.count : g.attributes.position.count) / 3;
-        d++; t += tr * n;
+        d++; t += tr * n; if (detail) detail.push([m.name || name, n, Math.round(tr), Math.round(tr * n)]);
       });
       teile.push({ name, drawCalls: d, dreiecke: Math.round(t) }); dc += d; tri += t;
     });
-    return { drawCalls: dc, dreiecke: Math.round(tri), teile };
+    return { drawCalls: dc, dreiecke: Math.round(tri), teile, meshes: detail || undefined };
   }
 
-  // ---------- Wind (geteilte Uniforms) ----------
+  // ---------- Wind und Nacht-Aufhellung (geteilte Uniforms) ----------
   const WIND = { zeit: { value: 0 }, staerke: { value: 1 } };
+  const NACHT = { value: 0 };   // 0..1: hebt Boden und Pflanzen nachts sanft an (lavendel), nie dunkel oder schlammig
+  const NACHT_CODE = "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uLcuNachtHell * vec3(0.8, 0.82, 1.0);";
+  function nachtEinbauen(sh, k) {
+    sh.uniforms.uLcuNachtHell = NACHT;
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uLcuNachtHell;").replace("#include <emissivemap_fragment>", NACHT_CODE.replace("uLcuNachtHell *", "uLcuNachtHell * " + k.toFixed(2) + " *"));
+  }
   const WIND_PARS = "uniform float uLcuZeit; uniform float uLcuWind; attribute vec2 aWind;\n";
   function windCode(bieg, flatter) {
     return [
@@ -244,6 +252,7 @@
     m.onBeforeCompile = sh => {
       sh.uniforms.uLcuZeit = WIND.zeit; sh.uniforms.uLcuWind = WIND.staerke;
       sh.vertexShader = WIND_PARS + sh.vertexShader.replace("#include <begin_vertex>", windCode(bieg, flatter));
+      if (m.isMeshStandardMaterial) nachtEinbauen(sh, 1);
     };
     m.customProgramCacheKey = () => key;
     return m;
@@ -447,11 +456,11 @@
   function beetGeo(opts) {
     const st = stufe(opts), key = "beet" + st; let g = geoCache.get(key); if (g) return g;
     const b = new Bau(), r = rng(11), seg = sel(st, [8, 10, 14]);
-    b.geo(new THREE.CylinderGeometry(0.086, 0.078, 0.04, seg, 1, true), mx(0, 0.02, 0), F("#17c4c0"));
+    b.geo(new THREE.CylinderGeometry(0.086, 0.078, 0.04, seg, 1, true), mx(0, 0.02, 0), F("#2fd9d2"));
     b.geo(new THREE.CylinderGeometry(0.09, 0.09, 0.008, seg, 1, false), mx(0, 0.042, 0), F("#ffffff"));
     b.geo(new THREE.SphereGeometry(0.075, seg, sel(st, [3, 4, 5]), 0, TAU, 0, PI / 2), mx(0, 0.044, 0, 1, 0.5, 1), F("#3cc457"), null, p => [0, (p[1] - 0.04) * 8]);
     const nB = sel(st, [5, 8, 12]), pink = ["#ff3f9a", "#ff6fb8", "#ff8fcb", "#e8389a"];
-    for (let i = 0; i < nB; i++) { const a = i / nB * TAU + r() * 0.5, d = 0.025 + r() * 0.035; b.geo(blob(st, i < 3), mx(Math.cos(a) * d, 0.064 + r() * 0.012, Math.sin(a) * d, 0.02 + r() * 0.008, 0.016, 0.02 + r() * 0.008, 0, r() * 3), F(pink[i % 4]), null, () => [0, 1]); }
+    for (let i = 0; i < nB; i++) { const a = i / nB * TAU + r() * 0.5, d = 0.025 + r() * 0.035; b.geo(blob(st, i < 1), mx(Math.cos(a) * d, 0.064 + r() * 0.012, Math.sin(a) * d, 0.02 + r() * 0.008, 0.016, 0.02 + r() * 0.008, 0, r() * 3), F(pink[i % 4]), null, () => [0, 1]); }
     const nS = sel(st, [3, 6, 9]), bunt = ["#ffd84a", "#ffffff", "#ffe066", "#fff6c8"];
     for (let i = 0; i < nS; i++) { const a = i / nS * TAU + 0.3, d = 0.055 + r() * 0.012; b.geo(new THREE.OctahedronGeometry(1, 0), mx(Math.cos(a) * d, 0.058, Math.sin(a) * d, 0.011), F(bunt[i % 4]), null, () => [0, 1]); }
     g = b.fertig(); geoCache.set(key, g); return g;
@@ -461,7 +470,7 @@
     const b = new Bau(), r = rng(23), gr = ["#2fb552", "#45c95e", "#29a84b"];
     const kl = [[0, 0.05, 0, 0.06], [0.035, 0.04, 0.02, 0.045], [-0.03, 0.038, -0.02, 0.045]].slice(0, sel(st, [2, 3, 3]));
     kl.forEach(([x, y, z, s], i) => b.geo(blob(st, true), mx(x, y, z, s, s * 0.85, s), F(gr[i % 3]), null, p => [0, p[1] * 7]));
-    const nB = sel(st, [5, 8, 12]), pink = ["#ff3f9a", "#ff70b9", "#ff9ad0", "#f04fa6", "#ffffff"];
+    const nB = sel(st, [5, 8, 10]), pink = ["#ff3f9a", "#ff70b9", "#ff9ad0", "#f04fa6", "#ffffff"];
     for (let i = 0; i < nB; i++) { const a = r() * TAU, e = 0.2 + r() * 1.0, k = kl[i % kl.length]; const x = k[0] + Math.cos(a) * Math.cos(e) * k[3] * 0.95, y = k[1] + Math.sin(e) * k[3] * 0.82, z = k[2] + Math.sin(a) * Math.cos(e) * k[3] * 0.95; b.geo(new THREE.IcosahedronGeometry(1, 0), mx(x, y, z, 0.016 + r() * 0.008), F(pink[i % 5]), null, () => [0, 1]); }
     g = b.fertig(); geoCache.set(key, g); return g;
   }
@@ -469,9 +478,9 @@
     const key = "hecke" + st; let g = geoCache.get(key); if (g) return g;
     const b = new Bau(), r = rng(29);
     b.geo(new THREE.BoxGeometry(0.12, 0.05, 0.05), mx(0, 0.025, 0), F("#2aab4c"));
-    const nb = sel(st, [2, 3, 4]);
+    const nb = sel(st, [2, 3, 3]);
     for (let i = 0; i < nb; i++) { const x = -0.06 + (i + 0.5) / nb * 0.12; b.geo(blob(st, false), mx(x, 0.05, 0, 0.12 / nb * 0.62, 0.024, 0.03), F(i % 2 ? "#3fc65c" : "#35bb55"), null, () => [0, 0.6]); }
-    const np = sel(st, [1, 2, 4]);
+    const np = sel(st, [1, 2, 3]);
     for (let i = 0; i < np; i++) b.geo(new THREE.IcosahedronGeometry(1, 0), mx(-0.05 + r() * 0.1, 0.066, (r() - 0.5) * 0.03, 0.013), F(i % 2 ? "#ff5fae" : "#ff3f9a"), null, () => [0, 1]);
     g = b.fertig(); geoCache.set(key, g); return g;
   }
@@ -495,13 +504,13 @@
   }
   function blumenGeo(st) {
     const key = "blumen" + st; let g = geoCache.get(key); if (g) return g;
-    const b = new Bau(), r = rng(41), n = sel(st, [3, 4, 6]), farben = ["#ffffff", "#ffd84a", "#ff6fb8", "#ffffff", "#ffe066", "#ff9ad0"];
+    const b = new Bau(), r = rng(41), n = sel(st, [3, 4, 5]), farben = ["#ffffff", "#ffd84a", "#ff6fb8", "#ffffff", "#ffe066", "#ff9ad0"];
     b.geo(new THREE.IcosahedronGeometry(1, 0), mx(0, 0.006, 0, 0.022, 0.01, 0.022), F("#3cc457"));
     for (let i = 0; i < n; i++) {
       const a = i / n * TAU + r() * 0.5, d = 0.004 + r() * 0.012, h = 0.014 + r() * 0.012, x = Math.cos(a) * d, z = Math.sin(a) * d;
-      b.geo(new THREE.CylinderGeometry(0.0012, 0.0016, h, 3, 1, true), mx(x, h / 2, z), F("#3fbf55"), null, () => [0, 0.5]);
+      if (st === 2 && i % 2 === 0) b.geo(new THREE.CylinderGeometry(0.0012, 0.0016, h, 3, 1, true), mx(x, h / 2, z), F("#3fbf55"), null, () => [0, 0.5]);
       b.geo(new THREE.OctahedronGeometry(1, 0), mx(x, h + 0.003, z, 0.0065, 0.004, 0.0065), F(farben[i % 6]), null, () => [0, 1]);
-      if (st === 2) b.geo(new THREE.OctahedronGeometry(1, 0), mx(x, h + 0.0055, z, 0.0022), F("#ffb020"), null, () => [0, 1]);
+      if (st === 2 && i < 2) b.geo(new THREE.OctahedronGeometry(1, 0), mx(x, h + 0.0055, z, 0.0022), F("#ffb020"), null, () => [0, 1]);
     }
     g = b.fertig(); geoCache.set(key, g); return g;
   }
@@ -631,7 +640,8 @@
     opts = opts || {}; const st = stufe(opts), T = texturen(opts).sand;
     const p = { map: T.map, vertexColors: true, roughness: 0.95, metalness: 0, envMapIntensity: 0.3 };
     if (T.normalMap) { p.normalMap = T.normalMap; p.normalScale = new THREE.Vector2(0.9, 0.9); }
-    const mesh = new THREE.Mesh(duenenGeo(felder, st), new THREE.MeshStandardMaterial(p));
+    const dm = new THREE.MeshStandardMaterial(p); dm.onBeforeCompile = sh => nachtEinbauen(sh, 1); dm.customProgramCacheKey = () => "lcuNacht";
+    const mesh = new THREE.Mesh(duenenGeo(felder, st), dm);
     mesh.name = "LC_Duenen"; mesh.receiveShadow = true; mesh.castShadow = st > 0;
     mesh.neu = f => { mesh.geometry.dispose(); mesh.geometry = duenenGeo(f, st); };
     return melden("duenen", mesh);
@@ -675,17 +685,18 @@
     "  float sw = (sin(t * 0.75 + s * 0.32) * 0.5 + 0.5) * 0.075 + 0.025 * lcN(s * 2.7 + t * 0.4);",
     "  float kante = -sw;",
     "  float film = smoothstep(kante - 0.003, kante + 0.012, d) * (1.0 - smoothstep(0.04, 0.42, d));",
-    "  float spitze = (1.0 - smoothstep(0.0, 0.012 + 0.012 * lcN(s * 9.0 + t), abs(d - kante))) * (0.55 + 0.45 * lcN(s * 14.0 - t * 0.6));",
+    "  float spitze = (1.0 - smoothstep(0.0, 0.02 + 0.016 * lcN(s * 9.0 + t), abs(d - kante))) * (0.6 + 0.4 * lcN(s * 14.0 - t * 0.6));",
+    "  float glanz = exp(-abs(d - kante - 0.03) * 14.0) * 0.45;",
     "  float wel = 0.0;",
     "  for (int k = 0; k < 3; k++) { float fk = float(k); float ph = fract(t * 0.1 + fk / 3.0 + 0.08 * lcN(s * 0.6 + fk * 5.0));",
-    "    float pos = mix(0.5, kante + 0.01, ph); float br = 0.01 + 0.018 * ph;",
-    "    float ln = 1.0 - smoothstep(0.0, br, abs(d - pos)); float brk = smoothstep(0.3, 0.7, lcN(s * 5.0 + fk * 13.0 + t * 0.25));",
+    "    float pos = mix(0.34, kante + 0.01, ph) + 0.03 * sin(s * 1.3 + fk * 2.0); float br = 0.014 + 0.026 * ph;",
+    "    float ln = 1.0 - smoothstep(0.0, br, abs(d - pos)); float brk = smoothstep(0.4, 0.75, lcN(s * 3.0 + fk * 13.0 + t * 0.25)) * (0.6 + 0.4 * lcN(s * 17.0 + fk));",
     "    wel += ln * brk * sin(ph * 3.14159); }",
     "  float nass = (1.0 - smoothstep(-0.16, -0.12, d)) * 0.0 + smoothstep(-0.17, -0.1, d) * (1.0 - smoothstep(kante - 0.01, kante + 0.004, d));",
-    "  float schaum = clamp(max(spitze, wel * 0.85), 0.0, 1.0) * (1.0 - smoothstep(0.42, 0.6, d));",
+    "  float schaum = clamp(max(max(spitze, wel * 0.9), glanz), 0.0, 1.0) * (1.0 - smoothstep(0.42, 0.6, d));",
     "  vec3 col = uNass; float a = nass * 0.2;",
     "  col = mix(col, uFilm, film); a = max(a, film * 0.38);",
-    "  col = mix(col, uSchaum, schaum); a = max(a, schaum * 0.92);",
+    "  col = mix(col, uSchaum, schaum); a = max(a, schaum * 0.95);",
     "  col *= mix(vec3(1.0), vec3(0.72, 0.76, 1.0), uNacht); col = mix(col, col * vec3(1.05, 0.95, 0.85), uGold * 0.4);",
     "  gl_FragColor = vec4(col, a);",
     "#include <tonemapping_fragment>",
@@ -695,7 +706,7 @@
   function strand(opts) {
     opts = opts || {}; const st = stufe(opts), N = opts.N || 10;
     const formen = opts.formen || [{ typ: "rundrechteck", x0: -1.2, z0: -1.2, x1: N + 1.2, z1: N + 1.2, r: 1.1 }];
-    const schritt = sel(st, [0.25, 0.15, 0.1]);
+    const schritt = sel(st, [0.3, 0.2, 0.14]);
     const P = [], A = [], I = []; let n = 0;
     formen.forEach(f => {
       const pk = uferPunkte(f, schritt), kreis = f.typ === "kreis";
@@ -705,7 +716,7 @@
         : [[-0.2, 0.004], [-0.06, 0.004], [0.0, faseY(0.0)], [0.09, faseY(0.09)], [0.177, faseY(0.177)], [0.215, faseY(0.215)], [0.26, faseY(0.26)], [0.4, -0.145], [0.62, -0.145], [0.95, -0.145]];
       const o = n, R = reihen.length;
       pk.forEach(([x, z, nx, nz, s]) => { reihen.forEach(([d0, y]) => { P.push(x + nx * d0, y + (opts.hoehe || 0), z + nz * d0); A.push(s, d0 - wl); n++; }); });
-      for (let i = 0; i < pk.length - 1; i++) for (let j = 0; j < R - 1; j++) { const a = o + i * R + j, b = a + 1, c = a + R, d = c + 1; I.push(a, b, c, b, d, c); }
+      for (let i = 0; i < pk.length - 1; i++) for (let j = 0; j < R - 1; j++) { const a = o + i * R + j, b = a + 1, c = a + R, d = c + 1; I.push(a, c, b, b, c, d); }
     });
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("aSD", new THREE.Float32BufferAttribute(A, 2));
@@ -772,7 +783,7 @@
       Object.assign(sh.uniforms, U);
       let fs = sh.fragmentShader.replace("#include <common>", "#include <common>\n" + (st === 2 ? "#define LCU_NORMAL 1\n" : "") + BODEN_PARS);
       fs = fs.replace("#include <map_fragment>", BODEN_MAP).replace("#include <normal_fragment_maps>", BODEN_NORM).replace("#include <roughnessmap_fragment>", BODEN_RAU);
-      sh.fragmentShader = fs;
+      sh.fragmentShader = fs; nachtEinbauen(sh, 1);
     };
     mat.customProgramCacheKey = () => "lcuBoden" + st;
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(span, span), mat);
@@ -801,8 +812,15 @@
       gb.strokeStyle = "rgba(240,184,86,.55)"; gb.lineWidth = 0.14 * P; rr(gb, X(-1.13), X(-1.13), (N + 2.26) * P, (N + 2.26) * P, 1.03 * P); gb.stroke();
       gb.fillStyle = "rgba(255,255,255,.55)"; for (let i = 0; i < 300; i++) { const u = rz() * (N + 2.2) - 1.1, v = rz() * (N + 2.2) - 1.1; if (u > -0.4 && u < N + 0.4 && v > -0.4 && v < N + 0.4) continue; gb.beginPath(); gb.arc(X(u), X(v), 1.6, 0, TAU); gb.fill(); }
       // Holz-Promenade rund um die Insel (Bretter quer zur Laufrichtung)
-      fl(rund(-0.36, -0.36, N + 0.72, N + 0.72, 0.48), "#f7d699", "Hz");
-      fl(rect(-0.36, 0, 0.36, N), "#f7d699", "Hx"); fl(rect(N, 0, 0.36, N), "#f7d699", "Hx");
+      const holzF = "#f2bd7c";
+      fl(rund(-0.36, -0.36, N + 0.72, N + 0.72, 0.48), holzF, "Hz");
+      fl(rect(-0.36, 0, 0.36, N), holzF, "Hx"); fl(rect(N, 0, 0.36, N), holzF, "Hx");
+      // Brett-Fugen auch in der Grundfarbe (aus der Ferne sichtbar): quer zur Laufrichtung, 0,2 m Bretter
+      gb.save(); rr(gb, X(-0.36), X(-0.36), (N + 0.72) * P, (N + 0.72) * P, 0.48 * P); gb.clip();
+      gb.strokeStyle = "rgba(214,146,74,.75)"; gb.lineWidth = Math.max(1.5, 0.005 * P); gb.beginPath();
+      for (let u = -0.36; u < N + 0.36; u += 0.028) { if (u > 0 && u < N) { gb.moveTo(X(u), X(-0.36)); gb.lineTo(X(u), X(0)); gb.moveTo(X(u), X(N)); gb.lineTo(X(u), X(N + 0.36)); } }
+      for (let v = 0; v < N; v += 0.028) { gb.moveTo(X(-0.36), X(v)); gb.lineTo(X(0), X(v)); gb.moveTo(X(N), X(v)); gb.lineTo(X(N + 0.36), X(v)); }
+      gb.stroke(); gb.restore();
       gb.strokeStyle = "#ffffff"; gb.lineWidth = 0.028 * P; rr(gb, X(-0.36), X(-0.36), (N + 0.72) * P, (N + 0.72) * P, 0.48 * P); gb.stroke();
       gb.strokeStyle = "rgba(47,196,188,.85)"; gb.lineWidth = 0.012 * P; rr(gb, X(-0.33), X(-0.33), (N + 0.66) * P, (N + 0.66) * P, 0.45 * P); gb.stroke();
       // Pflaster-Saum an den Feldern
@@ -864,7 +882,11 @@
 
   // ---------- Zeit ----------
   function update(dt, t) { WIND.zeit.value = t; STRAND.zeit.value = t; }
-  function tageszeit(o) { o = o || {}; STRAND.nacht.value = klemme(o.nacht || 0, 0, 1); STRAND.gold.value = klemme(o.gold || 0, 0, 1); }
+  function tageszeit(o) {
+    o = o || {}; const n = klemme(o.nacht || 0, 0, 1);
+    STRAND.nacht.value = n; STRAND.gold.value = klemme(o.gold || 0, 0, 1);
+    NACHT.value = n * (o.nachtHell !== undefined ? o.nachtHell : 0.32);
+  }
   function wind(s) { WIND.staerke.value = klemme(+s || 0, 0, 2); return WIND.staerke.value; }
 
   window.LC_UMGEBUNG = {
