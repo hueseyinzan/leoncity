@@ -803,6 +803,7 @@
     const gb = cb.getContext("2d"), ga = ca.getContext("2d"), gm = cm.getContext("2d"), gl = cal.getContext("2d");
     function malen(welt, ex) {
       ex = ex || {};
+      const gold = ex.thema === "gold";   // Kapitel 2: Goldstrand-Insel – türkise Bauplätze, goldene Promenade
       const sp = (i, j) => i >= 0 && j >= 0 && i < N && j < N && welt.strasse(i, j);
       const gs = (i, j) => !!(welt.gesperrt && welt.gesperrt(i, j));
       gb.setTransform(1, 0, 0, 1, 0, 0); ga.setTransform(MS / S, 0, 0, MS / S, 0, 0); gm.setTransform(MS / S, 0, 0, MS / S, 0, 0); gl.setTransform(256 / S, 0, 0, 256 / S, 0, 0);
@@ -823,12 +824,12 @@
       gb.strokeStyle = "rgba(240,184,86,.55)"; gb.lineWidth = 0.14 * P; rr(gb, X(-1.13), X(-1.13), (N + 2.26) * P, (N + 2.26) * P, 1.03 * P); gb.stroke();
       gb.fillStyle = "rgba(255,255,255,.55)"; for (let i = 0; i < 300; i++) { const u = rz() * (N + 2.2) - 1.1, v = rz() * (N + 2.2) - 1.1; if (u > -0.4 && u < N + 0.4 && v > -0.4 && v < N + 0.4) continue; gb.beginPath(); gb.arc(X(u), X(v), 1.6, 0, TAU); gb.fill(); }
       // Holz-Promenade rund um die Insel (Bretter quer zur Laufrichtung)
-      const holzF = "#f2bd7c";
+      const holzF = gold ? "#ffe08a" : "#f2bd7c";
       fl(rund(-0.36, -0.36, N + 0.72, N + 0.72, 0.48), holzF, "Hz");
       fl(rect(-0.36, 0, 0.36, N), holzF, "Hx"); fl(rect(N, 0, 0.36, N), holzF, "Hx");
       // Brett-Fugen auch in der Grundfarbe (aus der Ferne sichtbar): quer zur Laufrichtung, 0,2 m Bretter
       gb.save(); rr(gb, X(-0.36), X(-0.36), (N + 0.72) * P, (N + 0.72) * P, 0.48 * P); gb.clip();
-      gb.strokeStyle = "rgba(214,146,74,.75)"; gb.lineWidth = Math.max(1.5, 0.005 * P); gb.beginPath();
+      gb.strokeStyle = gold ? "rgba(255,197,49,.8)" : "rgba(214,146,74,.75)"; gb.lineWidth = Math.max(1.5, 0.005 * P); gb.beginPath();
       for (let u = -0.36; u < N + 0.36; u += 0.028) { if (u > 0 && u < N) { gb.moveTo(X(u), X(-0.36)); gb.lineTo(X(u), X(0)); gb.moveTo(X(u), X(N)); gb.lineTo(X(u), X(N + 0.36)); } }
       for (let v = 0; v < N; v += 0.028) { gb.moveTo(X(-0.36), X(v)); gb.lineTo(X(0), X(v)); gb.moveTo(X(N), X(v)); gb.lineTo(X(N + 0.36), X(v)); }
       gb.stroke(); gb.restore();
@@ -879,9 +880,9 @@
           fl(rect(i, j, 1, 1), (i + j) % 2 ? "#fbd98e" : "#fad588", "S");
         } else {
           fl(rect(i, j, 1, 1), "#f8f1e2", "P");
-          fl(rund(i + 0.07, j + 0.07, 0.86, 0.86, 0.1), (i + j) % 2 ? "#fde8b8" : "#fce3ac", "T");
-          gb.strokeStyle = "#2fc4bc"; gb.lineWidth = 0.022 * P; gb.setLineDash([P / 12, P / 14]); rr(gb, X(i + 0.09), X(j + 0.09), 0.82 * P, 0.82 * P, 0.1 * P); gb.stroke(); gb.setLineDash([]);
-          gb.fillStyle = "#2fc4bc"; for (const [cx, cy] of [[0.12, 0.12], [0.88, 0.12], [0.12, 0.88], [0.88, 0.88]]) { gb.beginPath(); gb.arc(x0 + cx * P, y0 + cy * P, 0.03 * P, 0, TAU); gb.fill(); }
+          fl(rund(i + 0.07, j + 0.07, 0.86, 0.86, 0.1), gold ? ((i + j) % 2 ? "#c9f6f1" : "#b9f0ea") : ((i + j) % 2 ? "#fde8b8" : "#fce3ac"), "T");
+          gb.strokeStyle = gold ? "#ffc531" : "#2fc4bc"; gb.lineWidth = 0.022 * P; gb.setLineDash([P / 12, P / 14]); rr(gb, X(i + 0.09), X(j + 0.09), 0.82 * P, 0.82 * P, 0.1 * P); gb.stroke(); gb.setLineDash([]);
+          gb.fillStyle = gold ? "#ffc531" : "#2fc4bc"; for (const [cx, cy] of [[0.12, 0.12], [0.88, 0.12], [0.12, 0.88], [0.88, 0.88]]) { gb.beginPath(); gb.arc(x0 + cx * P, y0 + cy * P, 0.03 * P, 0, TAU); gb.fill(); }
         }
       }
       const r = welt.rand ? welt.rand() : 0;

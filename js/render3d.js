@@ -889,7 +889,7 @@
           r.nachtMats.forEach(m => { if (!nachtMats.includes(m)) nachtMats.push(m); });
           r.mats.forEach(m => { if (!alleMats.includes(m)) { m.userData.env = m.envMapIntensity; alleMats.push(m); } });
           letzteNacht = -1;
-          return { g: r.gruppe, top: r.top, funkel: r.funkel || [], rauch: [], schilder: [] };
+          return { g: r.gruppe, top: r.top, funkel: r.funkel || [], rauch: [], schilder: [], dreh: r.dreh || [] };
         }
       } catch (e) { console.warn("LeonCity 3D Wahrzeichen:", def.modell3d, e); }
     }
@@ -905,7 +905,7 @@
     halter.userData.feld = { x, y };
     const m = modellBauen(def, lvl, x, y);
     halter.add(m.g);
-    const rec = { halter, modell: m.g, top: m.top, funkel: m.funkel, rauch: m.rauch, schilder: m.schilder, bau, lvl, start: 0.05, pop: undefined, defId: def.id };
+    const rec = { halter, modell: m.g, top: m.top, funkel: m.funkel, rauch: m.rauch, schilder: m.schilder, dreh: m.dreh && m.dreh.length ? m.dreh : null, bau, lvl, start: 0.05, pop: undefined, defId: def.id };
     AT.neu = true;
     if (bau) {
       if (lvl > 1) { const vorher = modellBauen(def, lvl - 1); rec.start = clamp(vorher.top / m.top, 0.05, 0.95); vorher.g.traverse(o => o.geometry && o.geometry.dispose()); }
@@ -941,6 +941,7 @@
       if (rec.kran) rec.kran.userData.kopf.rotation.y = Math.sin(tJetzt * 0.7 + x) * 1.3 + 0.4;
       if (Math.abs(k - (rec.letzK || 0)) > 0.04) { rec.letzK = k; schattenNeu = true; }
     } else rec.modell.scale.y = 1;
+    if (rec.dreh && !bau) for (const d of rec.dreh) d.obj.rotation.y = tJetzt * d.v;   // z. B. Karussell (Kapitel 2)
     return iso(x + 0.5, y + 0.5, rec.top * hy + 0.02)[1];
   }
 
@@ -982,7 +983,40 @@
     geo.dispose();
   }
   let turmRec = null;
-  function turmBauen(stufe, bau) {
+  // Kapitel 2: Sonnen-Riesenrad (Modell aus js/wahrzeichen3d.js) – gleiche Datensatz-Form wie der Mega-Turm
+  function radBauen(stufe, bau) {
+    const W3 = window.LC_WAHRZEICHEN3D, halter = new THREE.Group();
+    let r = null;
+    if (W3 && W3.zielBauen) {
+      try {
+        let q = "hoch"; try { if (fx && fx.qualitaet) q = fx.qualitaet(); } catch (e) { }
+        r = W3.zielBauen(stufe, { bau, detail: UQ.an ? "ultra" : q === "niedrig" ? "niedrig" : "hoch", THREE });
+      } catch (e) { console.warn("LeonCity 3D Riesenrad:", e); r = null; }
+    }
+    const blendMats = [];
+    if (r) {
+      halter.add(r.gruppe);
+      // eigene Material-Kopien: nah herangezoomt wird das Rad durchsichtig (wie der Mega-Turm), ohne andere Gebäude zu ändern
+      const kopie = new Map();
+      r.gruppe.traverse(o => {
+        if (!o.material || o.material.transparent) return;
+        let m = kopie.get(o.material);
+        if (!m) { m = o.material.clone(); m.userData = Object.assign({}, o.material.userData); kopie.set(o.material, m); blendMats.push(m); }
+        o.material = m;
+      });
+      const mats = []; r.gruppe.traverse(o => { if (o.material && !mats.includes(o.material)) mats.push(o.material); });
+      mats.forEach(m => { if (m.userData.nachtStark && !nachtMats.includes(m)) nachtMats.push(m); if (!alleMats.includes(m)) { m.userData.env = m.envMapIntensity; alleMats.push(m); } });
+      letzteNacht = -1;
+    }
+    const finale = stufe >= 10, spitze = r ? r.spitze : 0.3;
+    let kran = null;
+    if (!finale) { kran = kranBauen(clamp(spitze * 0.7 + 0.6, 1.4, 3.4)); kran.position.set(-0.42, 0, -0.42); halter.add(kran); }
+    halter.position.set(TURM_F[0] + 0.5, 0, TURM_F[1] + 0.5);
+    halter.userData.feld = { x: TURM_F[0], y: TURM_F[1], turm: true };
+    return { halter, neuG: null, kran, geruest: null, top: Math.max(0.6, spitze), kranTop: spitze, spitze, finale, update: r ? r.update : null, blendMats, alt: [] };
+  }
+  function turmBauen(stufe, bau, art) {
+    if (art === "rad") return radBauen(stufe, bau);
     const { BASIS, KOERPER, NADEL, W0, L0, SXZ, SY } = TB;
     const halter = new THREE.Group(), inner = new THREE.Group();
     inner.scale.set(SXZ, SY, SXZ); inner.rotation.y = -PI / 12;
@@ -1033,16 +1067,17 @@
     return { halter, neuG, kran, geruest, top: Math.max(0.6, finale ? spitze : spitze + 0.1), kranTop: top, spitze, finale };
   }
   let TURM_F = [5, 5];
-  function zeichneTurm(stufe, x, y, t, fortschritt) {
-    if (!scene) return alt.zeichneTurm(stufe, x, y, t, fortschritt);
+  function zeichneTurm(stufe, x, y, t, fortschritt, art) {
+    if (!scene) return alt.zeichneTurm(stufe, x, y, t, fortschritt, art);
     TURM_F = [x, y];
-    const bau = fortschritt != null, sig = stufe + "|" + (bau ? "b" : "f");
+    const bau = fortschritt != null, sig = stufe + "|" + (bau ? "b" : "f") + "|" + (art || "turm");
     if (!turmRec || turmRec.sig !== sig) {
-      if (turmRec) { stadtGruppe.remove(turmRec.halter); const i = pickListe.indexOf(turmRec.halter); if (i >= 0) pickListe.splice(i, 1); turmRec.halter.traverse(o => { if (o.geometry && o.geometry !== G.box) o.geometry.dispose(); }); }
-      turmRec = turmBauen(stufe, bau); turmRec.sig = sig; stadtGruppe.add(turmRec.halter); pickListe.push(turmRec.halter); schattenNeu = true;
+      if (turmRec) { stadtGruppe.remove(turmRec.halter); const i = pickListe.indexOf(turmRec.halter); if (i >= 0) pickListe.splice(i, 1); turmRec.halter.traverse(o => { if (o.geometry && o.geometry !== G.box) o.geometry.dispose(); }); if (turmRec.blendMats) turmRec.blendMats.forEach(m => { const a = alleMats.indexOf(m); if (a >= 0) alleMats.splice(a, 1); const b = nachtMats.indexOf(m); if (b >= 0) nachtMats.splice(b, 1); }); }
+      turmRec = turmBauen(stufe, bau, art); turmRec.sig = sig; stadtGruppe.add(turmRec.halter); pickListe.push(turmRec.halter); schattenNeu = true;
       if (bau && frame > 2) leonZiel(x, y);
     }
     turmRec.used = frame;
+    if (turmRec.update) turmRec.update(tJetzt);
     if (turmRec.kran) turmRec.kran.userData.kopf.rotation.y = tJetzt * (bau ? 0.6 : 0.15);
     M.goldNeu.emissiveIntensity = bau ? 0.25 + 0.25 * Math.sin(tJetzt * 5) : 0.06 + nacht * 0.25;
     if (turmRec.geruest) turmRec.geruest.position.y = turmRec.spitze - 0.25 + (bau ? (fortschritt || 0) * 0.1 : 0);
@@ -1056,14 +1091,16 @@
     if (!turmRec) return;
     let soll = 1;
     if (zoom > 1.35 && turmRec.spitze > 2.2) {
-      const [tx, ty] = iso(TURM_F[0] + 0.5, TURM_F[1] + 0.5, 0.5);
-      if (tx > -W * 0.1 && tx < W * 1.1 && ty > 0 && ty < H * 1.15) soll = 0.38;
+      for (const h of turmRec.blendMats ? [0.5, turmRec.spitze * 0.55] : [0.5]) {   // Riesenrad: auch die Radmitte prüfen (das Rad ist breit)
+        const [tx, ty] = iso(TURM_F[0] + 0.5, TURM_F[1] + 0.5, h);
+        if (tx > -W * 0.1 && tx < W * 1.1 && ty > 0 && ty < H * 1.15) soll = 0.38;
+      }
     }
     let neu = turmAlpha + (soll - turmAlpha) * Math.min(1, dt * 6);
     if (Math.abs(neu - soll) < 0.01) neu = soll;
-    if (neu === turmAlpha) return;
-    turmAlpha = neu;
-    [M.goldFass, M.goldDeck, M.goldNeu].forEach(m => {
+    if (neu === turmAlpha && turmRec.alphaAn === turmAlpha) return;
+    turmAlpha = neu; turmRec.alphaAn = neu;
+    (turmRec.blendMats || [M.goldFass, M.goldDeck, M.goldNeu]).forEach(m => {
       const tr = turmAlpha < 1;
       if (m.transparent !== tr) { m.transparent = tr; m.depthWrite = !tr; m.needsUpdate = true; }
       m.opacity = turmAlpha;
@@ -1328,7 +1365,7 @@
     top.rotation.x = -PI / 2; top.position.set(N / 2, 0.0, N / 2); top.receiveShadow = true; scene.add(top);
   }
   function bodenMalen(welt) {
-    if (UB) { UB.malen(welt, { plaetze: [[4.5, N + 0.75, 0.62, "#ffd166"], [...BRUNNEN2(), 0.48, "#2fc4bc"]] }); return; }
+    if (UB) { UB.malen(welt, { plaetze: [[4.5, N + 0.75, 0.62, "#ffd166"], [...BRUNNEN2(), 0.48, "#2fc4bc"]], thema: welt.ort }); return; }
     const g = bodenCanvas.getContext("2d"), S = 2048, P = S / B_SPAN(), O = 1.6, X = u => (u + O) * P;
     const sp = (i, j) => i >= 0 && j >= 0 && i < N && j < N && welt.strasse(i, j);
     const gs = (i, j) => welt.gesperrt && welt.gesperrt(i, j);
@@ -2572,7 +2609,7 @@
     // Konsolen-Look aus js/effekte3d.js: Bloom, Shader-Himmel, animiertes Wasser, Material-Aufwertung, Partikel
     if (window.LC_EFFEKTE) {
       try {
-        fx = LC_EFFEKTE.init({ renderer, scene, camera, qualitaet: "auto", partikelSkala: 0.3 });
+        fx = LC_EFFEKTE.init({ renderer, scene, camera, qualitaet: NIEDRIG_URL ? "niedrig" : "auto", partikelSkala: 0.3 });
         fx.himmel();
         ks(leon.obj, 0.045);   // Kontaktschatten im echten Maßstab (vor aufwerten, das sonst mindestens 0,12 nimmt)
         fx.wasser(fx.findeWasser(), { ufer: { groesse: 80, mitte: [N / 2, N / 2] } });
@@ -2611,11 +2648,14 @@
   // Ultra: Fassaden mit Tiefe (Lisenen, Gesimse, Geländer), Dachgärten mit Pools, goldene Env-Map, weiche Sonnen-Schatten
   // (2048, PCFSoft, jedes Bild neu, auch für Figuren und Autos), mehr Verkehr und Leute, Pixeldichte bis 2.
   // Fällt die Bildrate unter 45 fps, geht es von selbst eine Stufe zurück. Effekte laufen über die LC_EFFEKTE-Qualitäts-API.
+  // Test/Notfall: ?niedrig=1 startet fest auf der niedrigen Qualitätsstufe (kein Ultra)
+  const NIEDRIG_URL = (() => { try { return new URLSearchParams(location.search).get("niedrig") === "1"; } catch (e) { return false; } })();
   const UQ = { an: false, init: false, faehig: null, fest: false, langsam: 0, fenster: 0, fxUltra: false, envNormal: null, envGold: null, gpu: "", grund: "", zurueck: 0 };
   function ultraFaehig() {
     if (UQ.faehig !== null) return UQ.faehig;
     let f = false;
     try {
+      if (NIEDRIG_URL) { UQ.grund = "url niedrig"; return UQ.faehig = false; }
       const q = new URLSearchParams(location.search).get("ultra");
       if (q === "1" || q === "0") { UQ.grund = "url"; return UQ.faehig = q === "1"; }
       if (!renderer || !renderer.capabilities.isWebGL2) { UQ.grund = "kein WebGL2"; return UQ.faehig = false; }
@@ -3940,7 +3980,7 @@
     // Boden (nur bei Änderung neu malen)
     let maske = "";
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) maske += welt.strasse(i, j) ? "s" : welt.gesperrt && welt.gesperrt(i, j) ? "g" : ".";
-    const key = maske + (welt.rand ? welt.rand() : 0);
+    const key = maske + (welt.rand ? welt.rand() : 0) + (welt.ort || "");
     if (key !== bodenKey) { bodenKey = key; bodenMalen(welt); sperrDeko(welt); schattenNeu = true; }
     tageszeit(t, extras);
     // Gebäude & Turm
@@ -3956,6 +3996,7 @@
       }
     });
     for (const [id, rec] of geb) if (rec.used !== frame) { entsorgen(rec); geb.delete(id); schattenNeu = true; }
+    if (turmRec && turmRec.halter.visible !== (turmRec.used === frame)) { turmRec.halter.visible = turmRec.used === frame; schattenNeu = true; }
     if (AT.neu) schilderBauen();
     inselLeben(extras, dt, t);
     if (FR.an) fahrzeugeUpdate(dt);

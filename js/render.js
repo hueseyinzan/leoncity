@@ -865,7 +865,32 @@
     else mtGeruest(C, Math.max(0, zCut - T * 0.66), zCut + T * 0.22, zCut / C.H - 0.002);
     return minY;
   }
-  function zeichneTurm(stufe, x, y, t, fortschritt) {
+  // Kapitel 2: Sonnen-Riesenrad in 2D (einfach, aber bunt). Stufen wie in js/wahrzeichen3d.js
+  function zeichneRad(stufe, x, y, t, fortschritt) {
+    const T = th(), [px, py] = iso(x + 0.5, y + 0.5), s = T / 25;
+    stufe = Math.max(0, Math.min(10, stufe | 0));
+    const bau = fortschritt !== null && fortschritt !== undefined && stufe < 10, zeig = i => i <= stufe || (bau && i === stufe + 1);
+    const HA = T * 5.2, R = T * 4.3, ax = px, ay = py - HA;
+    minY = py - T;
+    ell(px, py, tw() * 0.5, th() * 0.5, "rgba(70,80,170,.12)");
+    if (stufe === 0 && !bau) { ell(px, py, tw() * 0.36, th() * 0.36, "#f3eee4"); ctx.fillStyle = "#ffc531"; ctx.font = `700 ${Math.max(8, 10 * s)}px Fredoka, system-ui`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("RIESENRAD", px, py - T * 0.4); topNote(py - T * 0.6); }
+    const geist = i => bau && i === stufe + 1 ? 0.4 + 0.2 * Math.sin(t * 5) : 1;
+    if (zeig(1)) { ctx.globalAlpha = geist(1); ell(px, py, tw() * 0.42, th() * 0.42, "#ffffff"); ell(px, py, tw() * 0.36, th() * 0.36, "#ffd166"); ctx.globalAlpha = 1; }
+    if (zeig(2)) { ctx.globalAlpha = geist(2); ctx.lineCap = "round"; [[-1, "#ffffff"], [1, "#ffffff"]].forEach(([d, c]) => linie([px + d * T * 1.1, py], [ax, ay], c, Math.max(2, 4 * s))); linie([px - T * 0.6, py - HA * 0.45], [px + T * 0.6, py - HA * 0.45], "#ffc531", Math.max(1, 2 * s)); ctx.globalAlpha = 1; }
+    const w = stufe >= 5 ? t * 0.12 : 0;
+    if (zeig(4)) { ctx.globalAlpha = geist(4); ctx.strokeStyle = "#ffc531"; ctx.lineWidth = Math.max(2, 4 * s); ctx.beginPath(); ctx.arc(ax, ay, R, 0, TAU); ctx.stroke(); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = Math.max(1, 2 * s); ctx.beginPath(); ctx.arc(ax, ay, R * 0.82, 0, TAU); ctx.stroke(); topNote(ay - R); ctx.globalAlpha = 1; }
+    if (zeig(5)) { ctx.globalAlpha = geist(5); for (let i = 0; i < 16; i++) { const a = i / 16 * TAU + w; linie([ax, ay], [ax + Math.cos(a) * R, ay + Math.sin(a) * R], i % 2 ? "#ffffff" : "#ffe58a", Math.max(1, 1.5 * s)); } ctx.globalAlpha = 1; }
+    if (zeig(8) && stufe >= 8) for (let i = 0; i < 32; i++) { const a = (i + 0.5) / 32 * TAU + w; ell(ax + Math.cos(a) * R, ay + Math.sin(a) * R, 1.6 * s + 1, 1.6 * s + 1, nacht > 0.3 && (i + Math.floor(t * 3)) % 3 ? "#fff6c9" : "#ffe38a"); }
+    const nG = stufe >= 7 ? 16 : stufe >= 6 ? 8 : 0, farben = ["#ff7fb0", "#4fe0d8", "#ffd84a", "#b48cff", "#7fd6ff", "#5fd36b", "#ff9f43", "#ffffff"];
+    for (let i = 0; i < nG; i++) { const a = i / nG * TAU + w, gx = ax + Math.cos(a) * R, gy = ay + Math.sin(a) * R; linie([gx, gy], [gx, gy + T * 0.35], "#ffc531", Math.max(1, s)); ctx.fillStyle = stufe >= 9 && i === 0 ? "#ffe58a" : farben[i % 8]; ctx.beginPath(); ctx.roundRect(gx - T * 0.32, gy + T * 0.3, T * 0.64, T * 0.55, T * 0.12); ctx.fill(); ctx.fillStyle = "#ffc531"; ctx.fillRect(gx - T * 0.36, gy + T * 0.26, T * 0.72, T * 0.1); topNote(gy); }
+    if (zeig(3)) { ctx.globalAlpha = geist(3); ell(ax, ay, T * 0.95, T * 0.95, "#ffd84a"); ell(ax - T * 0.3, ay - T * 0.15, T * 0.1, T * 0.14, "#2b2550"); ell(ax + T * 0.3, ay - T * 0.15, T * 0.1, T * 0.14, "#2b2550"); ctx.strokeStyle = "#ff5d8f"; ctx.lineWidth = Math.max(1, 2 * s); ctx.beginPath(); ctx.arc(ax, ay + T * 0.05, T * 0.38, 0.2, PI - 0.2); ctx.stroke(); ctx.globalAlpha = 1; }
+    if (zeig(9) && stufe >= 9) { ctx.save(); ctx.translate(ax, ay); ctx.rotate(w); funkel(0, 0, T * 1.2, 1); ctx.restore(); }
+    if (stufe >= 10) { glitzer(ax, ay, R * 0.9, t, 11, 6); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.5; lichtFleck(ax, ay - R, T * 1.2); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; }
+    else { const [kx, ky] = iso(x + 0.15, y + 0.15); topNote(dachKran(kx, ky, t, 1.2)); }
+    return minY;
+  }
+  function zeichneTurm(stufe, x, y, t, fortschritt, art) {
+    if (art === "rad") return zeichneRad(stufe, x, y, t, fortschritt);
     const T = th(), cx = x + 0.5, cy = y + 0.5, [px, py] = iso(cx, cy), GZ = T * 0.05;
     stufe = Math.max(0, Math.min(10, stufe | 0));
     let top;

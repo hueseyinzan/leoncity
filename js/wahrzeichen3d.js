@@ -133,7 +133,7 @@
     constructor(detail) {
       this.D = detail === "ultra" ? 2 : detail === "niedrig" ? 0 : 1;
       this.seg = [8, 14, 22][this.D];
-      this.slots = new Map(); this.top = 0; this.funkel = []; this.objekte = []; this.G = geos();
+      this.slots = new Map(); this.top = 0; this.funkel = []; this.objekte = []; this.dreh = []; this.G = geos();
     }
     geo(m, geo, matrix) {
       const g = geo.index ? geo.toNonIndexed() : geo.clone();
@@ -864,6 +864,384 @@
     k.geo(MM.fenster(), k.G.box, mx(x - Math.cos(ry) * 0.008, y + 0.024, z + Math.sin(ry) * 0.008, 0.041, 0.008, 0.029, 0, ry));
   }
 
+  // =====================================================================
+  // Kapitel 2 – Goldstrand-Insel: Eisdiele, Karussell, Aquarium, Wasserpark, Achterbahn, Raketen-Startplatz
+  // und das Sonnen-Riesenrad (zielBauen). Hell, bunt, Türkis und Gold – kein Braun.
+  // =====================================================================
+  const REGENBOGEN = ["#ff5d8f", "#ff9f43", "#ffd84a", "#5fd36b", "#4fe0d8", "#7fb5ff", "#b48cff"];
+  const kindKit = k => new Kit(["niedrig", "hoch", "ultra"][k.D]);
+  // Röhre (Zylinder) von Punkt a nach Punkt b
+  function rohr(k, m, ax, ay, az, bx, by, bz, r, seg) {
+    const d = new T3.Vector3(bx - ax, by - ay, bz - az), L = d.length();
+    if (L < 1e-5) return k;
+    const q = new T3.Quaternion().setFromUnitVectors(new T3.Vector3(0, 1, 0), d.multiplyScalar(1 / L));
+    return k.geo(m, k.G.zyl(seg || (k.D ? 8 : 6)), new T3.Matrix4().compose(new T3.Vector3(ax, ay, az), q, new T3.Vector3(r, L, r)));
+  }
+  // Fünfzackiger Stern (flach, steht senkrecht, Vorderseite +z)
+  const sternG = () => gc("stern5", () => {
+    const sh = new T3.Shape();
+    for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.42 : 1, a = PI / 2 + i * PI / 5; if (i) sh.lineTo(Math.cos(a) * r, Math.sin(a) * r); else sh.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+    const g = new T3.ExtrudeGeometry(sh, { depth: 0.25, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.06, bevelSegments: 1 });
+    g.translate(0, 0, -0.125); return g;
+  });
+  function sonnenschirm(k, x, z, h, farbe) {
+    k.zyl(MM.weiss(), 0.005, h, x, 0.04, z, 6);
+    k.kegel(F(farbe), 0.085, 0.035, x, 0.04 + h - 0.01, z, k.D ? 10 : 6);
+    k.zyl(MM.weiss(), 0.04, 0.006, x, 0.06, z, 10);
+  }
+
+  // ---------- Regenbogen-Eisdiele: Kiosk mit Regenbogen-Markise und Riesen-Waffel auf dem Dach ----------
+  function eisdiele(k, def, lvl) {
+    const D = k.D, H = 0.2 + 0.025 * (lvl - 1), y0 = 0.04, w = 0.5, d = 0.4, x0 = -0.1, z0 = -0.12;
+    sockel(k, "#fff0f7");
+    for (let i = 0; i < 4; i++) k.box(F(i % 2 ? "#ffffff" : "#ffd1e6"), 0.1, 0.006, 0.1, 0.3 - (i % 2) * 0.1, 0.04, 0.28 + Math.floor(i / 2) * 0.1);   // Kachel-Terrasse
+    k.box(MM.weiss(), w, H, d, x0, y0, z0);
+    k.box(F("#ff9ec4"), w + 0.02, 0.035, d + 0.02, x0, y0, z0);
+    k.box(MM.fenster(), w * 0.72, H * 0.42, 0.01, x0, y0 + H * 0.4, z0 + d / 2 + 0.002);
+    k.box(F("#ffd84a"), w * 0.8, 0.02, 0.07, x0, y0 + H * 0.36, z0 + d / 2 + 0.03);
+    k.box(MM.fenster(), 0.01, H * 0.42, d * 0.6, x0 + w / 2 + 0.002, y0 + H * 0.4, z0);
+    // Regenbogen-Markise vorne (schräg)
+    const n = 7, sb = w / n;
+    for (let i = 0; i < n; i++) k.box(FG(REGENBOGEN[i]), sb, 0.012, 0.15, x0 - w / 2 + sb / 2 + i * sb, y0 + H - 0.03, z0 + d / 2 + 0.065, 0, 0.35);
+    if (D >= 1) for (let i = 0; i < n; i++) k.kugel(F(REGENBOGEN[i]), 0.012, x0 - w / 2 + sb / 2 + i * sb, y0 + H - 0.075, z0 + d / 2 + 0.135, 1, 1, 6);
+    // Dach mit Rand
+    const yd = y0 + H;
+    k.box(F("#ffd1e6"), w + 0.04, 0.025, d + 0.04, x0, yd, z0);
+    k.box(MM.weiss(), w + 0.04, 0.03, 0.02, x0, yd + 0.025, z0 + d / 2 + 0.01);
+    k.schild("Eis", "#ff7fb0", x0 + 0.12, yd + 0.03, z0 + d / 2 + 0.025, 0.16, 0);
+    // Riesen-Waffel mit Kugeln (wächst mit der Stufe)
+    const s = 0.8 + lvl * 0.1, wx = x0 - 0.08, wz = z0 - 0.04, hk = 0.22 * s, yk = yd + 0.025 + hk;
+    k.kegel(F("#ffd27a"), 0.08 * s, hk, wx, yk, wz, D ? 14 : 8, PI);
+    if (D >= 1) for (let i = 0; i < 3; i++) k.torus(F("#ffe7a3"), 0.075 * s * (1 - (i + 1) * 0.24), 0.006, wx, yk - hk * (i + 1) * 0.24, wz, PI / 2, 0, 0, 12);
+    const sorten = ["#ff9ec4", "#8ff0c8", "#fff3a0", "#b48cff", "#7fd6ff"], nk = Math.min(5, 1 + Math.ceil(lvl / 2));
+    let yy = yk + 0.04 * s;
+    for (let i = 0; i < nk; i++) { const r = 0.075 * s * (1 - i * 0.08); k.kugel(F(sorten[i]), r, wx, yy, wz, 0.85); if (D >= 1) k.kugel(F(sorten[i]), r * 0.35, wx + r * 0.7, yy - r * 0.55, wz + r * 0.4, 1, 1, 8); yy += r * 1.35; }
+    k.kugel(FG("#ff3b6b"), 0.022 * s, wx, yy - 0.01, wz);
+    k.zyl(F("#5fd36b"), 0.003, 0.03, wx + 0.005, yy + 0.008, wz, 4);
+    if (D >= 1) for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; k.box(F(REGENBOGEN[i % 7]), 0.012, 0.004, 0.004, wx + Math.cos(a) * 0.05 * s, yy - 0.05 * s, wz + Math.sin(a) * 0.05 * s, a); }
+    k.funkel.push([wx, yy + 0.03, wz]);
+    // Tische mit Sonnenschirmen
+    const tische = [[0.3, 0.3], [0.32, 0.05], [0.08, 0.36]].slice(0, D ? 1 + (lvl >= 3) + (lvl >= 5) : 1);
+    tische.forEach(([tx, tz], i) => {
+      k.zyl(MM.weiss(), 0.04, 0.005, tx, 0.1, tz, 10); k.zyl(MM.weiss(), 0.005, 0.06, tx, 0.04, tz, 6);
+      sonnenschirm(k, tx, tz, 0.2, ["#ff7fb0", "#4fe0d8", "#ffd84a"][i]);
+      if (D >= 1) for (const sx of [-1, 1]) k.zyl(F("#ffd1e6"), 0.016, 0.04, tx + sx * 0.06, 0.04, tz, 8);
+    });
+  }
+
+  // ---------- Pferdchen-Karussell: drehendes Dach mit Pferdchen, Delfinen und einem Kamel ----------
+  function karussell(k, def, lvl) {
+    const D = k.D, R = 0.36 + 0.015 * lvl;
+    sockel(k, "#e8fbff");
+    k.zyl(MM.weiss(), R + 0.05, 0.05, 0, 0.04, 0, 28);
+    k.zyl(MM.tuerkis(), R + 0.06, 0.016, 0, 0.065, 0, 28);
+    k.box(F("#ffffff"), 0.14, 0.025, 0.08, 0, 0.04, R + 0.07, PI / 4 * 0);   // Stufe vorne
+    const kd = kindKit(k), yP = 0.09, hS = 0.26 + 0.02 * lvl, yR = yP + hS;
+    kd.zyl(F("#ff9ec4"), R, 0.02, 0, yP, 0, 28);
+    kd.zyl(F("#ffffff"), R + 0.005, 0.008, 0, yP + 0.02, 0, 28);
+    kd.zyl(MM.gold(), 0.035, hS, 0, yP, 0, 12);
+    kd.zyl(F("#7fd6ff"), 0.1, hS * 0.55, 0, yP + hS * 0.3, 0, 12);
+    if (D >= 1) for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; kd.box(MM.fenster(), 0.04, hS * 0.4, 0.006, Math.cos(a) * 0.101, yP + hS * 0.35, Math.sin(a) * 0.101, -a + PI / 2); }
+    // Dach: Kegel, Volant-Rand mit Bögen, goldene Spitze
+    kd.zyl(F("#ffd84a"), R + 0.03, 0.045, 0, yR, 0, 28);
+    kd.kegel(FG("#ff5d8f"), R + 0.05, 0.16 + 0.01 * lvl, 0, yR + 0.045, 0, D ? 20 : 10);
+    const nv = [10, 16, 20][D];
+    for (let i = 0; i < nv; i++) { const a = i / nv * TAU; kd.halb(F(i % 2 ? "#ffffff" : "#4fe0d8"), 0.04, Math.cos(a) * (R + 0.03), yR - 0.02, Math.sin(a) * (R + 0.03), 0.8, 8); }
+    if (D >= 1) for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; kd.box(F("#ffffff"), 0.015, 0.006, R * 0.95, Math.cos(a) * R * 0.47, yR + 0.045 + 0.08, Math.sin(a) * R * 0.47, -a, -0.42); }
+    const ySp = yR + 0.045 + 0.16 + 0.01 * lvl;
+    kd.zyl(MM.gold(), 0.006, 0.07, 0, ySp - 0.01, 0, 6); kd.kugel(MM.gold(), 0.022, 0, ySp + 0.06, 0);
+    kd.box(F("#4fe0d8"), 0.06, 0.035, 0.004, 0.03, ySp + 0.02, 0);
+    if (D >= 1) for (let i = 0; i < nv; i++) { const a = (i + 0.5) / nv * TAU; kd.kugel(MM.birne(), 0.008, Math.cos(a) * (R + 0.035), yR + 0.022, Math.sin(a) * (R + 0.035), 1, 1, 6); }
+    // Figuren auf goldenen Stangen
+    const nf = D ? Math.min(9, 4 + lvl) : 4, rf = R * 0.72;
+    for (let i = 0; i < nf; i++) {
+      const a = i / nf * TAU, x = Math.cos(a) * rf, z = Math.sin(a) * rf, ry = -a - PI / 2, tx = -Math.sin(a), tz = Math.cos(a);
+      const y = yP + 0.1 + 0.03 * Math.sin(i * 2.1), art = i % 3;
+      kd.zyl(MM.goldHell(), 0.005, hS, x, yP, z, 6);
+      if (art === 0) {   // Pferdchen
+        const c = ["#ffffff", "#ffd1e6", "#e6dcff"][i % 3];
+        kd.ellip(F(c), 0.045, 0.024, 0.02, x, y, z, 0, ry, 0, 10);
+        kd.ellip(F(c), 0.016, 0.03, 0.014, x + tx * 0.04, y + 0.03, z + tz * 0.04, 0, ry, -0.5, 8);
+        kd.ellip(F(c), 0.02, 0.012, 0.011, x + tx * 0.058, y + 0.055, z + tz * 0.058, 0, ry, 0, 8);
+        kd.ellip(F("#ff5d8f"), 0.012, 0.022, 0.006, x + tx * 0.03, y + 0.045, z + tz * 0.03, 0, ry, -0.3, 6);   // Mähne
+        for (const s of [-1, 1]) kd.box(F(c), 0.008, 0.05, 0.008, x + tx * 0.028 * s, y - 0.035, z + tz * 0.028 * s, ry, 0, s * 0.3);
+        kd.box(F("#ffd84a"), 0.03, 0.006, 0.024, x, y + 0.023, z, ry);   // Sattel
+      } else if (art === 1) {   // Delfin
+        kd.ellip(FG("#4fe0d8"), 0.05, 0.02, 0.02, x, y + 0.01, z, 0, ry, 0.25, 10);
+        kd.kegel(FG("#4fe0d8"), 0.01, 0.03, x + tx * 0.05, y + 0.03, z + tz * 0.05, 6, 0, -PI / 2);
+        kd.ellip(FG("#16b5b0"), 0.02, 0.006, 0.018, x - tx * 0.05, y - 0.005, z - tz * 0.05, 0, ry, 0, 6);
+        kd.kegel(FG("#16b5b0"), 0.012, 0.022, x, y + 0.026, z, 5);
+      } else {   // Kamel (goldgelb)
+        kd.ellip(F("#ffd27a"), 0.045, 0.022, 0.02, x, y, z, 0, ry, 0, 10);
+        kd.kugel(F("#ffe7a3"), 0.02, x + tx * 0.01, y + 0.025, z + tz * 0.01, 1, 1, 8);
+        kd.ellip(F("#ffd27a"), 0.01, 0.03, 0.01, x + tx * 0.045, y + 0.03, z + tz * 0.045, 0, ry, -0.4, 6);
+        kd.ellip(F("#ffd27a"), 0.016, 0.01, 0.01, x + tx * 0.06, y + 0.058, z + tz * 0.06, 0, ry, 0, 6);
+        kd.box(F("#ff5d8f"), 0.026, 0.006, 0.026, x - tx * 0.012, y + 0.02, z - tz * 0.012, ry);
+      }
+    }
+    const g = kd.bauen(); k.objekte.push(g); k.dreh.push({ obj: g, v: 0.55 });
+    k.top = Math.max(k.top, ySp + 0.08);
+    k.funkel.push([0, ySp + 0.08, 0]);
+    // Kassenhäuschen und Fähnchen
+    k.box(F("#ffffff"), 0.1, 0.12, 0.08, 0.36, 0.04, 0.36); k.dach(FG("#ffd84a"), 0.13, 0.06, 0.11, 0.36, 0.16, 0.36);
+    if (D >= 1) for (const [fx, fz] of [[-0.42, 0.42], [0.42, -0.42]]) { k.zyl(MM.weiss(), 0.004, 0.3, fx, 0.04, fz, 6); k.box(F("#ff7fb0"), 0.06, 0.035, 0.003, fx + 0.03, 0.3, fz); }
+  }
+
+  // ---------- Glitzer-Aquarium: gläserne Kuppel voller Fische, Wal-Figur obendrauf ----------
+  function fisch(k, x, y, z, ry, s, farbe) {
+    k.ellip(FG(farbe), 0.03 * s, 0.018 * s, 0.01 * s, x, y, z, 0, ry, 0, 8);
+    k.kegel(FG(farbe), 0.012 * s, 0.02 * s, x - Math.cos(ry) * 0.035 * s, y, z + Math.sin(ry) * 0.035 * s, 5, 0, PI / 2);
+  }
+  function aquarium(k, def, lvl) {
+    const D = k.D, s = 0.85 + lvl * 0.06, R = 0.36 * s, yb = 0.12;
+    sockel(k, "#e8fbff");
+    k.zyl(MM.weiss(), R + 0.04, yb - 0.04, 0, 0.04, 0, 28);
+    k.zyl(MM.tuerkis(), R + 0.05, 0.02, 0, yb - 0.01, 0, 28);
+    k.zyl(F("#ffe2a3"), R * 0.96, 0.012, 0, yb, 0, 24);   // Sandboden innen
+    k.halb(MM.flach(), R * 0.94, 0, yb + 0.01, 0, 0.9, D ? 22 : 12);
+    // Fische, Korallen, Seegras
+    const farben = ["#ff9f43", "#ff5d8f", "#ffd84a", "#7fb5ff", "#b48cff", "#5fd36b"], nf = [4, 8, 12][D];
+    for (let i = 0; i < nf; i++) { const a = i * 2.4, r = R * (0.25 + (i % 3) * 0.2); fisch(k, Math.cos(a) * r, yb + 0.06 + (i % 4) * 0.05 * s, Math.sin(a) * r, a + PI / 2, s, farben[i % farben.length]); }
+    if (D >= 1) for (let i = 0; i < 6; i++) { const a = i * 1.1 + 0.4, r = R * 0.6; k.kegel(F(i % 2 ? "#5fd36b" : "#8ff07a"), 0.012, 0.09 + (i % 3) * 0.03, Math.cos(a) * r, yb + 0.012, Math.sin(a) * r, 5); }
+    for (let i = 0; i < 4; i++) { const a = i * 1.7 + 1, r = R * 0.45; k.kugel(F(["#ff7fb0", "#ffb0d0", "#ff9f43", "#c98bff"][i]), 0.025, Math.cos(a) * r, yb + 0.02, Math.sin(a) * r, 0.8); }
+    // Rochen
+    k.ellip(FG("#7fd6ff"), 0.05 * s, 0.006, 0.035 * s, -R * 0.2, yb + 0.16 * s, R * 0.1, 0, 0.6, 0.15, 10);
+    // Glaskuppel mit goldenen Bögen
+    k.halb(MM.glas(), R, 0, yb, 0, 1, D ? 24 : 14);
+    const nb = D ? 4 : 2;
+    for (let i = 0; i < nb; i++) k.geo(MM.gold(), k.G.bogen(D ? 24 : 14, 0.02, PI), mx(0, yb, 0, R * 1.005, R * 1.005, R * 1.005, 0, i / nb * PI, 0));
+    k.torus(MM.goldHell(), R, 0.008, 0, yb + 0.005, 0, PI / 2, 0, 0, 28);
+    // Eingang vorne rechts (zur Kamera)
+    const ea = PI / 4, ex = Math.sin(ea) * (R + 0.02), ez = Math.cos(ea) * (R + 0.02);
+    k.box(MM.weiss(), 0.16, 0.14, 0.06, ex, 0.04, ez, ea);
+    k.box(MM.fenster(), 0.08, 0.09, 0.008, ex + Math.sin(ea) * 0.031, 0.04, ez + Math.cos(ea) * 0.031, ea);
+    k.geo(MM.tuerkis(), k.G.bogen(12, 0.15, PI), mx(ex + Math.sin(ea) * 0.03, 0.18, ez + Math.cos(ea) * 0.03, 0.08, 0.06, 0.08, 0, ea, 0));
+    k.schild("Aquarium", "#16b5b0", ex + Math.sin(ea) * 0.035, 0.2, ez + Math.cos(ea) * 0.035, 0.26, ea);
+    // Wal auf der Kuppel (ab Stufe 3), Wasserfontäne
+    const yt = yb + R;
+    if (lvl >= 3) {
+      k.ellip(FG("#4fa8ff"), 0.1 * s, 0.05 * s, 0.055 * s, 0, yt + 0.035 * s, 0, 0, PI / 4, 0, 12);
+      k.ellip(F("#ffffff"), 0.08 * s, 0.025 * s, 0.045 * s, 0.01, yt + 0.015 * s, 0.01, 0, PI / 4, 0, 10);
+      k.ellip(FG("#4fa8ff"), 0.035 * s, 0.008, 0.02 * s, -Math.cos(PI / 4) * 0.11 * s, yt + 0.06 * s, Math.sin(PI / 4) * 0.11 * s, 0, PI / 4, 0.5, 8);
+      for (const sx of [-1, 1]) k.kugel(F("#2b2550"), 0.008 * s, Math.cos(PI / 4) * 0.06 * s + sx * 0.03 * s * Math.sin(PI / 4), yt + 0.05 * s, -Math.sin(PI / 4) * 0.06 * s + sx * 0.03 * s * Math.cos(PI / 4), 1, 1, 6);
+      k.kegel(F("#bff6ff"), 0.015, 0.09 * s, 0, yt + 0.08 * s, 0, 8);
+      [0, 1, 2, 3].forEach(i => { const a = i * PI / 2; k.kugel(F("#bff6ff"), 0.012, Math.cos(a) * 0.03, yt + 0.16 * s, Math.sin(a) * 0.03, 1, 1, 6); });
+      k.funkel.push([0, yt + 0.18 * s, 0]);
+    } else { k.zyl(MM.gold(), 0.006, 0.06, 0, yt - 0.01, 0, 6); k.kugel(MM.gold(), 0.02, 0, yt + 0.06, 0); k.funkel.push([0, yt + 0.08, 0]); }
+    // kleine zweite Kuppel hinten links (ab Stufe 4)
+    if (lvl >= 4) { const bx = -0.32, bz = -0.32; k.zyl(MM.weiss(), 0.13, 0.05, bx, 0.04, bz, 16); k.halb(MM.flach(), 0.11, bx, 0.09, bz, 0.9, 12); fisch(k, bx, 0.13, bz, 0.5, 1, "#ff9f43"); k.halb(MM.glas(), 0.12, bx, 0.09, bz, 1, 14); }
+    if (D >= 1) for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; k.kugel(MM.birne(), 0.008, Math.cos(a) * (R + 0.05), yb + 0.01, Math.sin(a) * (R + 0.05), 1, 1, 6); }
+  }
+
+  // ---------- Rutschen-Wasserpark: Turm mit Spiral- und Wellenrutschen, Pool, Liegen, Palmen ----------
+  function wasserpark(k, def, lvl) {
+    const D = k.D, Ht = 0.26 + 0.04 * lvl, tx = -0.27, tz = -0.27;
+    sockel(k, "#e8fbff");
+    k.box(MM.weiss(), 0.92, 0.02, 0.92, 0, 0.04, 0);
+    // Pool (geschwungen: zwei Becken)
+    k.box(MM.tuerkis(), 0.56, 0.03, 0.42, 0.13, 0.05, 0.16); k.box(MM.wasser(), 0.52, 0.03, 0.38, 0.13, 0.052, 0.16);
+    k.zyl(MM.tuerkis(), 0.15, 0.03, -0.2, 0.05, 0.22, 20); k.zyl(MM.wasser(), 0.13, 0.03, -0.2, 0.052, 0.22, 20);
+    if (D >= 1) for (let i = 0; i < 4; i++) k.torus(F(REGENBOGEN[i * 2]), 0.03, 0.01, 0.05 + i * 0.09, 0.085, 0.12 + (i % 2) * 0.1, PI / 2, 0, 0, 10);   // Schwimmreifen
+    // Rutschenturm
+    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) k.zyl(MM.gold(), 0.008, Ht, tx + sx * 0.07, 0.06, tz + sz * 0.07, 6);
+    k.box(MM.tuerkis(), 0.18, 0.02, 0.18, tx, 0.06 + Ht, tz);
+    for (let i = 1; i < 4; i++) k.box(MM.weiss(), 0.16, 0.006, 0.006, tx, 0.06 + Ht * i / 4, tz + 0.07);
+    k.kegel(FG("#ff5d8f"), 0.14, 0.09, tx, 0.06 + Ht + 0.13, tz, D ? 12 : 6);
+    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) k.zyl(MM.weiss(), 0.004, 0.11, tx + sx * 0.08, 0.06 + Ht + 0.02, tz + sz * 0.08, 4);
+    k.kugel(MM.gold(), 0.018, tx, 0.06 + Ht + 0.24, tz);
+    k.funkel.push([tx, 0.06 + Ht + 0.26, tz]);
+    // Rutschen als Röhren-Ketten
+    const yT = 0.06 + Ht + 0.02, rr = 0.025;
+    const kette = (pkt, farbe) => { for (let i = 0; i < pkt.length - 1; i++) { rohr(k, FG(farbe), ...pkt[i], ...pkt[i + 1], rr); if (D >= 1) k.kugel(FG(farbe), rr, ...pkt[i + 1], 1, 1, 8); } k.kugel(F("#ffffff"), 0.035, ...pkt[pkt.length - 1], 0.5, 1, 8); };
+    // 1) Spirale (immer)
+    { const p = [], n = [8, 14, 18][D], cx = tx + 0.02, cz = tz + 0.24; for (let i = 0; i <= n; i++) { const t = i / n, a = -PI / 2 + t * TAU * 1.25; p.push([cx + Math.cos(a) * 0.12, yT - t * (yT - 0.09), cz + Math.sin(a) * 0.12]); } p.push([0.0, 0.075, 0.2]); kette(p, "#ffd84a"); }
+    // 2) Wellenrutsche (ab Stufe 2)
+    if (lvl >= 2) { const p = [], n = [6, 10, 14][D]; for (let i = 0; i <= n; i++) { const t = i / n; p.push([tx + 0.08 + t * 0.6, yT - 0.02 - t * (yT - 0.1) + Math.sin(t * PI * 2) * 0.03, tz + 0.02 + t * 0.2]); } kette(p, "#ff5d8f"); }
+    // 3) Riesen-Röhre (ab Stufe 4)
+    if (lvl >= 4) { const p = [], n = [6, 10, 14][D]; for (let i = 0; i <= n; i++) { const t = i / n, a = t * PI; p.push([tx - 0.05 + Math.sin(a) * 0.12 + t * 0.15, yT + 0.03 - t * (yT - 0.09), tz + 0.05 + t * 0.5 - Math.sin(a) * 0.12]); } kette(p, "#4fe0d8"); }
+    // Liegen, Schirme, Palmen
+    const liegen = D ? 2 + (lvl >= 3) : 1;
+    for (let i = 0; i < liegen; i++) { const lx = 0.4, lz = -0.3 + i * 0.13; k.box(F("#ffffff"), 0.12, 0.015, 0.05, lx, 0.07, lz); k.box(F(REGENBOGEN[i * 2 + 1]), 0.11, 0.008, 0.045, lx, 0.086, lz); }
+    sonnenschirm(k, 0.4, -0.38, 0.2, "#ff7fb0");
+    if (D >= 1) { k.palme(0.42, 0.42, 1.1, 0.06); k.palme(-0.42, 0.42, 0.95, 0.06); }
+    k.schild("Wasserpark", "#16b5b0", 0.13, 0.07, 0.4, 0.28, 0);
+  }
+
+  // ---------- Looping-Achterbahn: großer Looping in Pink, goldene Stützen, Zug in der Station ----------
+  function achterbahn(k, def, lvl) {
+    const D = k.D, ry = PI / 4, ex = Math.cos(ry), ez = -Math.sin(ry), nx = Math.sin(ry), nz = Math.cos(ry);
+    const P = (u, w) => [u * ex + w * nx, u * ez + w * nz];   // u entlang der Bahn, w quer dazu (zur Kamera)
+    sockel(k, "#fff0f7");
+    const Rl = 0.2 + 0.025 * lvl, yl = 0.1 + Rl, seg = [16, 28, 40][D];
+    // Gleise am Boden
+    for (const w of [-0.03, 0.03]) { const [x, z] = P(0, w); k.box(F("#ff5d8f"), 0.95, 0.014, 0.012, x, 0.09, z, ry); }
+    for (let u = -0.44; u <= 0.44; u += 0.08) { const [x, z] = P(u, 0); k.box(MM.weiss(), 0.012, 0.008, 0.09, x, 0.082, z, ry); }
+    // Looping (zwei Schienen) + Speichen-Stützen
+    for (const w of [-0.03, 0.03]) { const [x, z] = P(0.05, w); k.geo(FG("#ff5d8f"), k.G.torus(seg, 0.04), mx(x, yl, z, Rl, Rl, Rl, 0, ry, 0)); }
+    for (const su of [-1, 1]) { const [x, z] = P(0.05 + su * (Rl + 0.02), 0); k.zyl(MM.gold(), 0.012, yl, x, 0.04, z, 8); }
+    { const [x, z] = P(0.05, 0); k.zyl(MM.gold(), 0.014, yl + Rl + 0.02, x, 0.04, z, 8); }
+    if (D >= 1) for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, [x, z] = P(0.05 + Math.cos(a) * Rl, 0.045); k.kugel(MM.birne(), 0.009, x, yl + Math.sin(a) * Rl, z, 1, 1, 6); }
+    { const [fx, fz] = P(0.05, 0); k.funkel.push([fx, yl + Rl + 0.04, fz]); }
+    // Hügel-Bogen hinten (ab Stufe 3)
+    if (lvl >= 3) { const hb = 0.18 + 0.03 * lvl; for (const w of [-0.03, 0.03]) { const [x, z] = P(-0.28, w - 0.22); k.geo(FG("#ffd84a"), k.G.bogen(seg, 0.05, PI), mx(x, 0.06, z, 0.18, hb, 0.18, 0, ry, 0)); } const [x, z] = P(-0.28, -0.22); k.zyl(MM.gold(), 0.01, hb + 0.06, x, 0.04, z, 6); }
+    // zweiter, kleiner Looping (ab Stufe 5)
+    if (lvl >= 5) { const r2 = 0.12; for (const w of [-0.03, 0.03]) { const [x, z] = P(0.33, w - 0.2); k.geo(FG("#4fe0d8"), k.G.torus(seg, 0.05), mx(x, 0.06 + r2 + 0.04, z, r2, r2, r2, 0, ry, 0)); } }
+    // Zug: drei Wagen
+    const wagen = ["#ffd84a", "#4fe0d8", "#ff7fb0"];
+    for (let i = 0; i < 3; i++) { const [x, z] = P(-0.36 + i * 0.1, 0); k.box(FG(wagen[i]), 0.085, 0.04, 0.07, x, 0.095, z, ry); k.box(MM.weiss(), 0.07, 0.012, 0.06, x, 0.135, z, ry); if (D >= 1) k.kugel(F("#ffd9b8"), 0.014, x, 0.15, z); }
+    // Station
+    { const [x, z] = P(-0.3, 0.27); k.box(MM.weiss(), 0.26, 0.12, 0.14, x, 0.04, z, ry); k.box(MM.fenster(), 0.2, 0.05, 0.008, x + nx * 0.072, 0.09, z + nz * 0.072, ry); k.dach(FG("#16b5b0"), 0.32, 0.07, 0.2, x, 0.16, z); }
+    { const [x, z] = P(0.25, 0.3); k.schild("Looping", "#ff5d8f", x, 0.05, z, 0.24, ry); }
+  }
+
+  // ---------- Raketen-Startplatz: weiße Rakete mit Streifen, goldener Startturm, Startrampe ----------
+  function raketenStartplatz(k, def, lvl) {
+    const D = k.D, r = 0.085 + 0.006 * lvl, Hr = 0.9 + 0.15 * lvl, yb = 0.12, seg = D ? 18 : 10;
+    sockel(k, "#eef6ff");
+    k.zyl(MM.weiss(), 0.44, 0.06, 0, 0.04, 0, 28);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; k.box(F(i % 2 ? "#ffd84a" : "#ffffff"), 0.1, 0.004, 0.035, Math.cos(a) * 0.38, 0.1, Math.sin(a) * 0.38, -a); }
+    k.zyl(MM.tuerkis(), 0.16, 0.02, 0, 0.1, 0, 20);
+    // Rakete
+    const yk = yb + 0.04, hk = Hr * 0.68;
+    k.konus(MM.gold(), r * 0.6, 1.4, 0.05, 0, yb - 0.01, 0, 12);   // Düse
+    k.zyl(MM.weiss(), r, hk, 0, yk, 0, seg);
+    [[0.12, "#ff5d8f"], [0.5, "#4fe0d8"], [0.82, "#ff5d8f"]].forEach(([t, c]) => k.zyl(FG(c), r * 1.01, 0.045, 0, yk + hk * t, 0, seg));
+    k.kegel(FG("#ff5d8f"), r, Hr * 0.24, 0, yk + hk, 0, seg);
+    k.kugel(MM.gold(), 0.016, 0, yk + hk + Hr * 0.24, 0);
+    for (let i = 0; i < (D ? 2 : 1); i++) { const y = yk + hk * (0.62 + i * 0.12), a = PI / 4; k.zylE(MM.goldHell(), 0.032, 0.032, 0.01, Math.sin(a) * (r - 0.002), y, Math.cos(a) * (r - 0.002), 12); k.kugel(MM.fenster(), 0.025, Math.sin(a) * (r + 0.002), y + 0.005, Math.cos(a) * (r + 0.002), 1, 0.4, 10); }
+    for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + PI / 4; k.box(FG("#4fe0d8"), 0.012, 0.16, 0.1, Math.cos(a) * (r + 0.045), yk, Math.sin(a) * (r + 0.045), -a + PI / 2); }
+    // Seiten-Booster (ab Stufe 3)
+    if (lvl >= 3) for (const s of [-1, 1]) { const a = PI / 4 + s * PI / 2, bx = Math.sin(a) * (r + 0.05), bz = Math.cos(a) * (r + 0.05), hb = hk * 0.55; k.zyl(MM.weiss(), r * 0.45, hb, bx, yk, bz, seg); k.kegel(FG("#ffd84a"), r * 0.45, 0.1, bx, yk + hb, bz, seg); k.konus(MM.gold(), r * 0.3, 1.4, 0.04, bx, yk - 0.035, bz, 10); }
+    k.funkel.push([0, yk + hk + Hr * 0.24 + 0.03, 0]);
+    // Startturm (goldenes Gitter) hinten links mit Arm zur Rakete
+    const gx = -0.3, gz = -0.3, gh = hk + 0.12;
+    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) k.box(MM.gold(), 0.014, gh, 0.014, gx + sx * 0.05, 0.1, gz + sz * 0.05);
+    const nq = D ? Math.round(gh / 0.1) : Math.round(gh / 0.2);
+    for (let i = 1; i <= nq; i++) { const y = 0.1 + gh * i / nq; k.box(MM.goldHell(), 0.11, 0.01, 0.01, gx, y, gz + 0.05); k.box(MM.goldHell(), 0.01, 0.01, 0.11, gx + 0.05, y, gz); if (D >= 1) { k.box(MM.goldHell(), 0.11, 0.01, 0.01, gx, y, gz - 0.05); k.box(MM.goldHell(), 0.01, 0.01, 0.11, gx - 0.05, y, gz); } }
+    k.box(MM.weiss(), 0.13, 0.03, 0.13, gx, 0.1 + gh, gz);
+    for (const t of [0.55, 0.9]) rohr(k, MM.weiss(), gx + 0.04, 0.1 + gh * t, gz + 0.04, -r * 0.7, 0.1 + gh * t, -r * 0.7, 0.012);
+    if (D >= 1) { k.kugel(MM.birne(), 0.014, gx, 0.1 + gh + 0.05, gz); k.zyl(MM.weiss(), 0.004, 0.05, gx, 0.1 + gh + 0.03, gz, 4); }
+    k.schild("Raketen", "#7fb5ff", 0.18, 0.1, 0.36, 0.22, PI / 8);
+  }
+
+  // =====================================================================
+  // Sonnen-Riesenrad (Ziel von Kapitel 2): 10 Stufen, das Rad dreht sich, Gondeln bleiben aufrecht.
+  //   zielBauen(stufe 0..10, { bau, detail, THREE }) -> { gruppe, top, spitze, nachtMats, mats, update(t) }
+  //   bau = true: die nächste Stufe ist als leuchtender Geist zu sehen.
+  // Ein Feld = 1 x 1; das Rad steht in einer Ebene, die zur Stadtkamera (+x/+z) schaut.
+  // =====================================================================
+  const RAD = { R: 2.3, HA: 2.85 }, RZ = 0.24;   // RZ: Abstand der zwei Radringe von der Mitte (Gondeln hängen dazwischen)
+  class GeistKit extends Kit { geo(m, geo, matrix) { return super.geo(mat("geist", { color: "#ffe58a", transparent: true, opacity: 0.38, depthWrite: false, emissive: "#ffd36b", emissiveIntensity: 0.5, roughness: 0.4 }), geo, matrix); } }
+  function zielBauen(stufe, opts) {
+    opts = opts || {};
+    T3 = opts.THREE || window.THREE;
+    SRGB = opts.srgb !== false;
+    if (!T3) return null;
+    stufe = Math.max(0, Math.min(10, stufe | 0));
+    const det = opts.detail || "hoch", { R, HA } = RAD;
+    const geist = opts.bau && stufe < 10 ? stufe + 1 : -1;
+    const ks = new Kit(det), kr = new Kit(det), gs = new GeistKit(det), gr = new GeistKit(det), D = ks.D;
+    const hat = i => i <= stufe || i === geist, S_ = i => i === geist ? gs : ks, R_ = i => i === geist ? gr : kr;
+    // Stufe 0: Bauplatz mit Schild
+    if (stufe === 0) { ks.box(MM.sockel(), 0.95, 0.03, 0.95, 0, 0, 0); ks.schild("SONNEN-RIESENRAD", "#ffc531", 0, 0.03, 0.35, 0.8, 0, { verh: 0.2 }); }
+    // 1 Fundament: runder Platz mit Goldrand, Kassenhäuschen, Treppe
+    if (hat(1)) {
+      const k = S_(1);
+      k.zyl(MM.weiss(), 0.6, 0.06, 0, 0, 0, 32); k.zyl(MM.gold(), 0.62, 0.02, 0, 0.05, 0, 32);
+      k.zyl(F("#fff0c8"), 0.5, 0.012, 0, 0.06, 0, 32);
+      for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; k.box(F(i % 2 ? "#4fe0d8" : "#ffd84a"), 0.06, 0.004, 0.14, Math.cos(a) * 0.36, 0.072, Math.sin(a) * 0.36, -a + PI / 2); }
+      k.box(F("#ffffff"), 0.4, 0.1, 0.12, 0, 0, 0.42); k.box(F("#ffffff"), 0.34, 0.05, 0.08, 0, 0, 0.5);   // Einstiegs-Rampe vorne
+      k.box(F("#ff9ec4"), 0.14, 0.14, 0.12, 0.42, 0.06, 0.12); k.dach(FG("#ffd84a"), 0.18, 0.08, 0.16, 0.42, 0.2, 0.12); k.box(MM.fenster(), 0.08, 0.05, 0.006, 0.42, 0.12, 0.182);
+    }
+    // 2 Beine: zwei A-Böcke (vorne und hinten) mit goldenen Streben
+    if (hat(2)) {
+      const k = S_(2), w = MM.weiss(), zb = 0.4, zt = 0.34;
+      for (const z of [-1, 1]) {
+        for (const x of [-1, 1]) { rohr(k, w, x * 0.42, 0.06, z * zb, x * 0.05, HA, z * zt, 0.045, 10); k.zyl(MM.gold(), 0.07, 0.04, x * 0.42, 0.05, z * zb, 12); }
+        for (const t of [0.3, 0.62]) { const y = 0.06 + (HA - 0.06) * t, xx = 0.42 - 0.37 * t; rohr(k, MM.gold(), -xx, y, z * (zb - (zb - zt) * t), xx, y, z * (zb - (zb - zt) * t), 0.022, 8); }
+      }
+    }
+    // 3 Achse + lachende Sonnen-Nabe (dreht sich mit)
+    if (hat(3)) {
+      rohr(S_(3), MM.gold(), 0, HA, -0.42, 0, HA, 0.42, 0.06, 12);
+      const k = R_(3);
+      for (const z of [-1, 1]) {
+        k.geo(FG("#ffd84a"), k.G.zyl(D ? 24 : 12), mx(0, 0, z * 0.12, 0.24, 0.035, 0.24, PI / 2 * z, 0, 0));
+        const nS = D ? 12 : 8;
+        for (let i = 0; i < nS; i++) { const a = i / nS * TAU; k.geo(FG("#ffb431"), k.G.kegel(6), mx(Math.cos(a) * 0.24, Math.sin(a) * 0.24, z * 0.13, 0.05, 0.12, 0.012, 0, 0, a - PI / 2)); }
+      }
+      // Gesicht vorne
+      for (const s of [-1, 1]) k.kugel(F("#2b2550"), 0.03, s * 0.08, 0.05, 0.16, 1.3, 0.5, 8);
+      for (const s of [-1, 1]) k.kugel(F("#ff9ec4"), 0.035, s * 0.14, -0.04, 0.156, 0.7, 0.3, 8);
+      k.geo(F("#ff5d8f"), k.G.bogen(12, 0.12, PI), mx(0, -0.02, 0.158, 0.1, 0.08, 0.1, 0, 0, PI));
+    }
+    // 4 Radring (zwei Ringe vorne/hinten) + innerer Zierring
+    if (hat(4)) {
+      const k = R_(4), seg = [32, 48, 64][D];
+      for (const z of [-RZ, RZ]) { k.geo(MM.gold(), k.G.torus(seg, 0.018), mx(0, 0, z, R, R, R)); k.geo(MM.weiss(), k.G.torus(seg, 0.012), mx(0, 0, z, R * 0.82, R * 0.82, R * 0.82)); }
+    }
+    // 5 Speichen wie Sonnenstrahlen + Querstangen für die Gondeln
+    if (hat(5)) {
+      const k = R_(5), n = 16;
+      for (let i = 0; i < n; i++) {
+        const a = i / n * TAU, c = Math.cos(a), s = Math.sin(a);
+        for (const z of [-RZ, RZ]) rohr(k, i % 2 ? MM.weiss() : F("#ffe58a"), c * 0.2, s * 0.2, z * 0.6, c * R, s * R, z, 0.016, 6);
+        rohr(k, MM.goldHell(), c * R, s * R, -RZ - 0.03, c * R, s * R, RZ + 0.03, 0.018, 6);
+        if (D >= 1) for (const z of [-RZ, RZ]) rohr(k, MM.weiss(), c * R, s * R, z, Math.cos(a + TAU / n) * R * 0.82, Math.sin(a + TAU / n) * R * 0.82, z, 0.008, 4);
+      }
+    }
+    // 8 Lichterketten auf den Ringen (leuchten nachts)
+    if (hat(8)) {
+      const k = R_(8), n = [24, 40, 56][D];
+      for (const z of [-RZ - 0.02, RZ + 0.02]) for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * TAU; k.kugel(MM.birne(), 0.028, Math.cos(a) * R, Math.sin(a) * R, z, 1, 1, 6); }
+      if (D >= 1) for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; k.kugel(MM.birne(), 0.022, Math.cos(a) * R * 0.82, Math.sin(a) * R * 0.82, RZ + 0.02, 1, 1, 6); }
+    }
+    // 9 Goldener Stern vor der Nabe
+    if (hat(9)) { const k = R_(9); k.geo(MM.gold(), sternG(), mx(0, 0, 0.55, 0.36, 0.36, 0.3)); for (let i = 0; i < 5; i++) { const a = PI / 2 + i * TAU / 5; k.kugel(MM.birne(), 0.035, Math.cos(a) * 0.36, Math.sin(a) * 0.36, 0.6, 1, 1, 6); } }
+    // 10 Finale: Fahnen, Girlanden, Torbogen
+    if (hat(10)) {
+      const k = S_(10);
+      [[-0.55, 0.5], [0.55, 0.5], [-0.55, -0.5], [0.55, -0.5]].forEach(([x, z], i) => { k.zyl(MM.weiss(), 0.012, 0.9, x, 0.06, z, 6); k.kugel(MM.gold(), 0.03, x, 0.98, z); k.box(F(["#ff5d8f", "#4fe0d8", "#ffd84a", "#b48cff"][i]), 0.2, 0.12, 0.006, x + 0.1, 0.8, z); });
+      k.geo(MM.gold(), k.G.bogen(D ? 24 : 12, 0.05, PI), mx(0, 0.1, 0.5, 0.34, 0.4, 0.34));
+      if (D >= 1) for (let i = 0; i < 9; i++) { const a = i / 8 * PI; k.kugel(F(REGENBOGEN[i % 7]), 0.03, Math.cos(a) * 0.34, 0.1 + Math.sin(a) * 0.4, 0.5, 1, 1, 6); }
+      k.schild("SONNENRAD", "#ff5d8f", 0, 0.52, 0.52, 0.44, 0);
+    }
+    // Gondeln (InstancedMesh, bleiben aufrecht): ab Stufe 6 acht, ab Stufe 7 sechzehn, Stufe 9 eine goldene
+    const nG = stufe >= 7 ? 16 : stufe >= 6 ? 8 : 0;
+    const rad = new T3.Group(); rad.position.y = HA;
+    const rahmen = new T3.Group();
+    let kabine = null, dachIM = null;
+    if (nG) {
+      const segG = D ? 12 : 8;
+      kabine = new T3.InstancedMesh(gc("gondelK" + segG, () => { const g = new T3.CylinderGeometry(0.17, 0.14, 0.24, segG); g.translate(0, -0.3, 0); return g; }), mat("gondel", { color: "#ffffff", roughness: 0.4, metalness: 0.1 }), nG);
+      dachIM = new T3.InstancedMesh(gc("gondelD" + segG, () => { const a = new T3.ConeGeometry(0.2, 0.1, segG); a.translate(0, -0.13, 0); return a; }), MM.gold(), nG);
+      const farben = ["#ff7fb0", "#4fe0d8", "#ffd84a", "#b48cff", "#7fd6ff", "#5fd36b", "#ff9f43", "#ffffff"];
+      for (let i = 0; i < nG; i++) kabine.setColorAt(i, farbeLin(stufe >= 9 && i === 0 ? "#ffe58a" : farben[i % farben.length]));
+      kabine.instanceColor.needsUpdate = true;
+      [kabine, dachIM].forEach(m => { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; rahmen.add(m); });
+    }
+    const innen = new T3.Group(); innen.rotation.y = PI / 4;
+    [ks, gs].forEach(k => { const g = k.bauen(); innen.add(g); });
+    [kr, gr].forEach(k => { const g = k.bauen(); rad.add(g); });
+    innen.add(rad); innen.add(rahmen);
+    const gruppe = new T3.Group(); gruppe.add(innen); gruppe.name = "Sonnen-Riesenrad";
+    const spitze = hat(4) || stufe >= 4 ? HA + R + 0.05 : Math.max(ks.top, hat(3) ? HA + 0.3 : 0.2);
+    const m4 = new T3.Matrix4(), dreht = stufe >= 5;
+    let letztes = -1;
+    function update(t) {
+      const w = dreht ? t * 0.12 : 0;
+      if (Math.abs(w - letztes) < 1e-4) return; letztes = w;
+      rad.rotation.z = w;
+      if (!nG) return;
+      for (let i = 0; i < nG; i++) { const a = i / nG * TAU + w; m4.makeTranslation(Math.cos(a) * R, HA + Math.sin(a) * R, 0); kabine.setMatrixAt(i, m4); dachIM.setMatrixAt(i, m4); }
+      kabine.instanceMatrix.needsUpdate = true; dachIM.instanceMatrix.needsUpdate = true;
+    }
+    update(0);
+    const mats = [];
+    gruppe.traverse(o => { if (o.material && !mats.includes(o.material)) mats.push(o.material); });
+    return { gruppe, top: spitze, spitze, nachtMats: mats.filter(m => m.userData.nachtStark), mats, update };
+  }
+
   // ---------- Verzeichnis ----------
   const MODELLE = {
     sushi_restaurant: sushiRestaurant,
@@ -871,7 +1249,9 @@
     kino,
     nana_princess: nanaPrincess,
     flughafen_terminal: flughafen,
-    taj_hotel: tajHotel
+    taj_hotel: tajHotel,
+    eisdiele, karussell, aquarium, wasserpark, achterbahn,
+    raketen_startplatz: raketenStartplatz
   };
   const idVon = def => (def && (def.modell3d || def.id)) || "";
   function hat(id) { return Object.prototype.hasOwnProperty.call(MODELLE, typeof id === "object" ? idVon(id) : id); }
@@ -887,7 +1267,7 @@
     gruppe.name = "Wahrzeichen_" + idVon(def);
     const mats = [];
     gruppe.traverse(o => { if (o.material && !mats.includes(o.material)) mats.push(o.material); });
-    return { gruppe, top: Math.max(0.2, k.top), funkel: k.funkel, nachtMats: mats.filter(m => m.userData.nachtStark), mats };
+    return { gruppe, top: Math.max(0.2, k.top), funkel: k.funkel, nachtMats: mats.filter(m => m.userData.nachtStark), mats, dreh: k.dreh };
   }
   function aufraeumen() {
     matCache.forEach(m => m.dispose && m.dispose()); matCache.clear();
@@ -895,5 +1275,5 @@
     geoCache.forEach(g => g.dispose()); geoCache.clear();
     nachtListe.length = 0;
   }
-  window.LC_WAHRZEICHEN3D = { hat, bauen, aufraeumen, ids: Object.keys(MODELLE) };
+  window.LC_WAHRZEICHEN3D = { hat, bauen, zielBauen, aufraeumen, ids: Object.keys(MODELLE) };
 })();

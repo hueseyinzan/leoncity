@@ -27,7 +27,16 @@ window.LC_DATA = {
     { id: "flughafen_terminal", name: "Flughafen-Terminal", icon: "✈️", look: "mall", modell3d: "flughafen_terminal", kosten: 12000, ertrag: 30, lager: 60, ab: 6, bauzeit: 18, farbe: "#e8f7ff", text: "So ein Terminal wie in Leons Lieblingsfilm – hier könnte man glatt wohnen! Bitte anschnallen." },
     { id: "stadion", name: "Fußballstadion", icon: "🏟️", look: "sport", kosten: 22400, ertrag: 40, lager: 60, ab: 7, bauzeit: 20, farbe: "#2f9e57", text: "50.000 Plätze und Flutlicht." },
     { id: "taj_hotel", name: "Taj-Hotel auf der Palme", icon: "🕌", look: "palast", modell3d: "taj_hotel", kosten: 26000, ertrag: 46, lager: 60, ab: 7, bauzeit: 22, farbe: "#fff3d6", text: "Ein Palast mit goldenen Kuppeln auf einer Insel in Palmenform. Zimmerservice kommt mit dem Boot!" },
-    { id: "palmen_palast", name: "Palmen-Palast", icon: "👑", look: "palast", kosten: 0, ertrag: 50, lager: 60, ab: 99, geheim: true, bauzeit: 10, farbe: "#ffd166", text: "Nur mit dem Geheimcode aus der Box!" }
+    { id: "palmen_palast", name: "Palmen-Palast", icon: "👑", look: "palast", kosten: 0, ertrag: 50, lager: 60, ab: 99, geheim: true, bauzeit: 10, farbe: "#ffd166", text: "Nur mit dem Geheimcode aus der Box!" },
+
+    // ---------- Kapitel 2: Goldstrand-Insel (wird frei, wenn der Mega-Turm fertig ist) ----------
+    // insel: "gold" = nur dort baubar. abRad = ab welcher Riesenrad-Stufe freigeschaltet (statt Spieler-Stufe).
+    { id: "eisdiele", insel: "gold", abRad: 0, name: "Regenbogen-Eisdiele", icon: "🍦", look: "laden", modell3d: "eisdiele", kosten: 25000, ertrag: 70, lager: 60, ab: 1, bauzeit: 20, farbe: "#fff0f7", markise: "#ff7fb0", text: "Sieben Sorten in sieben Farben – und eine riesige Waffel auf dem Dach!" },
+    { id: "karussell", insel: "gold", abRad: 0, name: "Pferdchen-Karussell", icon: "🎠", look: "park", modell3d: "karussell", kosten: 40000, ertrag: 100, lager: 60, ab: 1, bauzeit: 22, farbe: "#7be0d8", text: "Pferdchen, Delfine und ein Kamel drehen sich im Kreis. Festhalten!" },
+    { id: "aquarium", insel: "gold", abRad: 1, name: "Glitzer-Aquarium", icon: "🐠", look: "mall", modell3d: "aquarium", kosten: 70000, ertrag: 160, lager: 60, ab: 1, bauzeit: 24, farbe: "#bff6ff", text: "Eine gläserne Kuppel voller bunter Fische. Ein Rochen winkt dir zu!" },
+    { id: "wasserpark", insel: "gold", abRad: 3, name: "Rutschen-Wasserpark", icon: "🌊", look: "park", modell3d: "wasserpark", kosten: 120000, ertrag: 250, lager: 60, ab: 1, bauzeit: 26, farbe: "#46e3ea", text: "Riesenrutschen in Türkis und Gold. Platsch – mitten in den Pool!" },
+    { id: "achterbahn", insel: "gold", abRad: 5, name: "Looping-Achterbahn", icon: "🎢", look: "sport", modell3d: "achterbahn", kosten: 200000, ertrag: 380, lager: 60, ab: 1, bauzeit: 28, farbe: "#ff5d8f", text: "Einmal über Kopf und zurück! Hüseyin schreit am lautesten." },
+    { id: "raketen_startplatz", insel: "gold", abRad: 7, name: "Raketen-Startplatz", icon: "🚀", look: "turm", modell3d: "raketen_startplatz", kosten: 320000, ertrag: 560, lager: 60, ab: 1, bauzeit: 30, farbe: "#ffffff", hoehe: 2.6, text: "3 … 2 … 1 … Start! Von hier fliegen Satelliten ins All." }
   ],
 
   // Mega-Turm: steht in der Mitte der Insel und wächst Stufe für Stufe.
@@ -48,8 +57,27 @@ window.LC_DATA = {
     ]
   },
 
+  // Kapitel 2: Sonnen-Riesenrad auf der Goldstrand-Insel, wächst wie der Mega-Turm Stufe für Stufe.
+  // Balancing-Simulation: ca. 3 weitere Wochen (2 × 15 Min./Tag) nach dem Mega-Turm.
+  riesenrad: {
+    feld: [5, 5],
+    stufen: [
+      { kosten: 60000, titel: "Fundament im Goldsand", bausteine: 10 },
+      { kosten: 100000, titel: "Zwei Riesen-Beine", bausteine: 16 },
+      { kosten: 150000, titel: "Die goldene Achse", bausteine: 22 },
+      { kosten: 220000, titel: "Der große Radring", bausteine: 28 },
+      { kosten: 300000, titel: "Speichen wie Sonnenstrahlen", bausteine: 34 },
+      { kosten: 400000, titel: "Die ersten Gondeln", bausteine: 40 },
+      { kosten: 520000, titel: "Alle Gondeln sind dran", bausteine: 46 },
+      { kosten: 660000, titel: "Tausend bunte Lichter", bausteine: 52 },
+      { kosten: 820000, titel: "Die Sternen-Gondel ganz oben", bausteine: 58 },
+      { kosten: 1000000, titel: "Das größte Riesenrad der Welt!", bausteine: 64 }
+    ]
+  },
+
   // Erfahrung pro Stufe (Stufe 1 → 2 braucht 120 XP usw.). Balancing-Simulation: Mega-Turm nach ca. 3 Wochen (2 × 15 Min./Tag).
-  stufenXP: [0, 120, 320, 3200, 5600, 9000, 13500, 19500, 27000, 36000, 47000, 60000],
+  // Stufe 13–20 gehören zu Kapitel 2 (Goldstrand-Insel): dort fließen viel mehr Münzen, daher die großen Sprünge.
+  stufenXP: [0, 120, 320, 3200, 5600, 9000, 13500, 19500, 27000, 36000, 47000, 60000, 300000, 500000, 800000, 1200000, 1800000, 2600000, 3600000, 5000000],
 
   tipps: [
     "Tippe auf die Münzen über den Dächern, um sie einzusammeln!",
@@ -57,5 +85,12 @@ window.LC_DATA = {
     "Der Mega-Turm in der Mitte ist dein großes Ziel. Tipp ihn an!",
     "Gebäude kannst du ausbauen. Dann bringen sie mehr Münzen.",
     "Hast du den Lambo schon gesehen? Tipp ihn an, wenn er vorbeifährt!"
+  ],
+  // Tipps, sobald die Goldstrand-Insel frei ist
+  tippsGold: [
+    "Über den Mega-Turm-Knopf 🗼 und den Riesenrad-Knopf 🎡 fährst du mit dem Boot zwischen LeonCity und der Goldstrand-Insel hin und her.",
+    "Deine Gebäude in LeonCity verdienen weiter Münzen, auch wenn du auf der Goldstrand-Insel bist.",
+    "Das Sonnen-Riesenrad ist dein neues großes Ziel. Tipp es an!",
+    "Mit jeder Riesenrad-Stufe werden neue Gebäude und neues Bauland frei."
   ]
 };

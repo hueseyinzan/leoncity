@@ -430,3 +430,26 @@ html.lc3d .mu-alles{margin-top:6px}
 @keyframes muRein{from{transform:translateY(-12px) scale(.8);opacity:0}}
 html.lc3d #mu-toast{top:calc(52px + env(safe-area-inset-top));font-size:14px;padding:4px 12px;border-width:2px}
 @media (prefers-reduced-motion:reduce){#dock-musik.spielt .mu-emo,.mu-eq b{animation:none}}
+
+/* ---------- Kapitel 2: Goldstrand-Insel ---------- */
+#dock-reise{background:linear-gradient(160deg,#fff2a8,#ffc531)!important}
+html.lc3d #dock-reise{display:none!important}   /* 3D: Reise über den Turm-/Riesenrad-Knopf (oben ist kein Platz) */
+html.goldstrand #dock-reise{background:linear-gradient(160deg,#bff6ff,#4fe0d8)!important}
+html.lc3d.goldstrand #dock-turm{background:radial-gradient(circle at 35% 30%,#fff6c9,#ff9ec4 75%)!important}
+.karte.goldk{background:linear-gradient(170deg,#fffbe8,#e4fbf8)}
+.kapitel2 .kap-schild{display:inline-block;margin:6px 0 0;padding:4px 14px;border-radius:999px;background:linear-gradient(90deg,#ffc531,#ff9ec4,#4fe0d8);color:#fff;font:700 15px Fredoka,system-ui;letter-spacing:.06em;text-transform:uppercase;text-shadow:0 1px 0 rgba(6,59,58,.25)}
+.kapitel2 h2{background:linear-gradient(90deg,#f2a412,#ff5d8f 55%,#16b5b0);-webkit-background-clip:text;background-clip:text;color:transparent}
+.kapitel2 .knopf{margin:6px 4px 0}
+.gross-feier .feier-stern{font-size:80px}
+.turm-leiter.rad .fertig{background:linear-gradient(90deg,#ffc531,#ff9ec4)}
+#reise{position:fixed;inset:0;z-index:60;pointer-events:none;opacity:0;transition:opacity .4s ease}
+#reise.an{opacity:1;pointer-events:auto}
+#reise[hidden]{display:none}
+.reise-meer{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;overflow:hidden;
+  background:linear-gradient(180deg,#ffe9a8 0%,#ffc45c 38%,#7ff3ff 62%,#16b5b0 100%)}
+.reise-meer::after{content:"";position:absolute;left:-10%;right:-10%;top:58%;height:14px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.85) 0 40px,transparent 40px 80px);animation:reiseWelle 1.2s linear infinite}
+.reise-meer b{position:relative;z-index:1;font:700 clamp(22px,5vw,38px) Fredoka,system-ui;color:#fff;text-shadow:0 3px 0 rgba(6,59,58,.3)}
+.reise-boot{position:relative;z-index:1;font-size:clamp(56px,12vw,96px);animation:reiseBoot 1.7s ease-in-out forwards}
+@keyframes reiseBoot{0%{transform:translateX(-60vw) rotate(-6deg)}50%{transform:translateX(0) rotate(4deg)}100%{transform:translateX(60vw) rotate(-4deg)}}
+@keyframes reiseWelle{from{transform:translateX(0)}to{transform:translateX(80px)}}
+@media (prefers-reduced-motion:reduce){.reise-boot,.reise-meer::after{animation:none}}

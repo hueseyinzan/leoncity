@@ -57,17 +57,17 @@
   const belegtVonMonster = (i, j, ohne) => Z().liste.some(m => m !== ohne && m.x === i && m.y === j);
   // Platz für ein Monster: freies Sandfeld oder abgesperrtes Randgebiet (keine Straße, kein Gebäude, keine Palme)
   function platzOk(i, j, ohne) {
-    if (!imLand(i, j) || api.welt.strasse(i, j) || istTurm(i, j) || istPalme(i, j) || api.S.felder[key(i, j)]) return false;
+    if (!imLand(i, j) || api.welt.strasse(i, j) || istTurm(i, j) || istPalme(i, j) || api.felder()[key(i, j)]) return false;
     return !belegtVonMonster(i, j, ohne);
   }
   // Freunde laufen auf freiem Land und Straßen
-  const laufbar = (i, j) => imLand(i, j) && !api.welt.gesperrt(i, j) && !istTurm(i, j) && !istPalme(i, j) && !api.S.felder[key(i, j)];
+  const laufbar = (i, j) => imLand(i, j) && !api.welt.gesperrt(i, j) && !istTurm(i, j) && !istPalme(i, j) && !api.felder()[key(i, j)];
 
   function nachbarGebaeude(m) {
     const out = [];
     for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
       if (!di && !dj) continue;
-      const k = key(m.x + di, m.y + dj), g = api.S.felder[k];
+      const k = key(m.x + di, m.y + dj), g = api.felder()[k];
       if (g && !(g.bauEnde && g.bauEnde > Date.now())) out.push(k);
     }
     return out;
@@ -131,7 +131,7 @@
         const nb = nachbarGebaeude(m);
         if (nb.length) {
           r.nasch = nb[0];
-          nb.forEach(k => { const g = S.felder[k]; g.lager = Math.max(0, (g.lager || 0) - api.ertragProMin(g) * dt / 60 * 0.35 / nb.length * Math.min(nb.length, 2)); });
+          nb.forEach(k => { const g = api.felder()[k]; g.lager = Math.max(0, (g.lager || 0) - api.ertragProMin(g) * dt / 60 * 0.35 / nb.length * Math.min(nb.length, 2)); });
           r.naschT -= dt;
           if (r.naschT <= 0) { r.naschT = 1.4 + Math.random(); naschKrume(m, r.nasch); }
         }
