@@ -793,7 +793,7 @@
   const SA_DETAIL = {
     ultra: { ring: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], luecke: 0.26, enden: true, rad: 14, rand: 4, zyl: 12, kugel: [8, 6], mehr: true },
     hoch: { ring: [0, 1, 2, 3, 5, 6, 7, 8, 10], luecke: 0.4, enden: true, rad: 10, rand: 3, zyl: 10, kugel: [6, 4], mehr: true },
-    niedrig: { ring: [0, 2, 5, 6, 8, 10], luecke: 9, enden: false, rad: 8, rand: 0, zyl: 6, kugel: [6, 4], mehr: false }
+    niedrig: { ring: [0, 5, 6, 8, 10], luecke: 9, enden: false, rad: 7, rand: 0, zyl: 5, kugel: [6, 4], mehr: false }
   };
   const saDetail = d => SA_DETAIL[d] ? d : "ultra";
 
@@ -961,7 +961,7 @@
     // 1) Karosserie-Loft
     let st = [L2, -L2, sp.zA, sp.zB, sp.zC, sp.zD];
     if (D.enden) st.push(L2 - 0.07, L2 - 0.22, L2 - 0.45, -L2 + 0.07, -L2 + 0.22, -L2 + 0.45);
-    (sp.pfosten || []).forEach(p => st.push(p[0], p[1]));
+    if (detail !== "niedrig") (sp.pfosten || []).forEach(p => st.push(p[0], p[1]));
     if (detail !== "niedrig") sp.belt.forEach(b => st.push(b[0]));
     st = st.filter(z => z <= L2 && z >= -L2).sort((a, b) => b - a);
     const st2 = [];
@@ -1011,7 +1011,7 @@
       if (D.rand) {
         p.push(new THREE.Vector2(R - 0.01, -tw / 2), new THREE.Vector2(R, -tw / 2 + 0.04), new THREE.Vector2(R, tw / 2 - 0.05), new THREE.Vector2(R - 0.014, tw / 2 - 0.014),
           new THREE.Vector2(R - 0.045, tw / 2), new THREE.Vector2(ri, tw / 2), new THREE.Vector2(ri, tw / 2 - 0.045));
-      } else p.push(new THREE.Vector2(R, -tw / 2), new THREE.Vector2(R, tw / 2), new THREE.Vector2(ri, tw / 2));
+      } else p.push(new THREE.Vector2(R, -tw / 2), new THREE.Vector2(R, tw / 2));
       const g = fb(new THREE.LatheGeometry(p, D.rad), "reifen");
       g.rotateZ(seite > 0 ? -PI / 2 : PI / 2);
       return g;

@@ -84,11 +84,11 @@
       tDiffuse: { value: null }, uVignette: { value: 0.22 }, uSaett: { value: 1.14 }, uWaerme: { value: 0.6 },
       uKontrast: { value: 1.05 }, uHell: { value: 1.03 }, uBlitz: { value: 0 }, uBlitzF: { value: new THREE.Color(1, 1, 1) },
       uAufl: { value: new THREE.Vector2(1, 1) }, uSrgb: { value: 1 }, uTone: { value: 0 }, uBelicht: { value: 1 }, uGold: { value: 0 }, uDaemmer: { value: 0 },
-      uUltra: { value: 0 }, uTempo: { value: 0 }, uZeit: { value: 0 }
+      uUltra: { value: 0 }, uTempo: { value: 0 }, uZeit: { value: 0 }, uNachtG: { value: 0 }
     },
     vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }",
     fragmentShader: [
-      "uniform sampler2D tDiffuse; uniform float uVignette, uSaett, uWaerme, uKontrast, uHell, uBlitz, uSrgb, uTone, uBelicht, uGold, uDaemmer, uUltra, uTempo, uZeit; uniform vec3 uBlitzF; uniform vec2 uAufl;",
+      "uniform sampler2D tDiffuse; uniform float uVignette, uSaett, uWaerme, uKontrast, uHell, uBlitz, uSrgb, uTone, uBelicht, uGold, uDaemmer, uUltra, uTempo, uZeit, uNachtG; uniform vec3 uBlitzF; uniform vec2 uAufl;",
       "varying vec2 vUv;",
       // ACES wie in three r128 (tonemapping_pars_fragment)
       "vec3 lcRRT(vec3 v){ vec3 a = v*(v + 0.0245786) - 0.000090537; vec3 b = v*(0.983729*v + 0.4329510) + 0.238081; return a/b; }",
@@ -98,14 +98,20 @@
       "vec3 lcSrgb(vec3 c){ return mix(pow(c, vec3(0.41666))*1.055 - vec3(0.055), c*12.92, vec3(lessThanEqual(c, vec3(0.0031308)))); }",
       "void main(){",
       "  vec3 c = texture2D(tDiffuse, vUv).rgb;",
+      // Nacht hell und türkis statt violett (Blauüberschuss wandert ins Grün, warme Lichter bleiben warm), heller belichtet;
+      // goldene Stunde warm gold-pfirsich statt lila (Violett-Anteil wird zu Pfirsich)
+      "  float nN = uNachtG; c *= 1.0 + 0.55*nN;",
+      "  float bu = max(c.b - c.g, 0.0); c.g += bu*0.7*nN; c.r = max(c.r - bu*0.1*nN, 0.0);",
+      "  float gW = uGold*(1.0 - nN); float vio = max(min(c.r, c.b) - c.g, 0.0);",
+      "  c.g += vio*0.55*gW; c.b = max(c.b - vio*0.45*gW, 0.0); c *= mix(vec3(1.0), vec3(1.05, 1.0, 0.87), gW);",
       "  if (uTone > 0.5) c = lcAces(c);",
       "  c *= uHell;",
       "  c *= vec3(1.0 + uWaerme*0.07, 1.0 + uWaerme*0.015, 1.0 - uWaerme*0.06);",           // warm
       "  float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(mix(vec3(l), c, uSaett), 0.0);", // gesättigt
       // goldene Stunde: Lichter golden, Schatten leicht rosa; Dämmerung: Schatten lavendel aufgehellt, Lichter pfirsich
       "  float lg = clamp(l, 0.0, 1.0);",
-      "  c *= mix(vec3(1.0), mix(vec3(1.02, 0.96, 1.04), vec3(1.1, 0.99, 0.84), lg), uGold*0.7);",
-      "  c = mix(c, c*mix(vec3(0.98, 0.9, 1.12), vec3(1.08, 0.96, 0.95), lg) + vec3(0.016, 0.006, 0.03)*(1.0 - lg), uDaemmer);",
+      "  c *= mix(vec3(1.0), mix(vec3(1.04, 0.97, 0.93), vec3(1.1, 0.99, 0.84), lg), uGold*0.7);",
+      "  c = mix(c, c*mix(vec3(1.02, 0.99, 0.97), vec3(1.07, 0.98, 0.9), lg) + vec3(0.02, 0.014, 0.008)*(1.0 - lg), uDaemmer*0.7);",
       // Ultra-„Konsolen-Look“: Vibrance (wenig gesättigte Farben stärker), Split-Toning Schatten türkis-lavendel / Lichter gold,
       // angehobene Tiefen (pastellig, nie schwarz oder matschig)
       "  if (uUltra > 0.0) {",
@@ -204,11 +210,17 @@
     // Abendrot: goldenes Band rund um den Horizont, in der Dämmerung rosa-violett darüber
     "  float lcBand = exp(-abs(h - 0.02)*9.0);",
     // goldene Stunde: breites Gold-Pfirsich-Band, darüber rosa Schleier, Sonne größer und goldener
-    "  c += vec3(1.0, 0.62, 0.3)*lcBand*uLcGold*0.42*tag*(0.5 + 0.5*pow(s, 2.0));",
-    "  c = mix(c, c*vec3(1.06, 0.93, 1.02) + vec3(0.16, 0.05, 0.09)*smoothstep(0.04, 0.35, h)*(1.0 - smoothstep(0.35, 0.8, h)), uLcGold*0.6*tag);",
+    "#ifdef ULTRA",
+    "  c += vec3(1.0, 0.66, 0.32)*lcBand*uLcGold*0.42*tag*(0.5 + 0.5*pow(s, 2.0));",
+    "  c = mix(c, c*vec3(1.06, 0.97, 0.88) + vec3(0.16, 0.09, 0.03)*smoothstep(0.04, 0.35, h)*(1.0 - smoothstep(0.35, 0.8, h)), uLcGold*0.6*tag);",
     "  c += vec3(1.0, 0.72, 0.38)*pow(s, 5.0)*uLcGold*0.35*tag;",
+    "  c = mix(c, c*vec3(1.06, 0.97, 0.94) + vec3(0.1, 0.07, 0.04)*smoothstep(0.05, 0.5, h), uLcDaemmer*0.5);",
+    "  c += vec3(1.0, 0.64, 0.4)*lcBand*uLcDaemmer*0.22;",
+    "#else",
+    "  c += vec3(1.0, 0.62, 0.3)*lcBand*uLcGold*0.28*tag*(0.55 + 0.45*pow(s, 2.0));",
     "  c = mix(c, c*vec3(1.08, 0.9, 1.12) + vec3(0.1, 0.03, 0.12)*smoothstep(0.05, 0.5, h), uLcDaemmer*0.55);",
     "  c += vec3(1.0, 0.5, 0.45)*lcBand*uLcDaemmer*0.22;",
+    "#endif",
     // Lichtstrahlen um die Sonne
     "  vec3 t1 = normalize(cross(sd, vec3(0.0, 1.0, 0.0)) + vec3(1e-4)); vec3 t2 = cross(t1, sd);",
     "  float ang = atan(dot(d, t2), dot(d, t1));",
@@ -216,11 +228,15 @@
     "  c += sf*smoothstep(0.45, 1.0, st)*pow(s, 10.0)*uLcStrahlen*0.55*tag;",
     // Glanz, Sonnenscheibe (zur goldenen Stunde größer) und Blendung: Halo-Ring + waagrechter Streifen
     "  c += sf*(pow(s, 8.0)*0.22 + pow(s, 80.0)*0.8);",
+    "#ifdef ULTRA",
     "  float rS = mix(0.99935, 0.9986, uLcGold);",
     "  c += mix(vec3(1.0, 0.96, 0.82), vec3(1.0, 0.82, 0.5), uLcGold)*smoothstep(rS, rS + 0.0003, s)*9.0*uLcScheibe*tag;",
-    "#ifdef ULTRA",
     "  float quer = abs(dot(d, t2)); float laeng = dot(d, sd);",
     "  c += vec3(1.0, 0.86, 0.6)*exp(-quer*160.0)*smoothstep(0.75, 1.0, laeng)*0.5*uLcScheibe*tag;",
+    "#else",
+    "  c += vec3(1.0, 0.96, 0.82)*smoothstep(0.99935, 0.9997, s)*9.0*uLcScheibe*tag;",
+    "#endif",
+    "#ifdef ULTRA",
     "  float ring = exp(-pow((s - 0.925)*90.0, 2.0)); c += mix(vec3(1.0, 0.7, 0.85), vec3(0.6, 1.0, 0.95), smoothstep(0.915, 0.935, s))*ring*0.07*uLcScheibe*tag;",
     "#endif",
     // Wolken. Ultra: zwei Schichten mit Licht-Probe Richtung Sonne (Silberränder, pastellige Unterseiten), sonst eine weiche Schicht
@@ -235,7 +251,7 @@
     "    float nl = lcFbm(wq + sd.xz*0.22 + vec2(0.0, 0.05));",
     "    float licht = clamp((n - nl)*3.5 + 0.55, 0.0, 1.0);",
     "    float rand = smoothstep(0.46, 0.56, n)*(1.0 - smoothstep(0.56, 0.72, n));",
-    "    vec3 unten = mix(uHor*0.55 + uMitte*0.35 + vec3(0.12, 0.08, 0.18), vec3(1.0, 0.72, 0.78), uLcGold*0.6);",
+    "    vec3 unten = mix(uHor*0.55 + uMitte*0.35 + vec3(0.12, 0.1, 0.12), vec3(1.0, 0.8, 0.62), uLcGold*0.6);",
     "    vec3 oben = mix(vec3(1.0, 0.99, 0.97), vec3(1.0, 0.86, 0.62), uLcGold*0.8);",
     "    vec3 wf = mix(unten, oben, licht) + sf*(rand*1.2*pow(s, 2.0) + pow(s, 5.0)*1.1)*tag;",
     "    wf = mix(wf, mix(uOben*0.75 + vec3(0.14, 0.12, 0.28), mondF*0.95, licht*0.45), uLcNacht*0.8);",
@@ -269,6 +285,7 @@
     "    c += vec3(0.55, 0.42, 0.75)*band*uLcNacht*0.35*smoothstep(0.05, 0.4, h);",
     "#endif",
     "  }",
+    "#ifdef ULTRA",
     "  if (uLcNacht > 0.01) {",
     "    vec3 md = normalize(vec3(-sd.x, 0.42, -sd.z)); float m = dot(d, md);",
     "    float mr = 0.032; float rand1 = 1.0 - m;",
@@ -283,6 +300,7 @@
     "      c = mix(c, mondC, smoothstep(1.0, 0.86, r2)*mix(0.16, 1.0, hell)*uLcNacht);",
     "    }",
     "  }",
+    "#endif",
     "  gl_FragColor = vec4(c, 1.0);",
     "#include <tonemapping_fragment>",
     "#include <encodings_fragment>",
@@ -1342,7 +1360,7 @@
       try {
         if (mitPost) {
           groesseCheck();
-          if (gradePass) { const gu = gradePass.uniforms; gu.uBlitz.value = J.blitz; gu.uBelicht.value = renderer.toneMappingExposure; gu.uWaerme.value = opt.waerme * (1 - nacht) - nacht * 0.4; gu.uGold.value = U.uLcGold.value; gu.uDaemmer.value = U.uLcDaemmer.value;
+          if (gradePass) { const gu = gradePass.uniforms; gu.uBlitz.value = J.blitz; gu.uBelicht.value = renderer.toneMappingExposure; gu.uWaerme.value = opt.waerme * (1 - nacht) + nacht * 0.05; gu.uNachtG.value = nacht; gu.uGold.value = U.uLcGold.value; gu.uDaemmer.value = U.uLcDaemmer.value;
             gu.uUltra.value = S.ultra ? 1 : 0; gu.uTempo.value = PZ.tempo; gu.uZeit.value = J.t; gu.uVignette.value = S.ultra ? opt.vignette * 0.8 : opt.vignette; }
           if (bloomPass) {
             const basis = hdrMoeglich() ? opt.bloomSchwelle + (opt.bloomSchwelleNacht - opt.bloomSchwelle) * nacht : opt.bloomSchwelleLdr;
