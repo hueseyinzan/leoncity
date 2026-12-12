@@ -2357,7 +2357,7 @@
     // Sprung-Physik: Höhe, Fallgeschwindigkeit, am Boden?, Sprünge seit dem Abheben (Doppelsprung), Drehung beim Doppelsprung
     h: 0, vy: 0, boden: true, unten: 0, luftT: 0, sprungZahl: 0, dreh: -1, padT: 0, padCd: 0,
     // Sprint-Stoß, Kamera-Saft
-    dashT: 0, dashCd: 0, dashDir: new THREE.Vector2(0, 1), fovIst: 0, bob: 0, shake: 0, roll: 0, hKam: 0, staubT: 0,
+    dashT: 0, dashCd: 0, dashDir: new THREE.Vector2(0, 1), fovIst: 0, bob: 0, vorX: 0, vorZ: 0, shake: 0, roll: 0, hKam: 0, staubT: 0,
     // Kombo, Fußspuren, Sprungpilze, Dach-Sterne, Münz-Rennen
     kombo: 0, komboT: -9, spur: null, spurWeg: 0, spurSeite: 1, pads: [], padSig: "", padT2: 0, dach: new Map(), dachT: 0,
     flagge: null, rennen: null, fremd: null, folgeObj: null
@@ -2665,8 +2665,11 @@
     const fo = FR.folgeObj;
     const zx = fo ? fo.position.x : leon.pos.x, zz = fo ? fo.position.z : leon.pos.y, zh = fo ? fo.position.y : FR.h;
     FR.hKam += (zh - FR.hKam) * (1 - Math.exp(-dt * (FR.boden ? 6 : 2.5)));
-    kamTmp.set(zx, LEON_H * 0.8 + FR.hKam, zz);
-    FR.camZiel.lerp(kamTmp, 1 - Math.exp(-dt * 10));
+    // Kino-Kamera: leichter Blick voraus in Laufrichtung (geglättet), weiches Nachziehen, kein Kopfwippen
+    const vx = fo ? 0 : FR.vel.x, vz = fo ? 0 : FR.vel.y, vl = Math.hypot(vx, vz), vk = vl > 1e-4 ? Math.min(0.1, vl * 0.22) / vl : 0;
+    FR.vorX += (vx * vk - FR.vorX) * (1 - Math.exp(-dt * 2.2)); FR.vorZ += (vz * vk - FR.vorZ) * (1 - Math.exp(-dt * 2.2));
+    kamTmp.set(zx + FR.vorX, LEON_H * 0.8 + FR.hKam, zz + FR.vorZ);
+    FR.camZiel.lerp(kamTmp, 1 - Math.exp(-dt * 7));
     const cp = Math.cos(FR.pitch);
     kamDir.set(cp * Math.sin(FR.yaw), Math.sin(FR.pitch), cp * Math.cos(FR.yaw));
     let d = FR.distIst;
@@ -2687,20 +2690,19 @@
     blendeUpdate(dt, hits.filter(h => h.object.visible !== false && h.distance < FR.distIst + 0.05), unterLeon);
     kamTmp.copy(FR.camZiel).addScaledVector(kamDir, d);
     if (kamTmp.y < 0.04) kamTmp.y = 0.04;
-    const kk = eng && FR.camPos.distanceTo(FR.camZiel) > d ? 1 - Math.exp(-dt * 25) : 1 - Math.exp(-dt * 8);
+    const kk = eng && FR.camPos.distanceTo(FR.camZiel) > d ? 1 - Math.exp(-dt * 25) : 1 - Math.exp(-dt * 6);
     FR.camPos.lerp(kamTmp, kk);
     camera.position.copy(FR.camPos);
-    // Saft: Kopfwippen beim Rennen, Wackeln bei harter Landung
-    if (FR.boden && sp > 1.75 * VS && !fo) { FR.bob += dt * sp / VS * 4.2; camera.position.y += (Math.abs(Math.sin(FR.bob)) - 0.5) * 0.045 * FS * 1.6; }
+    // Wackeln nur bei harter Landung (kein Kopfwippen beim Rennen: ruhige Kino-Kamera)
     if (FR.shake > 0.01) { FR.shake *= Math.exp(-dt * 7); const s = FR.shake * 0.09 * FS * 1.6; camera.position.x += (Math.random() - 0.5) * s; camera.position.y += (Math.random() - 0.5) * s; camera.position.z += (Math.random() - 0.5) * s; }
     camera.lookAt(FR.camZiel.x, FR.camZiel.y + 0.02, FR.camZiel.z);
     // sanftes Nachschwingen: Kamera neigt sich leicht in die Kurve
     const lat = FR.vel.x * Math.cos(FR.yaw) - FR.vel.y * Math.sin(FR.yaw);
-    FR.roll += (clamp(-lat / VS * 0.022, -0.07, 0.07) - FR.roll) * Math.min(1, dt * 4);
+    FR.roll += (clamp(-lat / VS * 0.016, -0.045, 0.045) - FR.roll) * Math.min(1, dt * 3);
     camera.rotateZ(FR.roll);
     // Blickwinkel wird beim Rennen und beim Sprint-Stoß weiter
-    const fovSoll = FR.dashT > 0 && !fx ? 15 : sp > 1.75 * VS ? clamp((sp / VS - 1.75) / 1.25, 0, 1) * 5 : 0;
-    FR.fovIst += (fovSoll - FR.fovIst) * Math.min(1, dt * (fovSoll > FR.fovIst ? 12 : 4));
+    const fovSoll = FR.dashT > 0 && !fx ? 15 : sp > 1.75 * VS ? clamp((sp / VS - 1.75) / 1.25, 0, 1) * 6 : 0;
+    FR.fovIst += (fovSoll - FR.fovIst) * Math.min(1, dt * (fovSoll > FR.fovIst ? 5 : 3));   // weich auf- und abblenden
     fovSetzen(FR.fovIst);
     camera.updateMatrixWorld();
     camera.matrixWorldInverse.copy(camera.matrixWorld).invert();

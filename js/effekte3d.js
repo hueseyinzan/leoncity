@@ -10,7 +10,17 @@
  *   fx.wasser(mesh, opts)      – animiertes Wasser (Wellen, Glanz, Glitzer, Schaum an der Küste, Türkis-Verlauf)
  *   fx.findeWasser(root)       – größte waagrechte Fläche unter y≈0 (z. B. das Meer in render3d.js)
  *   fx.aufwerten(root, opts)   – Glas, Gold, Fenster bei Nacht, Rim-Licht, Höhennebel. Klont Materialien vorher.
- *   fx.partikel(typ, pos, opts)– "funken" | "staub" | "glitzer" | "muenze" | "konfetti"
+ *   fx.partikel(typ, pos, opts)– "funken" | "staub" | "glitzer" | "muenze" | "konfetti" (alte Form, geht weiter)
+ *   Partikel-API (ab 1.3, gepoolt: alle Arten teilen sich zwei Punkte-Pools = 2 Draw Calls, egal wie viele):
+ *     fx.partikel.staub(pos, { staerke 0..1, richtung })   – Staubwölkchen beim Laufen (z. B. pro Schritt)
+ *     fx.partikel.landung(pos, staerke 0..1)               – flacher Staubring beim Landen
+ *     fx.partikel.platsch(pos, { staerke })                – Wasserspritzer: Tropfen, Schaum, Glanzpunkte
+ *     fx.partikel.funkeln(pos, { anzahl, radius })         – ruhiges Funkeln an Münzen (öfter aufrufen)
+ *     fx.partikel.muenze(pos) / .konfetti(pos) / .glitzer(pos) / .funken(pos)
+ *     fx.partikel.blaetter(pos, { art: "blueten"|"blaetter", anzahl, radius, hoehe }) – treiben im Wind
+ *     fx.partikel.wind({ rate pro s, radius, hoehe, art, richtung: {x,z}, mitte: Vector3|() => Vector3 }) – dauernd; wind() = aus
+ *     fx.partikel.hitze(pos, { radius, staerke, dauer }) -> { stop() } – Hitzeflimmern (Ultra: Bildverzerrung, max. 4 Zonen)
+ *   fx.tempo(0..1)             – Tempo-Linien am Bildrand beim Sprinten (im Farbkorrektur-Pass, kostet keinen Draw Call)
  *   fx.shake(staerke, dauer), fx.fovKick(grad, dauer), fx.slowmo(faktor, dauer), fx.blitz(staerke, farbe)
  *   fx.tageszeit({ nacht, gold }), fx.qualitaet(stufe), fx.an(bool) (Vorher/Nachher), fx.info(), fx.dispose()
  *   Licht (ab Version 1.1, auf „niedrig“ vereinfacht/aus):
@@ -25,6 +35,8 @@
  *     – Wasser mit Bildschirm-Spiegelung (Häuser, Palmen, Turm spiegeln sich), Rest Himmel
  *     – Tiefenschärfe nur auf Wunsch: fx.tiefenschaerfe(staerke 0..1, fokusDistanz, bereich) – z. B. Intro/Zwischensequenz, 0 = aus
  *     – ACES hell und warm; fällt die Bildrate unter 45 fps, schaltet es selbst auf „hoch“ zurück (opts.fpsWache = false: aus)
+ *     – Himmel (1.3): Wolken in zwei Schichten mit Licht-Probe (Silberränder), Sonnen-Blendung, Mond + farbige Sterne
+ *       nachts, satteres Abendrot; Farbkorrektur mit Vibrance/Split-Toning, nachts weicher Bloom auf Lichtern
  *     LC_EFFEKTE.aktuelleStufe zeigt die gerade aktive Stufe (liest z. B. turm3d.js)
  * Alle Farben sind sRGB-Angaben und werden für einen Renderer mit outputEncoding = sRGBEncoding umgerechnet.
  * Bloom & Co. brauchen js/lib/postprocessing/*.js und js/lib/shaders/*.js (three r128 examples).
@@ -71,11 +83,12 @@
     uniforms: {
       tDiffuse: { value: null }, uVignette: { value: 0.22 }, uSaett: { value: 1.14 }, uWaerme: { value: 0.6 },
       uKontrast: { value: 1.05 }, uHell: { value: 1.03 }, uBlitz: { value: 0 }, uBlitzF: { value: new THREE.Color(1, 1, 1) },
-      uAufl: { value: new THREE.Vector2(1, 1) }, uSrgb: { value: 1 }, uTone: { value: 0 }, uBelicht: { value: 1 }, uGold: { value: 0 }, uDaemmer: { value: 0 }
+      uAufl: { value: new THREE.Vector2(1, 1) }, uSrgb: { value: 1 }, uTone: { value: 0 }, uBelicht: { value: 1 }, uGold: { value: 0 }, uDaemmer: { value: 0 },
+      uUltra: { value: 0 }, uTempo: { value: 0 }, uZeit: { value: 0 }
     },
     vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }",
     fragmentShader: [
-      "uniform sampler2D tDiffuse; uniform float uVignette, uSaett, uWaerme, uKontrast, uHell, uBlitz, uSrgb, uTone, uBelicht, uGold, uDaemmer; uniform vec3 uBlitzF; uniform vec2 uAufl;",
+      "uniform sampler2D tDiffuse; uniform float uVignette, uSaett, uWaerme, uKontrast, uHell, uBlitz, uSrgb, uTone, uBelicht, uGold, uDaemmer, uUltra, uTempo, uZeit; uniform vec3 uBlitzF; uniform vec2 uAufl;",
       "varying vec2 vUv;",
       // ACES wie in three r128 (tonemapping_pars_fragment)
       "vec3 lcRRT(vec3 v){ vec3 a = v*(v + 0.0245786) - 0.000090537; vec3 b = v*(0.983729*v + 0.4329510) + 0.238081; return a/b; }",
@@ -93,11 +106,25 @@
       "  float lg = clamp(l, 0.0, 1.0);",
       "  c *= mix(vec3(1.0), mix(vec3(1.02, 0.96, 1.04), vec3(1.1, 0.99, 0.84), lg), uGold*0.7);",
       "  c = mix(c, c*mix(vec3(0.98, 0.9, 1.12), vec3(1.08, 0.96, 0.95), lg) + vec3(0.016, 0.006, 0.03)*(1.0 - lg), uDaemmer);",
+      // Ultra-„Konsolen-Look“: Vibrance (wenig gesättigte Farben stärker), Split-Toning Schatten türkis-lavendel / Lichter gold,
+      // angehobene Tiefen (pastellig, nie schwarz oder matschig)
+      "  if (uUltra > 0.0) {",
+      "    float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), sat = (mx - mn)/max(mx, 1e-3);",
+      "    float lu = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = max(mix(vec3(lu), c, 1.0 + 0.32*(1.0 - sat)*uUltra), 0.0);",
+      "    float lt = clamp(lu, 0.0, 1.0);",
+      "    c *= mix(vec3(0.96, 1.02, 1.05), vec3(1.05, 1.0, 0.92), smoothstep(0.2, 0.8, lt))*uUltra + vec3(1.0 - uUltra);",
+      "    c += vec3(0.035, 0.03, 0.05)*(1.0 - smoothstep(0.0, 0.35, lt))*uUltra;",
+      "  }",
       "  if (uSrgb > 0.5) c = lcSrgb(clamp(c, 0.0, 1.0));",
       "  c = (c - 0.5)*uKontrast + 0.5;",
       "  vec2 d = (vUv - 0.5)*vec2(uAufl.x/uAufl.y, 1.0)*0.9; float v = smoothstep(0.95, 0.25, length(d));",
       "  c = mix(c, c*mix(vec3(0.72, 0.74, 0.95), vec3(1.0), v), uVignette*1.6);",          // Vignette leicht bläulich, nie schwarz
       "  c = mix(c, uBlitzF, clamp(uBlitz, 0.0, 1.0));",
+      // Tempo-Linien beim Sprinten: feine, flackernde Strahlen am Bildrand (kein eigener Pass)
+      "  if (uTempo > 0.01) { vec2 q = (vUv - 0.5)*vec2(uAufl.x/uAufl.y, 1.0); float wi = atan(q.y, q.x)*48.0, rr = length(q);",
+      "    float zf = fract(sin(floor(wi)*12.9898 + floor(uZeit*14.0)*78.233)*43758.5453);",
+      "    float lin = step(0.82, zf)*smoothstep(0.5, 0.0, abs(fract(wi) - 0.5))*smoothstep(0.38, 0.75, rr);",
+      "    c = mix(c, vec3(1.0, 0.98, 0.93), lin*uTempo*0.45); }",
       "  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);",
       "}"].join("\n")
   };
@@ -113,12 +140,18 @@
   const ULTRA_FRAG = [
     "uniform sampler2D tDiffuse; uniform vec2 uAufl; uniform float uAo; uniform float uAoR; uniform vec3 uAoF;",
     "uniform vec3 uSonneUv; uniform vec3 uStrahlF; uniform float uStrahlen; uniform float uDof; uniform float uFokus; uniform float uDofB;",
+    "uniform vec4 uHitze[4]; uniform float uZeitU;",
     TIEFE_GLSL,
     "varying vec2 vUv;",
     "void main(){",
     "  float d0 = texture2D(tTiefe, vUv).x; bool himmel = d0 > 0.99999; float z0 = lcZ(vUv);",
     "  float h = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)))*43758.5453);",
-    "  vec3 c = texture2D(tDiffuse, vUv).rgb;",
+    // Hitzeflimmern: bis zu 4 Zonen verschieben die Bildkoordinate wellig (kein eigener Pass)
+    "  vec2 off = vec2(0.0);",
+    "  for (int i = 0; i < 4; i++) { vec4 hz = uHitze[i]; if (hz.w <= 0.0) continue;",
+    "    vec2 dq = (vUv - hz.xy)*vec2(uAufl.x/uAufl.y, 1.0); float k = hz.w*(1.0 - smoothstep(0.0, hz.z, length(dq*vec2(1.0, 0.7))));",
+    "    off += k*vec2(sin(vUv.y*140.0 - uZeitU*9.0), cos(vUv.x*95.0 + uZeitU*7.0))*0.0035; }",
+    "  vec3 c = texture2D(tDiffuse, vUv + off).rgb;",
     // Tiefenschärfe (nur wenn eingeschaltet): Scheiben-Sammeln mit Goldener-Winkel-Spirale
     "  if (uDof > 0.001) {",
     "    float coc = himmel ? uDof : clamp(abs(z0 - uFokus)/uDofB - 0.12, 0.0, 1.0)*uDof;",
@@ -170,7 +203,10 @@
     "  c += sf*exp(-abs(h)*6.0)*pow(s, 3.0)*0.3*tag;",
     // Abendrot: goldenes Band rund um den Horizont, in der Dämmerung rosa-violett darüber
     "  float lcBand = exp(-abs(h - 0.02)*9.0);",
-    "  c += vec3(1.0, 0.62, 0.3)*lcBand*uLcGold*0.28*tag*(0.55 + 0.45*pow(s, 2.0));",
+    // goldene Stunde: breites Gold-Pfirsich-Band, darüber rosa Schleier, Sonne größer und goldener
+    "  c += vec3(1.0, 0.62, 0.3)*lcBand*uLcGold*0.42*tag*(0.5 + 0.5*pow(s, 2.0));",
+    "  c = mix(c, c*vec3(1.06, 0.93, 1.02) + vec3(0.16, 0.05, 0.09)*smoothstep(0.04, 0.35, h)*(1.0 - smoothstep(0.35, 0.8, h)), uLcGold*0.6*tag);",
+    "  c += vec3(1.0, 0.72, 0.38)*pow(s, 5.0)*uLcGold*0.35*tag;",
     "  c = mix(c, c*vec3(1.08, 0.9, 1.12) + vec3(0.1, 0.03, 0.12)*smoothstep(0.05, 0.5, h), uLcDaemmer*0.55);",
     "  c += vec3(1.0, 0.5, 0.45)*lcBand*uLcDaemmer*0.22;",
     // Lichtstrahlen um die Sonne
@@ -178,13 +214,37 @@
     "  float ang = atan(dot(d, t2), dot(d, t1));",
     "  float st = lcRausch(vec2(ang*7.0, uLcZeit*0.06))*0.6 + lcRausch(vec2(ang*15.0 + 3.0, -uLcZeit*0.09))*0.4;",
     "  c += sf*smoothstep(0.45, 1.0, st)*pow(s, 10.0)*uLcStrahlen*0.55*tag;",
-    // Glanz und Sonnenscheibe
+    // Glanz, Sonnenscheibe (zur goldenen Stunde größer) und Blendung: Halo-Ring + waagrechter Streifen
     "  c += sf*(pow(s, 8.0)*0.22 + pow(s, 80.0)*0.8);",
-    "  c += vec3(1.0, 0.96, 0.82)*smoothstep(0.99935, 0.9997, s)*9.0*uLcScheibe*tag;",
-    // weiche Wolken
+    "  float rS = mix(0.99935, 0.9986, uLcGold);",
+    "  c += mix(vec3(1.0, 0.96, 0.82), vec3(1.0, 0.82, 0.5), uLcGold)*smoothstep(rS, rS + 0.0003, s)*9.0*uLcScheibe*tag;",
+    "#ifdef ULTRA",
+    "  float quer = abs(dot(d, t2)); float laeng = dot(d, sd);",
+    "  c += vec3(1.0, 0.86, 0.6)*exp(-quer*160.0)*smoothstep(0.75, 1.0, laeng)*0.5*uLcScheibe*tag;",
+    "  float ring = exp(-pow((s - 0.925)*90.0, 2.0)); c += mix(vec3(1.0, 0.7, 0.85), vec3(0.6, 1.0, 0.95), smoothstep(0.915, 0.935, s))*ring*0.07*uLcScheibe*tag;",
+    "#endif",
+    // Wolken. Ultra: zwei Schichten mit Licht-Probe Richtung Sonne (Silberränder, pastellige Unterseiten), sonst eine weiche Schicht
     "#ifdef WOLKEN",
     "  if (h > 0.0) {",
     "    vec2 uv = d.xz/(h + 0.12)*0.8 + vec2(uLcZeit*0.008, uLcZeit*0.003);",
+    "    vec3 mondF = vec3(0.85, 0.82, 1.0);",
+    "#ifdef ULTRA",
+    "    vec2 wq = uv*1.1 + vec2(lcFbm(uv*0.6 + uLcZeit*0.004), lcFbm(uv*0.6 + 5.2))*0.7;",
+    "    float n = lcFbm(wq);",
+    "    float dichte = smoothstep(0.46, 0.74, n)*uLcWolken*smoothstep(0.0, 0.08, h)*(1.0 - 0.55*smoothstep(0.45, 0.95, h));",
+    "    float nl = lcFbm(wq + sd.xz*0.22 + vec2(0.0, 0.05));",
+    "    float licht = clamp((n - nl)*3.5 + 0.55, 0.0, 1.0);",
+    "    float rand = smoothstep(0.46, 0.56, n)*(1.0 - smoothstep(0.56, 0.72, n));",
+    "    vec3 unten = mix(uHor*0.55 + uMitte*0.35 + vec3(0.12, 0.08, 0.18), vec3(1.0, 0.72, 0.78), uLcGold*0.6);",
+    "    vec3 oben = mix(vec3(1.0, 0.99, 0.97), vec3(1.0, 0.86, 0.62), uLcGold*0.8);",
+    "    vec3 wf = mix(unten, oben, licht) + sf*(rand*1.2*pow(s, 2.0) + pow(s, 5.0)*1.1)*tag;",
+    "    wf = mix(wf, mix(uOben*0.75 + vec3(0.14, 0.12, 0.28), mondF*0.95, licht*0.45), uLcNacht*0.8);",
+    "    c = mix(c, wf, dichte*0.92);",
+    // zweite, hohe Schicht: zarte Federwolken, ziehen langsamer
+    "    vec2 uv2 = d.xz/(h + 0.05)*0.35 + vec2(uLcZeit*0.003, -uLcZeit*0.001);",
+    "    float fed = smoothstep(0.55, 0.85, lcFbm(vec2(uv2.x*3.0, uv2.y*0.8)))*smoothstep(0.05, 0.3, h)*uLcWolken*0.45;",
+    "    c = mix(c, mix(vec3(1.0, 0.96, 0.95), vec3(1.0, 0.75, 0.62), uLcGold)*(1.0 - uLcNacht*0.35), fed*(1.0 - dichte));",
+    "#else",
     "    float n = lcFbm(uv*1.2);",
     "    float dichte = smoothstep(0.5, 0.78, n)*uLcWolken*smoothstep(0.0, 0.1, h)*(1.0 - 0.5*smoothstep(0.5, 0.95, h));",
     "    float schatt = lcFbm(uv*1.2 + sd.xz*0.08);",
@@ -193,12 +253,36 @@
     "    wf += sf*pow(s, 4.0)*1.3*tag;",
     "    wf = mix(wf, uOben*0.7 + vec3(0.12, 0.12, 0.25), uLcNacht*0.75);",
     "    c = mix(c, wf, dichte*0.9);",
+    "#endif",
     "  }",
     "#endif",
-    // Sterne nachts
-    "  if (uLcNacht > 0.01 && h > 0.0) { vec2 sp = vec2(atan(d.z, d.x)*120.0, h*160.0); float sh = lcH21(floor(sp));",
+    // Nacht: Sterne (Ultra: dichter, farbig, Milchstraßen-Schleier) und Mond mit Halo
+    "  if (uLcNacht > 0.01 && h > 0.0) {",
+    "    vec2 sp = vec2(atan(d.z, d.x)*120.0, h*160.0); float sh = lcH21(floor(sp));",
     "    float stern = step(0.985, sh)*smoothstep(0.5, 0.0, length(fract(sp) - 0.5))*(0.6 + 0.4*sin(uLcZeit*3.0 + sh*50.0));",
-    "    c += vec3(1.0, 0.97, 0.9)*stern*uLcNacht*1.5; }",
+    "    c += vec3(1.0, 0.97, 0.9)*stern*uLcNacht*1.5;",
+    "#ifdef ULTRA",
+    "    vec2 sp2 = vec2(atan(d.z, d.x)*260.0, h*330.0); float sh2 = lcH21(floor(sp2) + 7.0);",
+    "    float st2 = step(0.982, sh2)*smoothstep(0.45, 0.0, length(fract(sp2) - 0.5))*(0.5 + 0.5*sin(uLcZeit*(2.0 + sh2*4.0) + sh2*90.0));",
+    "    c += mix(vec3(0.75, 0.95, 1.0), vec3(1.0, 0.82, 0.95), fract(sh2*31.0))*st2*uLcNacht*1.2;",
+    "    float band = exp(-pow(dot(d, normalize(vec3(0.35, 0.55, 0.76)))*3.2, 2.0))*lcFbm(d.xz*6.0 + d.y*3.0);",
+    "    c += vec3(0.55, 0.42, 0.75)*band*uLcNacht*0.35*smoothstep(0.05, 0.4, h);",
+    "#endif",
+    "  }",
+    "  if (uLcNacht > 0.01) {",
+    "    vec3 md = normalize(vec3(-sd.x, 0.42, -sd.z)); float m = dot(d, md);",
+    "    float mr = 0.032; float rand1 = 1.0 - m;",
+    "    c += vec3(0.75, 0.72, 1.0)*(exp(-rand1*900.0)*0.35 + exp(-rand1*90.0)*0.12)*uLcNacht;",   // Halo
+    "    if (rand1 < mr*mr) {",
+    "      vec3 m1 = normalize(cross(md, vec3(0.0, 1.0, 0.0))); vec3 m2 = cross(m1, md);",
+    "      vec2 mp = vec2(dot(d, m1), dot(d, m2))/mr; float r2 = dot(mp, mp);",
+    "      vec3 nrm = vec3(mp, sqrt(max(0.0, 1.0 - r2)));",
+    "      float hell = smoothstep(-0.25, 0.35, dot(nrm, normalize(vec3(-0.55, 0.25, 0.8))));",
+    "      float krater = 0.82 + 0.18*lcRausch(mp*3.0 + 4.0) - 0.12*smoothstep(0.55, 0.75, lcRausch(mp*6.0));",
+    "      vec3 mondC = vec3(1.0, 0.96, 0.86)*1.45*krater;",
+    "      c = mix(c, mondC, smoothstep(1.0, 0.86, r2)*mix(0.16, 1.0, hell)*uLcNacht);",
+    "    }",
+    "  }",
     "  gl_FragColor = vec4(c, 1.0);",
     "#include <tonemapping_fragment>",
     "#include <encodings_fragment>",
@@ -391,11 +475,13 @@
   // ----------------------------------------------------------------------
   // Partikel – zwei Punkte-Systeme (additiv: Funken/Glitzer/Münze; normal: Staub/Konfetti)
   // ----------------------------------------------------------------------
+  const WIND = { x: 0.9, z: 0.35 };   // gemeinsamer Wind für Blüten/Blätter (fx.partikel.wind({ richtung }))
   function partikelSystem(max, additiv) {
     const pos = new Float32Array(max * 3), vel = new Float32Array(max * 3), col = new Float32Array(max * 3);
     const alp = new Float32Array(max), gr = new Float32Array(max), typ = new Float32Array(max), rot = new Float32Array(max);
     const leben = new Float32Array(max), leben0 = new Float32Array(max), schwer = new Float32Array(max), bremse = new Float32Array(max);
     const gr0 = new Float32Array(max), grEnde = new Float32Array(max), rotV = new Float32Array(max), alpha0 = new Float32Array(max);
+    const windF = new Float32Array(max), schwank = new Float32Array(max);
     const geo = new THREE.BufferGeometry();
     const A = { position: [pos, 3], aColor: [col, 3], aAlpha: [alp, 1], aSize: [gr, 1], aTyp: [typ, 1], aRot: [rot, 1] };
     const attr = {};
@@ -418,7 +504,10 @@
         "    float kreuz = max(0.0, 1.0 - abs(q.x)*8.0)*max(0.0, 1.0 - abs(q.y)) + max(0.0, 1.0 - abs(q.y)*8.0)*max(0.0, 1.0 - abs(q.x));",
         "    a = clamp(kern + kreuz, 0.0, 1.0); f = mix(vC, vec3(1.0), kern*0.7); }",
         "  else if (vT < 2.5) { float d = length(p); a = exp(-d*d*5.0); f = mix(vC, vec3(1.0, 0.98, 0.9), exp(-d*d*16.0)); }", // Funke
-        "  else { float k = abs(cos(vR*1.7)); if (abs(q.x) > 0.75 || abs(q.y) > 0.42*k + 0.06) discard; a = 1.0; f = vC*(0.75 + 0.35*k); }", // Konfetti
+        "  else if (vT < 3.5) { float k = abs(cos(vR*1.7)); if (abs(q.x) > 0.75 || abs(q.y) > 0.42*k + 0.06) discard; a = 1.0; f = vC*(0.75 + 0.35*k); }", // Konfetti
+        "  else if (vT < 4.5) { float k = 0.35 + 0.65*abs(cos(vR*1.3)); vec2 b = vec2(q.x/k, q.y*1.6); float d = length(b) + 0.25*abs(b.x)*step(0.0, b.y);",  // Blüte/Blatt, taumelt
+        "    a = 1.0 - smoothstep(0.72, 0.9, d); f = vC*(0.82 + 0.3*k) + vec3(0.08)*(1.0 - smoothstep(0.0, 0.08, abs(q.x))); }",
+        "  else { float d = length(p); a = exp(-d*d*3.0)*(0.55 + 0.45*sin(q.y*9.0 + vR*6.0)); f = vC; }",            // Hitzeflimmern (zart)
         "  gl_FragColor = vec4(f, a*vA);", "#include <tonemapping_fragment>", "#include <encodings_fragment>", "}"].join("\n")
     });
     const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = 5; pts.userData.lcFxSkip = true;
@@ -429,7 +518,7 @@
       vel[i * 3] = o.vx; vel[i * 3 + 1] = o.vy; vel[i * 3 + 2] = o.vz;
       col[i * 3] = o.c.r; col[i * 3 + 1] = o.c.g; col[i * 3 + 2] = o.c.b;
       leben[i] = leben0[i] = o.leben; gr0[i] = o.gr; grEnde[i] = o.grEnde !== undefined ? o.grEnde : o.gr; gr[i] = o.gr;
-      typ[i] = o.typ; rot[i] = o.rot || 0; rotV[i] = o.rotV || 0; schwer[i] = o.schwer || 0; bremse[i] = o.bremse || 0; alpha0[i] = o.alpha !== undefined ? o.alpha : 1; alp[i] = alpha0[i];
+      typ[i] = o.typ; windF[i] = o.wind || 0; schwank[i] = o.schwank || 0; rot[i] = o.rot || 0; rotV[i] = o.rotV || 0; schwer[i] = o.schwer || 0; bremse[i] = o.bremse || 0; alpha0[i] = o.alpha !== undefined ? o.alpha : 1; alp[i] = alpha0[i];
     }
     function update(dt) {
       let hoechster = -1;
@@ -439,6 +528,8 @@
         hoechster = i;
         const k = 1 - leben[i] / leben0[i], b = Math.exp(-bremse[i] * dt);
         vel[i * 3] *= b; vel[i * 3 + 1] = vel[i * 3 + 1] * b + schwer[i] * dt; vel[i * 3 + 2] *= b;
+        if (windF[i] > 0) { const wf = windF[i] * dt * 0.9; vel[i * 3] += (WIND.x * windF[i] - vel[i * 3]) * wf; vel[i * 3 + 2] += (WIND.z * windF[i] - vel[i * 3 + 2]) * wf; }
+        if (schwank[i] > 0) { const ph = leben[i] * 2.6 + i; pos[i * 3] += Math.sin(ph) * schwank[i] * dt; pos[i * 3 + 2] += Math.cos(ph * 0.8) * schwank[i] * dt; }
         pos[i * 3] += vel[i * 3] * dt; pos[i * 3 + 1] += vel[i * 3 + 1] * dt; pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
         rot[i] += rotV[i] * dt;
         gr[i] = gr0[i] + (grEnde[i] - gr0[i]) * k;
@@ -457,7 +548,11 @@
     staub: ["#fff6e2", "#fff0d2", "#ffffff", "#f6f2ff"],
     glitzer: ["#ffffff", "#7ff6ff", "#ffe58a", "#ff9fd8", "#c8b6ff"],
     muenze: ["#ffe58a", "#ffd24f", "#fff6c9", "#ffffff"],
-    konfetti: ["#ff5d8f", "#ffc531", "#16c8c0", "#3d8bff", "#7be05a", "#ff8a3d", "#a77bff", "#ffffff"]
+    konfetti: ["#ff5d8f", "#ffc531", "#16c8c0", "#3d8bff", "#7be05a", "#ff8a3d", "#a77bff", "#ffffff"],
+    platsch: ["#ffffff", "#c9fbff", "#7ff0ea", "#e8fffd"],
+    blueten: ["#ffb3d1", "#ffd1e3", "#ffffff", "#ffc6a8", "#ff9ec4"],
+    blaetter: ["#7be05a", "#a6ef6b", "#4fd18b", "#ffd75e"],
+    hitze: ["#fff4d6", "#ffffff"]
   };
   const PAL_LIN = {}; Object.keys(PALETTE).forEach(k => { PAL_LIN[k] = PALETTE[k].map(lin); });
 
@@ -582,7 +677,8 @@
       };
       UL.ultraPass = vollbildPass(ULTRA_FRAG, { uAufl: { value: new THREE.Vector2(1, 1) }, uAo: { value: 1 }, uAoR: { value: 2.0 }, uAoF: { value: lin("#a69ee8") },
         uSonneUv: { value: new THREE.Vector3(0.5, 0.8, 0) }, uStrahlF: { value: new THREE.Color(1, 0.8, 0.45) }, uStrahlen: { value: 0 },
-        uDof: { value: 0 }, uFokus: { value: 20 }, uDofB: { value: 25 } }, true);
+        uDof: { value: 0 }, uFokus: { value: 20 }, uDofB: { value: 25 },
+        uHitze: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, uZeitU: { value: 0 } }, true);
       composer.addPass(UL.spiegelPass); composer.addPass(UL.ultraPass);
     }
     function ultraWeg() {
@@ -606,6 +702,7 @@
       u.uStrahlF.value.setRGB(1, 0.86 - g * 0.12, 0.6 - g * 0.22).multiplyScalar(hdrMoeglich() ? 0.55 : 0.3);
       u.uAo.value = aktivAn ? 1 : 0;
       UL.dof += (UL.dofSoll - UL.dof) * 0.08; UL.fokus += (UL.fokusSoll - UL.fokus) * 0.15;
+      hitzeUniforms(u.uHitze.value); u.uZeitU.value = J.t;
       u.uDof.value = UL.dof < 0.005 ? 0 : UL.dof; u.uFokus.value = UL.fokus; u.uDofB.value = UL.dofB;
     }
     function tiefenschaerfe(staerke, fokus, bereich) {
@@ -691,12 +788,12 @@
     function himmelMaterial(uniforms, vert) {
       return new THREE.ShaderMaterial({
         side: THREE.BackSide, depthWrite: false, fog: false,
-        defines: { OKT: S.okt, WOLKEN: S.wolken ? 1 : 0 },
+        defines: Object.assign({ OKT: S.okt, WOLKEN: S.wolken ? 1 : 0 }, S.ultra ? { ULTRA: 1 } : {}),
         uniforms: Object.assign({}, uniforms, { uLcZeit: U.uLcZeit, uLcNacht: U.uLcNacht, uLcGold: U.uLcGold, uLcDaemmer: U.uLcDaemmer, uLcWolken: { value: 1 }, uLcStrahlen: { value: 1 }, uLcScheibe: { value: 1 } }),
         vertexShader: vert || HIMMEL_VERT, fragmentShader: HIMMEL_FRAG
       });
     }
-    function wolkenDefine(m) { if (!m) return; m.defines.OKT = S.okt; if (S.wolken) m.defines.WOLKEN = 1; else delete m.defines.WOLKEN; m.needsUpdate = true; }
+    function wolkenDefine(m) { if (!m) return; m.defines.OKT = S.okt; if (S.wolken) m.defines.WOLKEN = 1; else delete m.defines.WOLKEN; if (S.ultra) m.defines.ULTRA = 1; else delete m.defines.ULTRA; m.needsUpdate = true; }
     function himmel(ho) {
       ho = ho || {};
       if (H.mesh) return H;
@@ -988,6 +1085,7 @@
     const zz = (a, b) => a + Math.random() * (b - a);
     const zfarbe = arr => arr[(Math.random() * arr.length) | 0];
     function partikel(typ, pos, po) {
+      if (typ === "platsch" || typ === "landung" || typ === "blaetter" || typ === "funkeln" || typ === "hitze") return partikel[typ](pos, po);
       po = po || {};
       if (!P) partikelBauen();
       const sk = (po.skala || 1) * opt.partikelSkala;
@@ -1029,6 +1127,96 @@
       if (typ === "muenze") P.add.emit({ x, y, z, vx: 0, vy: 0.6 * sk, vz: 0, c: lin("#fff6c9"), leben: 0.28, gr: 0.5 * sk, grEnde: 1.1 * sk, typ: 1, rot: 0.4, rotV: 2 });
       if (typ === "funken") P.add.emit({ x, y, z, vx: 0, vy: 0, vz: 0, c: lin("#ffe9a8"), leben: 0.15, gr: 0.6 * sk, grEnde: 0.9 * sk, typ: 2 });
     }
+
+    // ---------- Partikel-API: fx.partikel.staub(pos) usw. (alles aus denselben zwei Pools, kein zusätzlicher Draw Call) ----------
+    const PZ = { wind: null, windAcc: 0, hitze: [], tempo: 0, tempoSoll: 0 };
+    const pV = new THREE.Vector3(), pV2 = new THREE.Vector3();
+    function pAnz(n) { return Math.max(1, Math.round(n * (stufe === "niedrig" ? 0.5 : stufe === "ultra" ? 1.3 : 1))); }
+    function pPool(normal) { if (!P) partikelBauen(); return normal ? P.norm : P.add; }
+    const SAND = ["#fff1d6", "#ffe9c4", "#fff8ea", "#f9efff"].map(lin);
+    function staub(pos, o) {     // Laufen: kleiner Wölkchen-Puff am Fuß
+      o = o || {}; const st = klemme(o.staerke === undefined ? 0.5 : o.staerke, 0, 1), sk = opt.partikelSkala * (o.skala || 1), pool = pPool(true);
+      const n = pAnz(3 + 7 * st), r = o.richtung;
+      for (let i = 0; i < n; i++) { const a = Math.random() * TAU, v = zz(0.3, 1.0) * sk;
+        pool.emit({ x: pos.x + zz(-0.1, 0.1), y: pos.y + 0.05, z: pos.z + zz(-0.1, 0.1), vx: Math.cos(a) * v + (r ? -r.x * 0.8 : 0), vy: zz(0.2, 0.7) * sk, vz: Math.sin(a) * v + (r ? -r.z * 0.8 : 0),
+          c: o.farbe ? lin(o.farbe) : zfarbe(SAND), leben: zz(0.5, 1.0), gr: zz(0.14, 0.24) * sk * (0.7 + st * 0.6), grEnde: zz(0.45, 0.75) * sk * (0.7 + st * 0.6), typ: 0, schwer: 0.2, bremse: 2.6, alpha: 0.5 }); }
+    }
+    function landung(pos, staerke, o) {   // Landung: flacher Staubring nach außen
+      o = o || {}; const st = klemme(staerke === undefined ? 0.7 : staerke, 0, 1), sk = opt.partikelSkala * (o.skala || 1), pool = pPool(true);
+      const n = pAnz(10 + 14 * st);
+      for (let i = 0; i < n; i++) { const a = i / n * TAU + zz(-0.15, 0.15), v = zz(1.6, 3.2) * (0.6 + st * 0.6) * sk;
+        pool.emit({ x: pos.x + Math.cos(a) * 0.25, y: pos.y + 0.06, z: pos.z + Math.sin(a) * 0.25, vx: Math.cos(a) * v, vy: zz(0.1, 0.6) * sk, vz: Math.sin(a) * v,
+          c: o.farbe ? lin(o.farbe) : zfarbe(SAND), leben: zz(0.6, 1.1), gr: zz(0.2, 0.32) * sk, grEnde: zz(0.6, 1.0) * sk, typ: 0, schwer: 0.15, bremse: 3.2, alpha: 0.55 }); }
+    }
+    function platsch(pos, o) {    // Wasserspritzer: Tropfen-Krone, Schaum-Puffs, ein paar Glanzpunkte
+      o = o || {}; const st = klemme(o.staerke === undefined ? 0.7 : o.staerke, 0, 1), sk = opt.partikelSkala * (o.skala || 1), norm = pPool(true), add = pPool(false);
+      const n = pAnz(14 + 18 * st);
+      for (let i = 0; i < n; i++) { const a = Math.random() * TAU, v = zz(0.6, 2.0) * sk;
+        norm.emit({ x: pos.x + Math.cos(a) * 0.15, y: pos.y + 0.05, z: pos.z + Math.sin(a) * 0.15, vx: Math.cos(a) * v, vy: zz(2.2, 4.8) * (0.6 + st * 0.5) * sk, vz: Math.sin(a) * v,
+          c: zfarbe(PAL_LIN.platsch), leben: zz(0.5, 0.9), gr: zz(0.07, 0.13) * sk, grEnde: 0.04 * sk, typ: 0, schwer: -9.5 * sk, bremse: 0.4, alpha: 0.95 }); }
+      for (let i = 0; i < pAnz(5); i++) { const a = Math.random() * TAU;
+        norm.emit({ x: pos.x + Math.cos(a) * 0.3, y: pos.y + 0.08, z: pos.z + Math.sin(a) * 0.3, vx: Math.cos(a) * 0.6, vy: 0.25, vz: Math.sin(a) * 0.6,
+          c: PAL_LIN.platsch[0], leben: zz(0.7, 1.1), gr: 0.3 * sk, grEnde: 0.9 * sk * (0.6 + st * 0.5), typ: 0, schwer: 0, bremse: 2.5, alpha: 0.6 }); }
+      for (let i = 0; i < pAnz(4); i++) add.emit({ x: pos.x + zz(-0.3, 0.3), y: pos.y + zz(0.1, 0.6), z: pos.z + zz(-0.3, 0.3), vx: 0, vy: zz(0.5, 1.5), vz: 0, c: PAL_LIN.platsch[1], leben: zz(0.3, 0.6), gr: zz(0.12, 0.2) * sk, grEnde: 0.02, typ: 1, rot: zz(0, 3), rotV: zz(-3, 3), schwer: -4, bremse: 1 });
+    }
+    function funkeln(pos, o) {     // ruhiges Funkeln an Münzen (z. B. alle 0,3 s je sichtbarer Münze aufrufen)
+      o = o || {}; const sk = opt.partikelSkala * (o.skala || 1), add = pPool(false), r = o.radius || 0.45;
+      for (let i = 0; i < (o.anzahl || 2); i++) add.emit({ x: pos.x + zz(-r, r), y: pos.y + zz(-r, r), z: pos.z + zz(-r, r), vx: 0, vy: zz(0.1, 0.4), vz: 0,
+        c: zfarbe(PAL_LIN.muenze), leben: zz(0.35, 0.7), gr: zz(0.1, 0.2) * sk, grEnde: 0.02 * sk, typ: 1, rot: zz(0, 3), rotV: zz(-2, 2), schwer: 0, bremse: 1 });
+    }
+    function blaetter(pos, o) {    // Blüten/Blätter, die im Wind treiben
+      o = o || {}; const sk = opt.partikelSkala * (o.skala || 1), pool = pPool(true), r = o.radius !== undefined ? o.radius : 3;
+      const pal = PAL_LIN[o.art === "blaetter" ? "blaetter" : "blueten"];
+      for (let i = 0; i < pAnz(o.anzahl || 10); i++) pool.emit({ x: pos.x + zz(-r, r), y: pos.y + zz(0, o.hoehe || 2.5), z: pos.z + zz(-r, r), vx: WIND.x, vy: zz(-0.5, -0.2), vz: WIND.z,
+        c: zfarbe(pal), leben: zz(4, 7), gr: zz(0.2, 0.32) * sk, typ: 4, rot: zz(0, TAU), rotV: zz(-3, 3), schwer: 0.05, bremse: 0.6, wind: zz(0.7, 1.3), schwank: zz(0.4, 0.9), alpha: 1 });
+    }
+    function wind(o) {             // dauerhaft treibende Blüten um einen Punkt (Standard: Bodenpunkt vor der Kamera). rate 0 = aus
+      if (!o || !o.rate) { PZ.wind = null; return; }
+      if (o.richtung) { WIND.x = o.richtung.x; WIND.z = o.richtung.z; }
+      PZ.wind = Object.assign({ radius: 12, hoehe: 6, art: "blueten" }, o);
+    }
+    function hitze(pos, o) {       // Hitzeflimmern über heißen Flächen: Ultra verzerrt das Bild, sonst zarte aufsteigende Schlieren
+      o = o || {};
+      const z = { pos: pos.clone ? pos.clone() : new THREE.Vector3(pos.x, pos.y, pos.z), r: o.radius || 2, w: o.staerke !== undefined ? o.staerke : 1, bis: o.dauer ? J.t + o.dauer : Infinity, acc: 0 };
+      PZ.hitze.push(z); if (PZ.hitze.length > 4) PZ.hitze.shift();
+      return { stop() { const i = PZ.hitze.indexOf(z); if (i >= 0) PZ.hitze.splice(i, 1); } };
+    }
+    function tempo(staerke) { PZ.tempoSoll = klemme(staerke || 0, 0, 1); }
+    function partikelUpdate(dt) {
+      if (PZ.wind) {
+        const w = PZ.wind; PZ.windAcc += dt * w.rate * (stufe === "niedrig" ? 0.4 : 1);
+        if (PZ.windAcc >= 1) {
+          let m = typeof w.mitte === "function" ? w.mitte() : w.mitte;
+          if (!m) { camera.getWorldDirection(pV); m = pV2.copy(camera.position).addScaledVector(pV, 14); m.y = U.uLcBoden.value; }
+          const n = Math.floor(PZ.windAcc); PZ.windAcc -= n;
+          blaetter(m, { anzahl: n, radius: w.radius, hoehe: w.hoehe, art: w.art });
+        }
+      }
+      for (let i = PZ.hitze.length - 1; i >= 0; i--) {
+        const z = PZ.hitze[i]; if (J.t > z.bis) { PZ.hitze.splice(i, 1); continue; }
+        z.acc += dt * (S.ultra ? 2 : 6) * z.w;
+        while (z.acc >= 1) { z.acc -= 1; pPool(false).emit({ x: z.pos.x + zz(-z.r, z.r) * 0.7, y: z.pos.y + 0.1, z: z.pos.z + zz(-z.r, z.r) * 0.7, vx: 0, vy: zz(0.5, 1.0), vz: 0,
+          c: zfarbe(PAL_LIN.hitze), leben: zz(1.2, 2.0), gr: zz(0.4, 0.7) * z.r * 0.5, grEnde: z.r * 0.6, typ: 5, rot: zz(0, 3), rotV: zz(-1, 1), alpha: 0.09, schwank: 0.3 }); }
+      }
+      PZ.tempo += (PZ.tempoSoll - PZ.tempo) * Math.min(1, dt * 6);
+    }
+    function hitzeUniforms(arr) {
+      for (let i = 0; i < 4; i++) {
+        const z = PZ.hitze[i], v = arr[i];
+        if (!z) { v.set(0, 0, 0, 0); continue; }
+        pV.copy(z.pos); pV.y += z.r * 0.7; pV2.copy(pV).addScaledVector(camera.up, z.r);
+        pV.project(camera); pV2.project(camera);
+        if (pV.z > 1 || Math.abs(pV.x) > 1.5 || Math.abs(pV.y) > 1.5) { v.set(0, 0, 0, 0); continue; }
+        const rad = Math.abs(pV2.y - pV.y) * 0.5 * 1.2;
+        const ein = J.t > z.bis - 1 ? klemme(z.bis - J.t, 0, 1) : 1;
+        v.set(pV.x * 0.5 + 0.5, pV.y * 0.5 + 0.5, Math.max(0.01, rad), z.w * ein);
+      }
+    }
+    Object.assign(partikel, {
+      staub, landung, platsch, funkeln, blaetter, wind, hitze,
+      muenze: (pos, o) => partikel("muenze", pos, o), konfetti: (pos, o) => partikel("konfetti", pos, o),
+      glitzer: (pos, o) => partikel("glitzer", pos, o), funken: (pos, o) => partikel("funken", pos, o)
+    });
 
     // ---------- Kamera-Juice ----------
     const J = { trauma: 0, shakeStaerke: 0, shakeDauer: 0.4, fov: 0, fovZiel: 0, fovT: 0, fovDauer: 0, zeitF: 1, slowT: 0, slowDauer: 0, slowF: 1, blitz: 0, t: 0 };
@@ -1138,6 +1326,7 @@
       if (autoRoot && aktivAn) { autoScan -= dt; if (autoScan <= 0) { autoScan = 1; aufwerten(autoRoot, autoOpts); } }
       if (H.eigen && H.mesh) H.mesh.position.copy(camera.position);
       kontaktUpdate(dt);
+      partikelUpdate(dt);
       updateGemacht = true;
       return dtS;
     }
@@ -1153,10 +1342,12 @@
       try {
         if (mitPost) {
           groesseCheck();
-          if (gradePass) { const gu = gradePass.uniforms; gu.uBlitz.value = J.blitz; gu.uBelicht.value = renderer.toneMappingExposure; gu.uWaerme.value = opt.waerme * (1 - nacht) - nacht * 0.4; gu.uGold.value = U.uLcGold.value; gu.uDaemmer.value = U.uLcDaemmer.value; }
+          if (gradePass) { const gu = gradePass.uniforms; gu.uBlitz.value = J.blitz; gu.uBelicht.value = renderer.toneMappingExposure; gu.uWaerme.value = opt.waerme * (1 - nacht) - nacht * 0.4; gu.uGold.value = U.uLcGold.value; gu.uDaemmer.value = U.uLcDaemmer.value;
+            gu.uUltra.value = S.ultra ? 1 : 0; gu.uTempo.value = PZ.tempo; gu.uZeit.value = J.t; gu.uVignette.value = S.ultra ? opt.vignette * 0.8 : opt.vignette; }
           if (bloomPass) {
             const basis = hdrMoeglich() ? opt.bloomSchwelle + (opt.bloomSchwelleNacht - opt.bloomSchwelle) * nacht : opt.bloomSchwelleLdr;
-            bloomPass.threshold = basis; bloomPass.strength = opt.bloomStaerke * (1 + nacht * 0.4);
+            bloomPass.threshold = basis * (S.ultra ? 1 - nacht * 0.25 : 1); bloomPass.strength = opt.bloomStaerke * (1 + nacht * (S.ultra ? 0.9 : 0.4));
+            if (S.ultra) bloomPass.radius = opt.bloomRadius + 0.12 * nacht;
           }
           if (UL.ultraPass) { ultraUniforms(); if (gradePass) { gradePass.uniforms.uBelicht.value *= 1.04; gradePass.uniforms.uWaerme.value += 0.12 * (1 - nacht); gradePass.uniforms.uSaett.value = opt.saettigung + 0.08; } }
           renderPass.camera = camera; renderPass.scene = scene;
@@ -1201,7 +1392,7 @@
     postBauen();
     const api = {
       render, update, resize, aufwerten, wasser, findeWasser, uferNeu, himmel, umgebung, partikel, shake, fovKick, slowmo, blitz,
-      tageszeit, qualitaet, an, info, dispose, kontaktSchatten, tiefenschaerfe,
+      tageszeit, qualitaet, an, info, dispose, kontaktSchatten, tiefenschaerfe, tempo,
       setzeKamera(c) { camera = c; },
       get zeitFaktor() { return J.zeitF; },
       get kamera() { return camera; },
@@ -1211,5 +1402,5 @@
     return api;
   }
 
-  window.LC_EFFEKTE = { init, STUFEN, version: "1.2", aktuelleStufe: null };
+  window.LC_EFFEKTE = { init, STUFEN, version: "1.3", aktuelleStufe: null };
 })();

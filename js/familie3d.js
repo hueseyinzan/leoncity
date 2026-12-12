@@ -203,10 +203,28 @@
     return b * glatt((z + 0.3) / 0.35);
   }
 
+  // Bartschatten als glatte Alpha-Fläche (Leinwand-Koordinaten LW x LH), einmal gerechnet und weich skaliert
+  const BART_CACHE = {};
+  function bartSchatten(farbe, staerke, k) {
+    const key = farbe + staerke;
+    if (BART_CACHE[key]) return BART_CACHE[key];
+    const w = 160, h = 135, cv = leinwand(w, h), g = cv.getContext("2d"), id = g.createImageData(w, h);
+    const c = parseInt(farbe.slice(1), 16), R = c >> 16 & 255, G = c >> 8 & 255, B = c & 255;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const phi = (i + 0.5) / w * M_PHI + (Math.PI / 2 - M_PHI / 2), th = (j + 0.5) / h * M_TH + M_TH0;
+      const r = Math.sin(th), x = -r * Math.cos(phi), y = Math.cos(th), z = r * Math.sin(phi);
+      const b = bartMenge(x, y, z), q = (j * w + i) * 4;
+      id.data[q] = R; id.data[q + 1] = G; id.data[q + 2] = B; id.data[q + 3] = Math.round(255 * klemme(b * staerke * 0.3, 0, 1));
+    }
+    g.putImageData(id, 0, 0);
+    return (BART_CACHE[key] = cv);
+  }
+
   function maleGesicht(g, o) {
     const V = o.v, aus = o.aus, A = V.augGr || 1, cx = LW / 2, ey = 205 + (V.augY || 0), ex = 104 + (V.augAbst || 0), blick = o.blick || 0;
     const my = 334 + (V.mundY || 0);
-    g.setTransform(1, 0, 0, 512 / LH, 0, 0);
+    const K = o.k || 1;
+    g.setTransform(K, 0, 0, K * 512 / LH, 0, 0);
     g.clearRect(0, 0, LW, LH);
     g.lineCap = "round"; g.lineJoin = "round";
     // Bäckchen
@@ -215,21 +233,24 @@
       r.addColorStop(0, "rgba(255,105,115," + V.backen + ")"); r.addColorStop(1, "rgba(255,120,120,0)");
       g.fillStyle = r; g.fillRect(bx - 62, by - 62, 124, 124);
     });
-    // Bartstoppeln (gepunktet, passend zum Bartschatten am Kopf) + Schnurrbart
+    // Bartschatten: weich und gleichmäßig (kurz rasiert), als glatter Verlauf statt Punkte; Schnurrbart nur als zarter Schatten
     if (V.bart) {
-      const rnd = zufall(31);
-      g.fillStyle = V.bartFarbe;
-      for (let i = 0; i < 4200; i++) {
-        const x = rnd() * 1.8 - 0.9, y = -0.15 - rnd() * 0.85, z2 = 1 - x * x - y * y; if (z2 < 0.05) continue;
-        const b = bartMenge(x, y, Math.sqrt(z2)); if (b < 0.05) continue;
-        const [px, py] = aufMaske(x, y);
-        g.globalAlpha = b * V.bart * 0.22; g.beginPath(); g.arc(px, py, 1.1 + rnd() * 0.9, 0, TAU); g.fill();
+      g.drawImage(bartSchatten(V.bartFarbe, V.bart, o.k), 0, 0, LW, LH);
+      g.save(); g.filter = "blur(" + (4 * (o.k || 1)) + "px)"; g.fillStyle = V.bartFarbe;
+      g.globalAlpha = V.bart * 0.3;
+      g.beginPath(); g.moveTo(cx - 66, my - 8); g.quadraticCurveTo(cx - 36, my - 34, cx, my - 26); g.quadraticCurveTo(cx + 36, my - 34, cx + 66, my - 8);
+      g.quadraticCurveTo(cx + 34, my - 16, cx, my - 13); g.quadraticCurveTo(cx - 34, my - 16, cx - 66, my - 8); g.fill();
+      g.globalAlpha = V.bart * 0.18; g.beginPath(); g.ellipse(cx, my + 36, 26, 14, 0, 0, TAU); g.fill();
+      g.restore();
+      if (o.fein) { // ganz feine, gleichmäßig verteilte Härchen – nur als Struktur, kaum sichtbar
+        const rnd = zufall(31); g.fillStyle = V.bartFarbe;
+        for (let i = 0; i < 2600; i++) {
+          const x = rnd() * 1.8 - 0.9, y = -0.15 - rnd() * 0.85, z2 = 1 - x * x - y * y; if (z2 < 0.05) continue;
+          const b = bartMenge(x, y, Math.sqrt(z2)); if (b < 0.3) continue;
+          const [px, py] = aufMaske(x, y); g.globalAlpha = 0.07 * V.bart; g.fillRect(px, py, 0.9, 1.6);
+        }
+        g.globalAlpha = 1;
       }
-      g.globalAlpha = V.bart * 0.75;
-      g.beginPath(); g.moveTo(cx - 70, my - 6); g.quadraticCurveTo(cx - 36, my - 36, cx, my - 26); g.quadraticCurveTo(cx + 36, my - 36, cx + 70, my - 6);
-      g.quadraticCurveTo(cx + 34, my - 16, cx, my - 12); g.quadraticCurveTo(cx - 34, my - 16, cx - 70, my - 6); g.fill();
-      g.globalAlpha = V.bart * 0.55; g.beginPath(); g.ellipse(cx, my + 34, 22, 12, 0, 0, TAU); g.fill();
-      g.globalAlpha = 1;
     }
     // Augenbrauen: als gefüllte Form (innen dick, außen spitz)
     g.fillStyle = V.braue;
@@ -238,10 +259,20 @@
       const x0 = cx + s * (ex - 52 * A), x1 = cx + s * (ex + 50 * A), xm = cx + s * (ex + 6);
       const y0 = ey - V.braueY + 14 + hoch, ym = ey - V.braueY - V.braueBogen + hoch + keck, y1 = ey - V.braueY + 10 + hoch + keck;
       const d = V.braueDicke;
+      if (o.fein) { g.save(); g.filter = "blur(" + (1.4 * K) + "px)"; g.globalAlpha = 0.85; }
       g.beginPath(); g.moveTo(x0, y0 + d * 0.5);
       g.quadraticCurveTo(xm - s * 10, ym - d * 0.55, x1, y1);
       g.quadraticCurveTo(xm - s * 6, ym + d * 0.55, x0, y0 + d * 1.1 + 2);
       g.closePath(); g.fill();
+      if (o.fein) {
+        g.restore(); g.save(); g.strokeStyle = V.braue; g.lineWidth = 1.3; g.globalAlpha = 0.7;
+        for (let i = 0; i < 34; i++) {
+          const t = (i + 0.5) / 34, u = 1 - t, px = u * u * x0 + 2 * u * t * (xm - s * 10) + t * t * x1, py = u * u * (y0 + d * 0.8) + 2 * u * t * ym + t * t * y1;
+          const off = (((i * 37) % 9) / 8 - 0.5) * d * 0.9 * (1 - 0.6 * t), l = 6 + (i * 13) % 5;
+          g.beginPath(); g.moveTo(px, py + off); g.lineTo(px + s * l * 0.85, py + off - l * mix(0.7, 0.15, t)); g.stroke();
+        }
+        g.restore();
+      }
     });
     // Augen: Mandelform, dunkelbraune Iris, zwei Glanzpunkte, kräftiges Oberlid
     const linie = "#22161a";
@@ -263,9 +294,22 @@
       const gi = g.createRadialGradient(ix, iy + ir * 0.45, ir * 0.08, ix, iy, ir);
       gi.addColorStop(0, ton(V.iris, 1.6)); gi.addColorStop(0.6, V.iris); gi.addColorStop(1, ton(V.iris, 0.5));
       g.fillStyle = gi; g.beginPath(); g.arc(ix, iy, ir, 0, TAU); g.fill();
+      if (o.fein) { // feine Irisfasern, dunkler Rand, weiche Pupille, Glanzlichter
+        g.lineWidth = 1;
+        for (let k = 0; k < 40; k++) { const w = k / 40 * TAU, r0 = ir * 0.58, r1 = ir * (0.86 + ((k * 7) % 4) * 0.03);
+          g.strokeStyle = k % 3 ? "rgba(240,190,130,.26)" : "rgba(30,15,10,.22)"; g.beginPath(); g.moveTo(ix + Math.cos(w) * r0, iy + Math.sin(w) * r0); g.lineTo(ix + Math.cos(w + 0.05) * r1, iy + Math.sin(w + 0.05) * r1); g.stroke(); }
+        g.strokeStyle = "rgba(20,10,10,.6)"; g.lineWidth = 2.6; g.beginPath(); g.arc(ix, iy, ir * 0.96, 0, TAU); g.stroke();
+        const gp = g.createRadialGradient(ix, iy, ir * 0.4, ix, iy, ir * 0.58); gp.addColorStop(0, "#0d0809"); gp.addColorStop(1, "rgba(13,8,9,0)");
+        g.fillStyle = gp; g.beginPath(); g.arc(ix, iy, ir * 0.58, 0, TAU); g.fill();
+        const gh = g.createRadialGradient(ix - ir * 0.32, iy - ir * 0.38, 0, ix - ir * 0.32, iy - ir * 0.38, ir * 0.44); gh.addColorStop(0, "#fff"); gh.addColorStop(0.6, "rgba(255,255,255,.95)"); gh.addColorStop(1, "rgba(255,255,255,0)");
+        g.fillStyle = gh; g.beginPath(); g.ellipse(ix - ir * 0.32, iy - ir * 0.38, ir * 0.38, ir * 0.44, -0.4, 0, TAU); g.fill();
+        g.fillStyle = "#ffffff"; g.beginPath(); g.arc(ix + ir * 0.4, iy + ir * 0.36, ir * 0.12, 0, TAU); g.fill();
+        g.fillStyle = "rgba(255,255,255,.3)"; g.beginPath(); g.ellipse(ix, iy + ir * 0.6, ir * 0.34, ir * 0.1, 0, 0, TAU); g.fill();
+      } else {
       g.fillStyle = "#120b0c"; g.beginPath(); g.arc(ix, iy, ir * 0.52, 0, TAU); g.fill();
       g.fillStyle = "#ffffff"; g.beginPath(); g.ellipse(ix - ir * 0.34, iy - ir * 0.4, ir * 0.34, ir * 0.4, -0.4, 0, TAU); g.fill();
       g.beginPath(); g.arc(ix + ir * 0.4, iy + ir * 0.36, ir * 0.15, 0, TAU); g.fill();
+      }
       const sch = g.createLinearGradient(0, ey - ry, 0, ey - ry + 24 * A); sch.addColorStop(0, "rgba(70,30,40,.35)"); sch.addColorStop(1, "rgba(70,30,40,0)");
       g.fillStyle = sch; g.fillRect(x - rx, ey - ry * 1.3, rx * 2, 30 * A);
       g.restore();
@@ -278,13 +322,28 @@
           g.beginPath(); g.moveTo(px, py); g.quadraticCurveTo(px + s * dx * 0.4 * A, py - dy * A, px + s * dx * A, py - dy * 1.1 * A); g.stroke();
         });
       }
+      if (o.fein) { // feine Wimpern am ganzen Oberlid (bei Yagmur länger, bei Hüseyin nur angedeutet)
+        g.strokeStyle = linie; g.lineWidth = (V.wimpern ? 2.2 : 1.6) * A;
+        for (let k = 0; k < 14; k++) {
+          const t = 0.15 + k / 13 * 0.82, u = 1 - t;
+          const px = u * u * u * ia + 3 * u * u * t * (x - s * rx * 0.55) + 3 * u * t * t * (x + s * rx * 0.55) + t * t * t * aa;
+          const py = u * u * u * iy0 + 3 * u * u * t * (ey - ry * 1.3) + 3 * u * t * t * (ey - ry * 1.36) + t * t * t * ay0;
+          const l = (V.wimpern ? 6 + 10 * t * t : 3 + 4 * t) * A;
+          g.beginPath(); g.moveTo(px, py); g.quadraticCurveTo(px + s * l * 0.3, py - l * 0.8, px + s * l * 0.8, py - l * 0.9); g.stroke();
+        }
+      }
       // Unterlid ganz zart
       g.strokeStyle = "rgba(120,60,60,.28)"; g.lineWidth = 4;
       g.beginPath(); g.moveTo(x - s * rx * 0.55, ey + ry * 0.95); g.quadraticCurveTo(x + s * rx * 0.1, ey + ry * 1.12, x + s * rx * 0.75, ey + ry * 0.62); g.stroke();
     });
     // Nasenschatten
+    if (o.fein) {
+      g.save(); g.filter = "blur(" + (3 * K) + "px)"; g.fillStyle = "rgba(150,75,55,.22)"; g.beginPath(); g.ellipse(cx, my - 46, 24, 7, 0, 0, TAU); g.fill();
+      g.fillStyle = "rgba(150,75,55,.12)"; [-1, 1].forEach(s => { g.beginPath(); g.ellipse(cx + s * 24, my - 58, 8, 10, 0, 0, TAU); g.fill(); }); g.restore();
+    } else {
     g.strokeStyle = "rgba(120,60,40,.25)"; g.lineWidth = 5;
     g.beginPath(); g.moveTo(cx - 20, my - 52); g.quadraticCurveTo(cx, my - 42, cx + 20, my - 52); g.stroke();
+    }
     // Mund
     const L = V.lippe;
     if (aus === "lachen" || aus === "staunen" || V.mund === "offen") {
@@ -333,17 +392,21 @@
     const { std, mesh, merk } = W;
     const D = c.masse, KR = D.KR, fx = D.BR / 0.212, fy = D.RH / 0.455;
     const kf = kopfFormer(c.kopfForm);
+    const U = !!c.ultra, UF = U ? 1.6 : 1; // Ultra: feinere Rundungen, Texturen in doppelter Auflösung
     const cache = {};
     const geo = (k, fn) => cache[k] || (cache[k] = merk(fn()));
-    const kap = (r1, r2, l, s) => geo("k" + [r1, r2, l, s].join(","), () => kapselGeo(THREE, r1, r2, l, s || 8));
-    const ku = (r, a, b) => geo("s" + [r, a, b].join(","), () => new THREE.SphereGeometry(r, a || 10, b || 7));
-    const zy = (r1, r2, hh, s, offen) => geo("z" + [r1, r2, hh, s, offen].join(","), () => new THREE.CylinderGeometry(r1, r2, hh, s || 14, 1, !!offen));
+    const kap = (r1, r2, l, s) => geo("k" + [r1, r2, l, s].join(","), () => kapselGeo(THREE, r1, r2, l, Math.round((s || 8) * UF)));
+    const ku = (r, a, b) => geo("s" + [r, a, b].join(","), () => new THREE.SphereGeometry(r, Math.round((a || 10) * UF), Math.round((b || 7) * UF)));
+    const zy = (r1, r2, hh, s, offen) => geo("z" + [r1, r2, hh, s, offen].join(","), () => new THREE.CylinderGeometry(r1, r2, hh, Math.round((s || 14) * UF), 1, !!offen));
     const RANDF = W.farbe(c.randFarbe || "#ffdcb0");
     const mat = (hex, o, rand) => { const m = std(hex, o); return rand === 0 ? m : mitRand(m, RANDF, 0.42 * (rand == null ? 1 : rand)); };
+    // Ultra: Stoffe als physikalisches Material mit leichtem Schimmer, reagieren dezent auf die Umgebung
+    const stoff = U ? (hex, o, rand) => { const m = merk(new THREE.MeshPhysicalMaterial(Object.assign({ color: W.farbe(hex), roughness: 0.8, metalness: 0, sheen: W.farbe(ton(hex, 1.3)).multiplyScalar(0.35), envMapIntensity: 0.5 }, o || {})));
+      return rand === 0 ? m : mitRand(m, RANDF, 0.42 * (rand == null ? 1 : rand)); } : mat;
 
-    const mHaut = mat(c.haut, { roughness: 0.55 }, 0.7), mHautD = mat(ton(c.haut, 0.82), { roughness: 0.6 }, 0.5);
-    const mHose = mat(c.hose.farbe, { roughness: 0.8 }), mHoseH = mat(c.hose.hell || ton(c.hose.farbe, 1.15), { roughness: 0.8 });
-    const mAermel = mat(c.oberteil.farbe, { roughness: 0.8 }), mAermelD = mat(c.oberteil.manschette || ton(c.oberteil.farbe, 0.85), { roughness: 0.7 });
+    const mHaut = U ? mat(c.haut, { roughness: 0.6, envMapIntensity: 0.7 }, 0.7) : mat(c.haut, { roughness: 0.55 }, 0.7), mHautD = mat(ton(c.haut, 0.82), { roughness: 0.6 }, 0.5);
+    const mHose = stoff(c.hose.farbe, { roughness: 0.8 }), mHoseH = stoff(c.hose.hell || ton(c.hose.farbe, 1.15), { roughness: 0.8 });
+    const mAermel = stoff(c.oberteil.farbe, { roughness: 0.8 }), mAermelD = stoff(c.oberteil.manschette || ton(c.oberteil.farbe, 0.85), { roughness: 0.7 });
     const mGold = mat("#ffc531", { metalness: 0.85, roughness: 0.28, emissive: W.farbe("#ff9d00"), emissiveIntensity: 0.18 }, 0.5);
     const mSilber = mat("#e8edf5", { metalness: 0.9, roughness: 0.22, emissive: W.farbe("#9fb4d6"), emissiveIntensity: 0.12 }, 0.4);
     const mPerle = mat("#fffaf0", { roughness: 0.18, metalness: 0.1, emissive: W.farbe("#fff1dc"), emissiveIntensity: 0.15 }, 0.6);
@@ -387,10 +450,16 @@
 
     // ---------- Rumpf (Drehkörper mit gemalter Kleidung: vorn = Mitte der Textur) ----------
     const rumpf = new THREE.Group(); rumpf.position.y = 0.015; huefte.add(rumpf);
-    const rcv = leinwand(512, 256), rg = rcv.getContext("2d");
-    c.rumpfMalen(rg, 512, 256, vBei, fy);
-    const rTex = W.tex(rcv);
-    const torso = mesh(merk(new THREE.LatheGeometry(prof, 20, Math.PI)), mat("#ffffff", { roughness: 0.8, map: rTex })); torso.scale.z = D.TZ; rumpf.add(torso);
+    const rcv = leinwand(512 * UF, 256 * UF), rg = rcv.getContext("2d");
+    if (U) rg.setTransform(UF, 0, 0, UF, 0, 0);
+    c.rumpfMalen(rg, 512, 256, vBei, fy, U);
+    if (U) { // feine Stoffstruktur (Köper) über der ganzen Kleidung
+      rg.globalAlpha = 0.05; rg.strokeStyle = "#000000"; rg.lineWidth = 0.6;
+      for (let k = -256; k < 512; k += 3) { rg.beginPath(); rg.moveTo(k, 256); rg.lineTo(k + 256, 0); rg.stroke(); }
+      rg.globalAlpha = 1;
+    }
+    const rTex = W.tex(rcv); if (U) rTex.anisotropy = 4;
+    const torso = mesh(merk(new THREE.LatheGeometry(prof, U ? 40 : 20, Math.PI)), stoff("#ffffff", { roughness: 0.8, map: rTex })); torso.scale.z = D.TZ; rumpf.add(torso);
     const zub = {};
 
     // ---------- Arme ----------
@@ -417,7 +486,7 @@
     const kopf = new THREE.Group(); kopf.position.set(0, D.RH * HALS, 0.01); rumpf.add(kopf);
     const schaedel = new THREE.Group(); schaedel.position.y = KR * 0.92; schaedel.scale.fromArray(c.kopfSkala || [1, 1.04, 0.97]); kopf.add(schaedel);
     // Kopf mit Vertexfarben (Haut, optional Bartschatten)
-    const kgeo = forme(merk(new THREE.SphereGeometry(KR, 22, 16)), kf);
+    const kgeo = forme(merk(new THREE.SphereGeometry(KR, U ? 48 : 22, U ? 36 : 16)), kf);
     {
       const p = kgeo.attributes.position, col = new Float32Array(p.count * 3), h = W.farbe(c.haut), b = W.farbe(c.bartFarbe || "#2a2224"), t = new THREE.Color();
       for (let i = 0; i < p.count; i++) {
@@ -427,7 +496,7 @@
       }
       kgeo.setAttribute("color", new THREE.BufferAttribute(col, 3));
     }
-    schaedel.add(mesh(kgeo, mitRand(std("#ffffff", { roughness: 0.55, vertexColors: true }), RANDF, 0.3)));
+    schaedel.add(mesh(kgeo, mitRand(std("#ffffff", U ? { roughness: 0.6, envMapIntensity: 0.7, vertexColors: true } : { roughness: 0.55, vertexColors: true }), RANDF, 0.3)));
     [-1, 1].forEach(s => {
       const o = mesh(ku(1, 10, 8), mHaut, s * KR * 0.96, -KR * 0.06, -KR * 0.03); o.scale.set(KR * 0.13, KR * 0.24, KR * 0.18); o.rotation.y = s * 0.5; schaedel.add(o);
       const oi = mesh(ku(1, 8, 6), mHautD, s * KR * 1.03, -KR * 0.06, 0); oi.scale.set(KR * 0.05, KR * 0.14, KR * 0.09); oi.rotation.y = s * 0.5; schaedel.add(oi);
@@ -436,16 +505,16 @@
     const NS = c.nase; const nase = mesh(ku(1, 12, 8), mHaut, 0, -KR * 0.17, KR * NS[3]); nase.scale.set(KR * NS[0], KR * NS[1], KR * NS[2]); schaedel.add(nase);
     const nr = mesh(ku(1, 10, 8), mHaut, 0, -KR * 0.07, KR * (NS[3] - 0.045)); nr.scale.set(KR * 0.05, KR * 0.12, KR * 0.045); nr.rotation.x = -0.3; schaedel.add(nr);
     // Gesichtsmaske
-    const gcv = leinwand(512, 512), gctx = gcv.getContext("2d"), gTex = W.tex(gcv);
+    const GS = U ? 1024 : 512, gcv = leinwand(GS, GS), gctx = gcv.getContext("2d"), gTex = W.tex(gcv); if (U) gTex.anisotropy = 8;
     const gMat = std("#ffffff", { map: gTex, transparent: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false });
-    const maske = mesh(forme(merk(new THREE.SphereGeometry(KR * 1.004, 20, 13, Math.PI / 2 - M_PHI / 2, M_PHI, M_TH0, M_TH)), kf), gMat);
+    const maske = mesh(forme(merk(new THREE.SphereGeometry(KR * 1.004, U ? 40 : 20, U ? 28 : 13, Math.PI / 2 - M_PHI / 2, M_PHI, M_TH0, M_TH)), kf), gMat);
     maske.renderOrder = 2; schaedel.add(maske);
     // Frisur (von der Figur gebaut, bekommt Kopf-Werkzeuge)
-    const mHaar = mitRand(std("#ffffff", { vertexColors: true, roughness: 0.62, side: THREE.DoubleSide }), W.farbe(c.haarRand || "#ffe0b0"), 0.28);
+    const mHaar = mitRand(std("#ffffff", U ? { vertexColors: true, roughness: 0.48, envMapIntensity: 0.45, side: THREE.DoubleSide } : { vertexColors: true, roughness: 0.62, side: THREE.DoubleSide }), W.farbe(c.haarRand || "#ffe0b0"), 0.28);
     const frisur = new THREE.Group(); schaedel.add(frisur);
-    c.frisurBauen({ THREE, W, KR, kf, frisur, kopf, schaedel, mHaar, mesh, D, fx, fy });
+    c.frisurBauen({ THREE, W, KR, kf, frisur, kopf, schaedel, mHaar, mesh, D, fx, fy, U });
     // Kleidungsteile in 3D (Kragen, Rock, Schmuck ...)
-    c.extras({ THREE, W, mat, mesh, ku, zy, kap, rumpf, huefte, kopf, AL, AR, D, fx, fy, rBei, vorn, mGold, mSilber, mPerle, zub, KR });
+    c.extras({ THREE, W, mat, stoff, mesh, ku, zy, kap, rumpf, huefte, kopf, AL, AR, D, fx, fy, rBei, vorn, mGold, mSilber, mPerle, zub, KR, U });
 
     // ---------- Gelenke, Grundhaltung ----------
     const G = { koerper, huefte, rumpf, kopf, schaedel, beinL: BL.b, knieL: BL.knie, fussL: BL.fuss, beinR: BR.b, knieR: BR.knie, fussR: BR.fuss, schulterL: AL.sch, ellbogenL: AL.ell, handL: AL.hand, schulterR: AR.sch, ellbogenR: AR.ell, handR: AR.hand };
@@ -514,7 +583,7 @@
       const zu = zuK > 0 ? 1 : 0, k = ausdruck + "|" + zu + "|" + Math.round(blick * 4);
       if (k === schluessel) return;
       schluessel = k;
-      maleGesicht(gctx, { v: GF, aus: ausdruck, zu, blick });
+      maleGesicht(gctx, { v: GF, aus: ausdruck, zu, blick, k: GS / 512, fein: U });
       gTex.needsUpdate = true;
     }
     const ALIAS = { gehen: "laufen", rennen: "laufen", spazieren: "laufen", anrufen: "telefonieren" };
@@ -570,6 +639,8 @@
     return { root, G, P, update, maleG, zub };
   }
 
+  // Ultra: opts.detail === "ultra" oder die Effekt-Stufe steht gerade auf Ultra
+  function istUltra(opts) { return opts.detail === "ultra" || (opts.detail == null && !!(window.LC_EFFEKTE && window.LC_EFFEKTE.aktuelleStufe === "ultra")); }
   function fertig(THREE, W, F, name, groesse, variante) {
     const root = F.root; root.name = name; root.userData.gesicht = variante;
     root.update = (dt, zustand) => F.update(dt, zustand);
@@ -598,12 +669,12 @@
   function hueseyin(opts) {
     const THREE = window.THREE; opts = opts || {};
     const VAR = H_VAR[String(opts.gesicht || "A").toUpperCase()] ? String(opts.gesicht || "A").toUpperCase() : "A", HV = H_VAR[VAR];
-    const W = werkzeug(THREE, opts.srgb !== false);
+    const W = werkzeug(THREE, opts.srgb !== false), ULTRA = istUltra(opts);
     const HAUT = "#c48c62", HAAR = "#0b0a0e", BART = "#221b1e";
     const BLAZER = "#9198a8", HEMD = "#fbfbfd";
     const gesicht = Object.assign({ braue: "#141217", bartFarbe: BART, lippe: null, wimpern: false, lachZu: false, mundBreite: 58 }, HV.gesicht);
     const F = figur(THREE, W, {
-      weiblich: false, haut: HAUT, bart: HV.bart, bartFarbe: BART, gesicht, ruheGeste: "uhr", handTasche: false,
+      ultra: ULTRA, weiblich: false, haut: HAUT, bart: HV.bart, bartFarbe: BART, gesicht, ruheGeste: "uhr", handTasche: false,
       kopfForm: { wange: 0.035, wangeY: -0.15, kiefer: HV.kiefer, kinnV: HV.kinnV, unten: 0 },
       kopfSkala: [0.98, 1.06, 0.97], nase: [0.11, 0.1, 0.09, 0.975],
       masse: { KR: 0.25, OB: 0.36, UB: 0.35, FH: 0.1, RH: 0.6, BR: 0.24, TZ: 0.7, OA: 0.29, UA: 0.27, beinR: 0.088, armR: 0.068, handGr: 1.12, schuhGr: 1.14 },
@@ -708,12 +779,12 @@
     const THREE = window.THREE; opts = opts || {};
     const VAR = Y_VAR[String(opts.gesicht || "A").toUpperCase()] ? String(opts.gesicht || "A").toUpperCase() : "A", YV = Y_VAR[VAR];
     const K = KLEIDER[opts.kleid] || KLEIDER.tuerkis;
-    const W = werkzeug(THREE, opts.srgb !== false);
+    const W = werkzeug(THREE, opts.srgb !== false), ULTRA = istUltra(opts);
     const HAUT = "#e9b48a";
     const ANSATZ = "#3f2519", MITTE = "#6e4128", KARAMELL = "#b87a3f", HONIG = "#dcab5e";
     const gesicht = Object.assign({ braue: "#3a2219", lippe: "#d6455f", wimpern: true, lid: 1.2 }, YV.gesicht);
     const F = figur(THREE, W, {
-      weiblich: true, haut: HAUT, gesicht, ruheGeste: "haare", ohrringe: true,
+      ultra: ULTRA, weiblich: true, haut: HAUT, gesicht, ruheGeste: "haare", ohrringe: true,
       kopfForm: { wange: YV.wange, wangeY: -0.08, kiefer: 0, kinnV: 0.02, unten: YV.unten },
       kopfSkala: [0.97, 1.06, 0.97], nase: [0.085, 0.07, 0.07, 0.98],
       masse: { KR: 0.25, OB: 0.33, UB: 0.32, FH: 0.1, RH: 0.53, BR: 0.198, TZ: 0.72, OA: 0.26, UA: 0.24, beinR: 0.076, armR: 0.054, handGr: 1.0, schuhGr: 1.0 },
