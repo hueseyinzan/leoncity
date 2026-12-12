@@ -1536,6 +1536,42 @@
   // Spinatmonster: frisches Blattgrün (hell und saftig, kein Oliv/Braun)
   const SPINAT = { hell: "#8ff07a", mitte: "#4fd365", schatten: "#2fae52", glanz: "#d4ffb8", auge: "#2b2550", koerperOben: "#7ff06a", koerperMitte: "#3fcf5c", koerperUnten: "#22b357", glut: "#5cff7a", rand: "#c8ff8a" };
 
+  // Ultra-Texturen der Monster (einmal gemalt, wiederholbar): weiche Sandkörnung mit Glitzerkörnchen
+  function sandLeinwand() {
+    const N = 512, cv = leinwand(N, N), g = cv.getContext("2d"), r = zufall(11);
+    g.fillStyle = "#fff6e6"; g.fillRect(0, 0, N, N);
+    const korn = (x, y, rad, farbe) => { for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) { const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, rad); gr.addColorStop(0, farbe); gr.addColorStop(1, "rgba(255,240,210,0)"); g.fillStyle = gr; g.fillRect(x + dx - rad, y + dy - rad, rad * 2, rad * 2); } };
+    for (let i = 0; i < 2200; i++) { const v = 0.8 + r() * 0.2; korn(r() * N, r() * N, 1.5 + r() * 3, `rgba(${Math.round(240 * v)},${Math.round(214 * v)},${Math.round(170 * v)},.7)`); }
+    for (let i = 0; i < 260; i++) korn(r() * N, r() * N, 1 + r() * 1.6, "rgba(255,255,250,.95)"); // helle Glitzerkörnchen
+    return cv;
+  }
+  // Spinatblatt: weiche Zellflecken und helle, verzweigte Blattadern
+  function blattLeinwand() {
+    const N = 512, cv = leinwand(N, N), g = cv.getContext("2d"), r = zufall(12);
+    g.fillStyle = "#f2fff0"; g.fillRect(0, 0, N, N);
+    for (let i = 0; i < 500; i++) { const x = r() * N, y = r() * N, rad = 6 + r() * 14, gr = g.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, "rgba(200,235,200,.45)"); gr.addColorStop(1, "rgba(200,235,200,0)"); g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2); }
+    g.lineCap = "round"; g.strokeStyle = "rgba(255,255,255,.9)";
+    const ast = (x, y, w, l, d) => { if (d > 4 || l < 6) return; const x2 = x + Math.cos(w) * l, y2 = y + Math.sin(w) * l; g.lineWidth = Math.max(0.8, 4 - d); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo((x + x2) / 2 + (r() - 0.5) * 8, (y + y2) / 2 + (r() - 0.5) * 8, x2, y2); g.stroke();
+      ast(x2, y2, w + 0.5 + r() * 0.3, l * 0.6, d + 1); ast(x2, y2, w - 0.5 - r() * 0.3, l * 0.6, d + 1); };
+    for (let i = 0; i < 5; i++) ast(r() * N, N + 10, -Math.PI / 2 + (r() - 0.5) * 0.4, 90 + r() * 50, 0);
+    return cv;
+  }
+  // Kulleraugen-Iris: Verlauf, dunkler Rand, große Pupille, Glanzpunkte und ein kleines Sternchen
+  function irisLeinwand(farbe) {
+    const N = 256, cv = leinwand(N, N), g = cv.getContext("2d"), c = N / 2;
+    const gi = g.createRadialGradient(c, c + 34, 8, c, c, c); gi.addColorStop(0, ton(farbe, 2.1)); gi.addColorStop(0.5, ton(farbe, 1.35)); gi.addColorStop(1, ton(farbe, 0.7));
+    g.fillStyle = gi; g.beginPath(); g.arc(c, c, c - 2, 0, TAU); g.fill();
+    g.strokeStyle = "rgba(255,255,255,.28)"; g.lineWidth = 2;
+    for (let k = 0; k < 30; k++) { const w = k / 30 * TAU; g.beginPath(); g.moveTo(c + Math.cos(w) * 62, c + Math.sin(w) * 62); g.lineTo(c + Math.cos(w) * 104, c + Math.sin(w) * 104); g.stroke(); }
+    g.strokeStyle = ton(farbe, 0.5); g.lineWidth = 7; g.beginPath(); g.arc(c, c, c - 5, 0, TAU); g.stroke();
+    g.fillStyle = "#1a1030"; g.beginPath(); g.arc(c, c + 2, 54, 0, TAU); g.fill(); // große, runde Pupille
+    const gp = g.createRadialGradient(c, c + 30, 4, c, c + 30, 40); gp.addColorStop(0, "rgba(140,110,220,.55)"); gp.addColorStop(1, "rgba(140,110,220,0)"); g.fillStyle = gp; g.beginPath(); g.arc(c, c + 2, 54, 0, TAU); g.fill();
+    g.fillStyle = "#ffffff";
+    const stern = (x, y, r) => { g.beginPath(); for (let i = 0; i < 8; i++) { const w = i / 8 * TAU, rr = i % 2 ? r * 0.32 : r; g.lineTo(x + Math.cos(w) * rr, y + Math.sin(w) * rr); } g.closePath(); g.fill(); };
+    stern(c + 36, c - 36, 15); g.beginPath(); g.arc(c - 20, c + 46, 5, 0, TAU); g.fill();
+    return cv;
+  }
+
   function gesichtMonster(g, w, h, aus) {
     // Mund und Bäckchen (unterhalb der 3D-Augen)
     g.clearRect(0, 0, w, h);
@@ -1568,24 +1604,32 @@
     const { std, mesh, kugel, merk } = W;
     const spinat = opts.art === "spinat", F = spinat ? SPINAT : SAND;
     const root = new THREE.Group(); root.name = spinat ? "Spinatmonster" : "Sandmonster";
+    // Ultra: feinere Sandkörnung bzw. Blattstruktur, glattere Formen, Kulleraugen mit gemalter Iris und Glitzerlichtern
+    const ULTRA = opts.detail === "ultra" || (opts.detail == null && !!(window.LC_EFFEKTE && window.LC_EFFEKTE.aktuelleStufe === "ultra"));
+    root.userData.detail = ULTRA ? "ultra" : "normal";
 
     // Sand-Körnung als Textur
-    const kcv = leinwand(256, 256), kg = kcv.getContext("2d");
-    kg.fillStyle = "#ffffff"; kg.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 2600; i++) { const v = 0.82 + Math.random() * 0.18; kg.fillStyle = `rgba(${Math.round(255 * v)},${Math.round(236 * v)},${Math.round(200 * v)},.55)`; kg.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 2.5, 1 + Math.random() * 2.5); }
-    const kTex = W.tex(kcv); kTex.wrapS = kTex.wrapT = THREE.RepeatWrapping; kTex.repeat.set(2, 2);
+    let kcv;
+    if (ULTRA) kcv = spinat ? blattLeinwand() : sandLeinwand();
+    else {
+      kcv = leinwand(256, 256); const kg = kcv.getContext("2d");
+      kg.fillStyle = "#ffffff"; kg.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 2600; i++) { const v = 0.82 + Math.random() * 0.18; kg.fillStyle = `rgba(${Math.round(255 * v)},${Math.round(236 * v)},${Math.round(200 * v)},.55)`; kg.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 2.5, 1 + Math.random() * 2.5); }
+    }
+    const kTex = W.tex(kcv); kTex.wrapS = kTex.wrapT = THREE.RepeatWrapping; kTex.repeat.set(2, 2); if (ULTRA) kTex.anisotropy = 4;
 
     const R = 0.5;
     // sandig-weiche Oberfläche: Körnung als Farbe und Relief, warmer Schimmer an den Rändern (wie Licht, das durch Sand scheint)
-    const mKoerper = mitRand(std("#ffffff", { map: kTex, bumpMap: kTex, bumpScale: 0.022, vertexColors: true, roughness: 0.92, emissive: W.farbe(F.glut), emissiveIntensity: 0.06 }), W.farbe(F.rand), 0.36);
-    const mHand = mitRand(std(F.koerperMitte, { map: kTex, bumpMap: kTex, bumpScale: 0.022, roughness: 0.9, emissive: W.farbe(F.glut), emissiveIntensity: 0.06 }), W.farbe(F.rand), 0.32);
+    const BS = ULTRA ? 0.012 : 0.022, UE = ULTRA ? { envMapIntensity: spinat ? 0.6 : 0.4 } : {};
+    const mKoerper = mitRand(std("#ffffff", Object.assign({ map: kTex, bumpMap: kTex, bumpScale: BS, vertexColors: true, roughness: ULTRA && spinat ? 0.62 : 0.92, emissive: W.farbe(F.glut), emissiveIntensity: 0.06 }, UE)), W.farbe(F.rand), 0.36);
+    const mHand = mitRand(std(F.koerperMitte, Object.assign({ map: kTex, bumpMap: kTex, bumpScale: BS, roughness: ULTRA && spinat ? 0.62 : 0.9, emissive: W.farbe(F.glut), emissiveIntensity: 0.06 }, UE)), W.farbe(F.rand), 0.32);
     const mHuegel = std("#ffffff", { map: kTex, vertexColors: true, roughness: 1 });
 
     const sprung = new THREE.Group(); root.add(sprung);        // für Auftauchen/Hüpfen
     const koerper = new THREE.Group(); koerper.position.y = R * 0.92; sprung.add(koerper); // Mittelpunkt, für Quetschen/Wackeln
 
     // Körper mit Farbverlauf (oben hell, unten sattes Sandorange) und leichten Beulen
-    const kGeo = merk(new THREE.SphereGeometry(R, 40, 30));
+    const kGeo = merk(new THREE.SphereGeometry(R, ULTRA ? 64 : 40, ULTRA ? 48 : 30));
     {
       const p = kGeo.attributes.position, c = new Float32Array(p.count * 3);
       const ch = W.farbe(F.koerperOben), cm = W.farbe(F.koerperMitte), cs = W.farbe(F.koerperUnten), tmp = new THREE.Color();
@@ -1629,7 +1673,7 @@
     // glänzende Augen mit Klarlack: spiegeln den Abendhimmel
     const glasAuge = hex => merk(new THREE.MeshPhysicalMaterial({ color: W.farbe(hex), roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.2 }));
     const mWeiss = glasAuge("#ffffff"), mIris = glasAuge("#5a3a8a"), mGlanz = merk(new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    const augen = [];
+    const augen = []; let irisTex = null;
     [-1, 1].forEach(s => {
       const a = new THREE.Group(); a.position.set(s * 0.2, 0.13, R * 0.78); a.rotation.y = s * 0.3; koerper.add(a);
       const ap = new THREE.Group(); a.add(ap); // Blinzel-Skala
@@ -1637,8 +1681,15 @@
       const iris = new THREE.Group(); iris.position.z = 0.135; ap.add(iris);
       const ir = mesh(kugel(0.1, 20, 14), mIris); ir.scale.set(1, 1.08, 0.4); iris.add(ir);
       const pu = mesh(kugel(0.055, 14, 10), merk(new THREE.MeshBasicMaterial({ color: 0x120d22 })), 0, 0, 0.022); pu.scale.set(1, 1.08, 0.4); iris.add(pu);
-      const g1 = mesh(kugel(0.034, 8, 6), mGlanz, -0.035, 0.045, 0.04); iris.add(g1);
-      const g2 = mesh(kugel(0.015, 6, 4), mGlanz, 0.04, -0.04, 0.04); iris.add(g2);
+      if (ULTRA) { // gemalte Iris mit Verlauf, Funkeln und Sternchen-Glanz auf einer Scheibe vor der Iris
+        if (!irisTex) irisTex = W.tex(irisLeinwand("#7a4fc0"));
+        ball.geometry = kugel(0.19, 40, 30);
+        const sch = mesh(merk(new THREE.CircleGeometry(0.104, 48)), merk(new THREE.MeshPhysicalMaterial({ map: irisTex, transparent: true, roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.2 })), 0, 0, 0.046);
+        sch.scale.y = 1.08; iris.add(sch); pu.visible = false;
+      }
+      const g1 = mesh(ULTRA ? kugel(0.034, 20, 14) : kugel(0.034, 8, 6), mGlanz, -0.035, 0.045, 0.04); iris.add(g1);
+      const g2 = mesh(ULTRA ? kugel(0.015, 14, 10) : kugel(0.015, 6, 4), mGlanz, 0.04, -0.04, 0.04); iris.add(g2);
+      if (ULTRA) { g1.scale.z = 0.5; g2.scale.z = 0.5; }
       // freches Lid (halb zu) – nur verzaubert, nur links
       const lid = mesh(merk(new THREE.SphereGeometry(0.198, 20, 10, 0, TAU, 0, Math.PI / 2)), mHand); lid.scale.set(1.0, 1.1, 0.9); lid.rotation.x = 0.5; lid.rotation.z = s * -0.3; ap.add(lid);
       lid.visible = false;

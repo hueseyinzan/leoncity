@@ -10,6 +10,24 @@
  *       f.kamera(camera, dt, { abstand, hoehe, fov })   Verfolger-Kamera
  *       f.position (Vector3), f.yaw, f.tempo, f.tempo01, f.boostTank, f.drift, f.setze(x, z, yaw), f.on("crash"|"boost"|"drift", fn), f.dispose()
  * Farben als sRGB, umgerechnet für outputEncoding = sRGBEncoding (opts.srgb = false für lineare Ausgabe).
+ *
+ * STADTAUTOS (Verkehr) – 9 freundliche Typen, keine Marken:
+ *   LC_FAHRZEUG.stadtAutoArten = ["kompakt", "familie", "taxi", "cabrio", "bus", "eiswagen", "lieferwagen", "stadtwache", "mini"]
+ *   const a = LC_FAHRZEUG.stadtAuto(art, { detail: "niedrig"|"hoch"|"ultra", farbe: "#ff7b6b", meter: METER })  -> THREE.Group
+ *     Achsen: Front zeigt nach +z, Fahrerseite (links) nach +x, oben = +y.
+ *     Pivot: Mitte der Grundfläche auf dem Boden (Räder stehen auf y = 0, Mitte zwischen Bug und Heck).
+ *     Gebaut in Metern, skaliert mit opts.meter (Welteinheiten pro Meter, render3d: METER = 0.08) oder opts.laenge (Gesamtlänge).
+ *     Größen: Kompakt 3,9 x 1,76 x 1,52 m, SUV 4,6 x 1,9 x 1,78, Taxi/Stadtwache 4,6 x 1,8 x 1,48, Cabrio 4,3 m, Bus 6,4 x 2,1 x 2,7,
+ *             Eiswagen 5,0 x 2,0 x 2,5 (+Eistüte), Lieferwagen 4,7 x 1,9 x 2,05, Mini 3,2 x 1,62 x 1,5.  a.masse = {laenge, breite, hoehe} in Welteinheiten.
+ *     Immer 4 Meshes = 4 Draw Calls (lack / deko / glas / licht), Ultra ≤ 3000 Dreiecke, niedrig ≈ 300.  a.dreiecke, a.drawCalls
+ *     a.nachtMats: leuchtende Materialien mit userData.nachtStark / nachtBasis (wie LC_WAHRZEICHEN3D), geteilt von allen Autos.
+ *     Spiegelt scene.environment automatisch (Glas und Klarlack), es braucht kein eigenes envMap.
+ *   Viele Autos (empfohlen für den Verkehr, 36 Autos = 9 Typen x 4 = 36 Draw Calls):
+ *     const v = LC_FAHRZEUG.stadtAutoInstanzen(liste | anzahl, { detail, meter: METER })   liste: ["taxi", {art:"kompakt", farbe:"#ff8fc8"}, …]
+ *     scene.add(v.gruppe); v.nachtMats.forEach(m => nachtMats.push(m));
+ *     pro Bild: v.setze(i, x, yBoden, z, yaw[, skala]) für jedes Auto, danach einmal v.fertig().   anzahl(n) zeigt nur die ersten n.
+ *     yaw = 0 heißt Front nach +z. Wer bisher Autos mit Front nach +x und rotation.y = r gedreht hat, nimmt yaw = r + PI/2.
+ *     v.farbe(i, hex), v.dreiecke, v.drawCalls, v.mats, v.dispose().  LC_FAHRZEUG.stadtAutoAufraeumen() gibt geteilte Ressourcen frei.
  */
 (function () {
   "use strict";
@@ -725,5 +743,489 @@
     return api;
   }
 
-  window.LC_FAHRZEUG = { lambo, hoverboard, fahrer, version: "1.0" };
+  // ======================================================================
+  // Stadtautos (Verkehr): neun freundliche Autotypen, ohne Marken und Logos.
+  // Gebaut in Metern (Front nach +z, Räder auf y = 0, Mitte des Autos über dem Ursprung).
+  // Je Typ und Detailstufe gibt es genau 4 verschmolzene Geometrien = 4 Draw Calls pro Auto:
+  //   lack  (Karosserie, Klarlack, Farbe pro Auto)       deko (Reifen, Felgen, Stoßfänger, Fahrer, Schilder: ein Textur-Atlas)
+  //   glas  (getönt, transparent, spiegelt scene.environment)   licht (Scheinwerfer, Rücklichter, TAXI-Schild, Lichtbalken: leuchten nachts)
+  // Material und Geometrie werden zwischen allen Autos geteilt (Cache), dispose() eines Autos gibt sie nicht frei.
+  // ======================================================================
+  const SA_FONT = '"Nunito", "Arial Rounded MT Bold", "Trebuchet MS", "Inter", "DejaVu Sans", sans-serif';
+  const SA_SW = {
+    reifen: "#454a5a", trim: "#6a7286", grill: "#58607a", stoss: "#d3dae4", chrom: "#f1f5fa", weiss: "#ffffff", unter: "#5d6578",
+    innen: "#f3e4cc", sitz: "#ff8f7d", sitz2: "#7fd6e0", haut1: "#f6d0aa", haut2: "#c98e62", haut3: "#e9b48a",
+    haar1: "#7a5238", haar2: "#f2c45f", haar3: "#4a4060", shirt1: "#ff7a6b", shirt2: "#4fb3ff", shirt3: "#7bdc9a", shirt4: "#ffd23f", shirt5: "#c792ff",
+    waffel: "#e8b66e", kugel1: "#ff9ccf", kugel2: "#9ef0cf", kugel3: "#fff1c7", kirsche: "#ff4f7a",
+    tuerkis: "#19c3b8", himmel: "#67c3ff", gelb: "#ffd23f", pink: "#ff8fc8", koralle: "#ff7b6b", gold: "#f2c14e", minze: "#7fe3b8", spiegel: "#d6ecff"
+  };
+  // Typen: Maße in Metern. belt = Gürtellinie (Oberkante Blech) über z, zA..zD = Frontscheibe unten/oben, Heckscheibe oben/unten.
+  const SA_ARTEN = {
+    kompakt: { name: "Kompakt-Flitzer", farbe: "#1fc8c0", L: 3.9, B: 1.76, H: 1.52, R: 0.31, tw: 0.2, yB: 0.3, achsen: [1.28, -1.3],
+      belt: [[1.95, 0.62], [1.75, 0.74], [1.2, 0.86], [0.7, 0.92], [-1.5, 0.98], [-1.95, 0.94]], zA: 0.62, zB: -0.12, zC: -1.5, zD: -1.85,
+      pfosten: [[-0.62, -0.72]], tueren: [0.58, -0.66], griffe: [-0.52], felge: "weiss", fahrerZ: -0.5, extra: "dachstreifen" },
+    familie: { name: "Familien-SUV", farbe: "#5bbcff", L: 4.6, B: 1.9, H: 1.78, R: 0.38, tw: 0.25, yB: 0.42, achsen: [1.45, -1.42], nase: 0.9, heck: 0.94, wDach: 0.84,
+      belt: [[2.3, 0.85], [2.05, 0.98], [1.3, 1.06], [0.9, 1.08], [-2.0, 1.12], [-2.3, 1.1]], zA: 0.85, zB: 0.2, zC: -1.95, zD: -2.2,
+      pfosten: [[-0.6, -0.72], [-1.62, -1.74]], tueren: [0.8, -0.66, -1.62], griffe: [-0.5, -1.5], felge: "silber", fahrerZ: -0.25, extra: "suv" },
+    taxi: { name: "Taxi", farbe: "#ffd23f", L: 4.6, B: 1.8, H: 1.48, R: 0.32, tw: 0.22, yB: 0.3, achsen: [1.42, -1.38],
+      belt: [[2.3, 0.66], [2.05, 0.78], [1.3, 0.88], [0.9, 0.9], [-1.6, 0.96], [-2.05, 0.98], [-2.3, 0.92]], zA: 0.95, zB: 0.15, zC: -0.95, zD: -1.6,
+      pfosten: [[-0.36, -0.46]], tueren: [0.85, -0.4, -1.25], griffe: [-0.27, -1.12], felge: "silber", fahrerZ: -0.28, extra: "taxi" },
+    cabrio: { name: "Cabrio", farbe: "#ff7b6b", L: 4.3, B: 1.8, H: 1.15, R: 0.32, tw: 0.22, yB: 0.3, achsen: [1.35, -1.3], nase: 0.85, offen: true,
+      belt: [[2.15, 0.62], [1.9, 0.74], [1.2, 0.84], [0.6, 0.86], [-1.6, 0.9], [-2.15, 0.86]], zA: 0.62, zB: 0.3, zC: -1.2, zD: -1.35,
+      tueren: [0.5, -0.75], griffe: [-0.62], felge: "gold", fahrerZ: -0.32, extra: "cabrio" },
+    bus: { name: "Stadtrundfahrt-Bus", farbe: "#f2c14e", L: 6.4, B: 2.1, H: 2.7, R: 0.42, tw: 0.26, yB: 0.42, achsen: [2.15, -1.95], nase: 0.94, heck: 0.95, wDach: 0.92, crown: 0.04, dachAbfall: 0.01, luecke: 2.2,
+      belt: [[3.2, 0.95], [3.1, 1.05], [2.9, 1.12], [-3.1, 1.12], [-3.2, 1.05]], zA: 3.05, zB: 2.75, zC: -3.0, zD: -3.12,
+      pfosten: [[1.62, 1.5], [0.52, 0.4], [-0.58, -0.7], [-1.68, -1.8]], tueren: [2.55, 1.72], griffe: [], felge: "silber", fahrerZ: 2.3, extra: "bus" },
+    eiswagen: { name: "Eiswagen", farbe: "#ff8fc8", L: 5.0, B: 2.0, H: 2.5, R: 0.36, tw: 0.24, yB: 0.38, achsen: [1.75, -1.6], nase: 0.9, heck: 0.95, wDach: 0.9, heckscheibe: false, luecke: 1.4,
+      belt: [[2.5, 0.78], [2.3, 0.92], [1.9, 1.04], [1.45, 1.06], [1.0, 1.08], [0.8, 2.2], [-2.5, 2.2]], zA: 1.6, zB: 1.15, zC: -2.3, zD: -2.45,
+      pfosten: [[0.88, -2.6]], tueren: [1.62, 0.9], griffe: [1.0], felge: "weiss", fahrerZ: 0.95, extra: "eis" },
+    lieferwagen: { name: "LeonCity Express", farbe: "#ffffff", L: 4.7, B: 1.9, H: 2.05, R: 0.34, tw: 0.23, yB: 0.36, achsen: [1.6, -1.5], nase: 0.88, heck: 0.95, wDach: 0.9, heckscheibe: false,
+      belt: [[2.35, 0.74], [2.15, 0.86], [1.8, 0.98], [1.3, 1.04], [0.95, 1.06], [0.76, 1.78], [-2.35, 1.78]], zA: 1.4, zB: 0.9, zC: -2.2, zD: -2.32,
+      pfosten: [[0.72, -2.6]], tueren: [1.4, 0.74], griffe: [0.86], felge: "silber", fahrerZ: 0.72, extra: "express" },
+    stadtwache: { name: "Stadtwache", farbe: "#ffffff", L: 4.6, B: 1.8, H: 1.48, R: 0.32, tw: 0.22, yB: 0.3, achsen: [1.42, -1.38],
+      belt: [[2.3, 0.66], [2.05, 0.78], [1.3, 0.88], [0.9, 0.9], [-1.6, 0.96], [-2.05, 0.98], [-2.3, 0.92]], zA: 0.95, zB: 0.15, zC: -0.95, zD: -1.6,
+      pfosten: [[-0.36, -0.46]], tueren: [0.85, -0.4, -1.25], griffe: [-0.27, -1.12], felge: "weiss", fahrerZ: -0.28, extra: "wache" },
+    mini: { name: "Knuddel-Mini", farbe: "#7fe3b8", L: 3.2, B: 1.62, H: 1.5, R: 0.29, tw: 0.19, yB: 0.3, achsen: [1.0, -1.02], nase: 0.84, heck: 0.84, wDach: 0.82, dachAbfall: 0.02,
+      belt: [[1.6, 0.66], [1.4, 0.78], [1.0, 0.86], [-1.2, 0.92], [-1.6, 0.86]], zA: 0.62, zB: 0.05, zC: -0.95, zD: -1.45,
+      pfosten: [], tueren: [0.55, -0.6], griffe: [-0.48], felge: "weiss", fahrerZ: -0.3, extra: "dachweiss" }
+  };
+  const SA_LISTE = Object.keys(SA_ARTEN);
+  const SA_DETAIL = {
+    ultra: { ring: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], luecke: 0.26, enden: true, rad: 14, rand: 4, zyl: 12, kugel: [8, 6], mehr: true },
+    hoch: { ring: [0, 1, 2, 3, 5, 6, 7, 8, 10], luecke: 0.4, enden: true, rad: 10, rand: 3, zyl: 10, kugel: [6, 4], mehr: true },
+    niedrig: { ring: [0, 2, 5, 6, 8, 10], luecke: 9, enden: false, rad: 8, rand: 0, zyl: 6, kugel: [6, 4], mehr: false }
+  };
+  const saDetail = d => SA_DETAIL[d] ? d : "ultra";
+
+  // ---- Textur-Atlas (einmal pro srgb-Variante) ----
+  function saAtlas(srgb) {
+    const W = 1024, H = 1024, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const c = cv.getContext("2d"), R = {};
+    const reg = (n, x, y, w, h, p) => { p = p === undefined ? 2 : p; R[n] = [(x + p) / W, 1 - (y + h - p) / H, (x + w - p) / W, 1 - (y + p) / H]; };
+    const rr = (x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
+    const text = (t, x, y, w, h, farbe, groesse, rand) => {
+      let px = groesse; c.font = "900 " + px + "px " + SA_FONT;
+      while (c.measureText(t).width > w * 0.9 && px > 8) { px -= 2; c.font = "900 " + px + "px " + SA_FONT; }
+      c.textAlign = "center"; c.textBaseline = "middle";
+      if (rand) { c.lineWidth = px * 0.16; c.strokeStyle = rand; c.lineJoin = "round"; c.strokeText(t, x + w / 2, y + h / 2 + px * 0.04); }
+      c.fillStyle = farbe; c.fillText(t, x + w / 2, y + h / 2 + px * 0.04);
+    };
+    const stern = (cx, cy, r, farbe) => { c.beginPath(); for (let k = 0; k < 10; k++) { const a = -PI / 2 + k * PI / 5, q = k & 1 ? r * 0.45 : r; c.lineTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q); } c.closePath(); c.fillStyle = farbe; c.fill(); };
+    c.fillStyle = "#ffffff"; c.fillRect(0, 0, W, H);
+    // Farbfelder 48 x 48 (UV mittig, kein Ausbluten in den Mipmaps)
+    Object.keys(SA_SW).forEach((n, i) => { const x = (i % 21) * 48, y = Math.floor(i / 21) * 48; c.fillStyle = SA_SW[n]; c.fillRect(x, y, 48, 48); reg("f_" + n, x, y, 48, 48, 20); });
+    // Felgen 160 x 160: Fünf-Speichen, freundlich hell
+    const felge = (n, x, rand, speiche, mitte) => {
+      const y = 96, s = 160, cx = x + s / 2, cy = y + s / 2, r = s / 2 - 3;
+      c.fillStyle = SA_SW.reifen; c.fillRect(x, y, s, s);
+      let g = c.createRadialGradient(cx - r * 0.3, cy - r * 0.3, r * 0.1, cx, cy, r);
+      g.addColorStop(0, "#ffffff"); g.addColorStop(1, rand); c.fillStyle = g; c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.fill();
+      c.fillStyle = "#7d8598"; c.beginPath(); c.arc(cx, cy, r * 0.8, 0, TAU); c.fill();
+      for (let k = 0; k < 5; k++) {
+        c.save(); c.translate(cx, cy); c.rotate(k * TAU / 5);
+        g = c.createLinearGradient(-r * 0.12, 0, r * 0.12, 0); g.addColorStop(0, speiche); g.addColorStop(0.5, "#ffffff"); g.addColorStop(1, speiche);
+        c.fillStyle = g; rr(-r * 0.13, -r * 0.86, r * 0.26, r * 0.86, r * 0.1); c.fill(); c.restore();
+      }
+      c.strokeStyle = rand; c.lineWidth = r * 0.07; c.beginPath(); c.arc(cx, cy, r * 0.8, 0, TAU); c.stroke();
+      c.fillStyle = mitte; c.beginPath(); c.arc(cx, cy, r * 0.2, 0, TAU); c.fill();
+      c.fillStyle = "rgba(255,255,255,0.7)"; c.beginPath(); c.arc(cx - r * 0.06, cy - r * 0.06, r * 0.07, 0, TAU); c.fill();
+      reg("felge_" + n, x, y, s, s, 0);
+    };
+    felge("silber", 0, "#c7d0dc", "#dfe5ee", "#8fd8ff");
+    felge("weiss", 160, "#ffffff", "#ffffff", "#19c3b8");
+    felge("gold", 320, "#f2c14e", "#ffe08a", "#ffffff");
+    // Lichter 80 x 80
+    const lampe = (n, x, y, innen, mitte, aussen) => {
+      const cx = x + 40, cy = y + 40, g = c.createRadialGradient(cx, cy, 2, cx, cy, 40);
+      g.addColorStop(0, innen); g.addColorStop(0.55, mitte); g.addColorStop(1, aussen); c.fillStyle = g; c.fillRect(x, y, 80, 80);
+      c.strokeStyle = "rgba(255,255,255,0.55)"; c.lineWidth = 3; c.beginPath(); c.arc(cx, cy, 24, 0, TAU); c.stroke();
+      reg(n, x, y, 80, 80, 6);
+    };
+    lampe("l_vorn", 480, 96, "#ffffff", "#fff6d8", "#ffe49a");
+    lampe("l_hinten", 560, 96, "#ffd6dc", "#ff4766", "#e0204a");
+    lampe("l_blau", 640, 96, "#f0fbff", "#59c8ff", "#2a9cff");
+    lampe("l_tuerkis", 720, 96, "#effffd", "#3de8d8", "#14bfb2");
+    lampe("l_blinker", 800, 96, "#fff6e0", "#ffbe55", "#ff9a1f");
+    // Nummernschild "LC 123"
+    c.fillStyle = "#ffffff"; rr(4, 260, 248, 56, 10); c.fill(); c.lineWidth = 5; c.strokeStyle = "#2b3a67"; rr(6, 262, 244, 52, 9); c.stroke();
+    c.fillStyle = "#4fb3ff"; rr(10, 266, 30, 44, 5); c.fill(); stern(25, 288, 9, "#ffd23f");
+    text("LC 123", 40, 258, 212, 60, "#2b3a67", 46);
+    reg("schild", 0, 256, 256, 64, 1);
+    // TAXI-Schild
+    c.fillStyle = "#ffd23f"; c.fillRect(256, 256, 256, 64); c.strokeStyle = "#ffffff"; c.lineWidth = 6; rr(262, 262, 244, 52, 10); c.stroke();
+    text("TAXI", 256, 256, 256, 64, "#2b3a67", 50);
+    reg("taxi", 256, 256, 256, 64, 1);
+    // Zielanzeige Bus
+    c.fillStyle = "#33406a"; c.fillRect(512, 256, 256, 64); text("STADTRUNDFAHRT", 512, 256, 256, 64, "#ffc94a", 36);
+    reg("ziel", 512, 256, 256, 64, 1);
+    // Markise (Eiswagen)
+    for (let k = 0; k < 8; k++) { c.fillStyle = k & 1 ? "#ffffff" : "#ff8fc8"; c.fillRect(768 + k * 32, 256, 32, 64); }
+    reg("markise", 768, 256, 256, 64, 1);
+    // Karo-Band (Taxi) 512 x 32
+    for (let k = 0; k < 32; k++) for (let j = 0; j < 2; j++) { c.fillStyle = (k + j) & 1 ? "#ffffff" : "#34406b"; c.fillRect(k * 16, 320 + j * 16, 16, 16); }
+    reg("karo", 0, 320, 512, 32, 0);
+    // Schriftzüge 512 x 112
+    c.fillStyle = "#ff7b6b"; rr(4, 356, 504, 104, 30); c.fill();
+    c.fillStyle = "#ffffff"; rr(20, 380, 56, 56, 8); c.fill(); c.fillStyle = "#ffd23f"; c.fillRect(44, 380, 8, 56); c.fillRect(20, 404, 56, 8);
+    text("LeonCity Express", 84, 352, 420, 112, "#ffffff", 60);
+    reg("express", 0, 352, 512, 112, 1);
+    c.fillStyle = "#19c3b8"; c.fillRect(512, 352, 512, 112); c.fillStyle = "#ffffff"; c.fillRect(512, 356, 512, 8); c.fillRect(512, 452, 512, 8);
+    stern(560, 408, 30, "#ffd23f"); stern(976, 408, 30, "#ffd23f");
+    text("STADTWACHE", 596, 352, 344, 112, "#ffffff", 62);
+    reg("wache", 512, 352, 512, 112, 1);
+    c.fillStyle = "#5bbcff"; c.fillRect(0, 464, 512, 112); c.fillStyle = "#ffffff"; c.fillRect(0, 468, 512, 6); c.fillRect(0, 566, 512, 6);
+    text("LeonCity Tour", 0, 464, 512, 112, "#ffffff", 64, "#2a8fe0");
+    reg("tour", 0, 464, 512, 112, 1);
+    // Eiswagen: Schild "EIS" mit Waffel
+    c.fillStyle = "#ffffff"; rr(516, 468, 248, 104, 26); c.fill(); c.strokeStyle = "#ff8fc8"; c.lineWidth = 8; rr(522, 474, 236, 92, 22); c.stroke();
+    c.fillStyle = "#e8b66e"; c.beginPath(); c.moveTo(552, 500); c.lineTo(588, 500); c.lineTo(570, 556); c.closePath(); c.fill();
+    c.fillStyle = "#ff9ccf"; c.beginPath(); c.arc(570, 494, 18, 0, TAU); c.fill(); c.fillStyle = "#9ef0cf"; c.beginPath(); c.arc(570, 476, 13, 0, TAU); c.fill();
+    text("EIS", 600, 464, 160, 112, "#ff5fa8", 78);
+    reg("eis", 512, 464, 256, 112, 1);
+    // Eiswagen: Verkaufsfenster mit Eisbechern
+    c.fillStyle = "#ffffff"; c.fillRect(768, 464, 256, 112); c.fillStyle = "#cfefff"; rr(780, 474, 232, 92, 12); c.fill();
+    c.fillStyle = "rgba(255,255,255,0.7)"; c.beginPath(); c.moveTo(790, 560); c.lineTo(840, 480); c.lineTo(860, 480); c.lineTo(810, 560); c.fill();
+    ["#ff9ccf", "#9ef0cf", "#fff1c7", "#ffd23f", "#c792ff"].forEach((f, k) => { const x = 820 + k * 40; c.fillStyle = "#ffffff"; c.fillRect(x - 14, 536, 28, 22); c.fillStyle = f; c.beginPath(); c.arc(x, 532, 15, 0, TAU); c.fill(); });
+    c.fillStyle = "#ff8fc8"; c.fillRect(768, 556, 256, 20);
+    reg("eisfenster", 768, 464, 256, 112, 1);
+    const t = new THREE.CanvasTexture(cv); if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 8;
+    return { tex: t, R };
+  }
+
+  const SA_RES = new Map();
+  function saRes(srgb) {
+    let r = SA_RES.get(srgb); if (r) return r;
+    const farbe = hex => { const c = new THREE.Color(hex); return srgb ? c.convertSRGBToLinear() : c; };
+    const atlas = saAtlas(srgb);
+    const deko = new THREE.MeshStandardMaterial({ map: atlas.tex, roughness: 0.5, metalness: 0.05, name: "stadtauto-deko" });
+    const glas = new THREE.MeshPhysicalMaterial({ color: farbe("#bfe6ff"), roughness: 0.04, metalness: 0.25, reflectivity: 0.9, clearcoat: 1, clearcoatRoughness: 0.04,
+      envMapIntensity: 1.8, transparent: true, opacity: 0.58, name: "stadtauto-glas" });
+    const licht = new THREE.MeshStandardMaterial({ map: atlas.tex, emissiveMap: atlas.tex, emissive: farbe("#ffffff"), emissiveIntensity: 0.3, roughness: 0.25, metalness: 0, name: "stadtauto-licht" });
+    licht.userData.nachtStark = 2.4; licht.userData.nachtBasis = 0.3;
+    [deko, glas, licht].forEach(m => { m.userData.lcFxSkip = true; });
+    glas.userData.lcFxSkip = true; licht.userData.lcFxSkip = false;
+    const lacke = new Map();
+    function lack(hex, detail, instanz) {
+      const k = (instanz ? "#ffffff*" : hex) + detail; let m = lacke.get(k);
+      if (!m) {
+        m = detail === "niedrig"
+          ? new THREE.MeshStandardMaterial({ color: farbe(instanz ? "#ffffff" : hex), roughness: 0.32, metalness: 0.05, envMapIntensity: 0.7 })
+          : new THREE.MeshPhysicalMaterial({ color: farbe(instanz ? "#ffffff" : hex), roughness: 0.34, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 0.75 });
+        m.name = "stadtauto-lack"; m.userData.lcFxSkip = true; lacke.set(k, m);
+      }
+      return m;
+    }
+    r = { srgb, farbe, atlas, deko, glas, licht, lack, lacke, geo: new Map() };
+    SA_RES.set(srgb, r); return r;
+  }
+
+  // ---- Profil eines Typs ----
+  function saProfil(sp) {
+    const L2 = sp.L / 2, w = sp.B / 2, nase = sp.nase || 0.86, heck = sp.heck || 0.9;
+    const tB = [[L2, sp.yB + 0.12], [L2 - 0.3, sp.yB], [-L2 + 0.3, sp.yB], [-L2, sp.yB + 0.12]];
+    const tW = [[L2, w * nase], [L2 - 0.15, w * (nase + (1 - nase) * 0.75)], [L2 - 0.45, w], [-L2 + 0.45, w], [-L2 + 0.15, w * (heck + (1 - heck) * 0.75)], [-L2, w * heck]];
+    const yB = z => tabelle(tB, z), yG = z => tabelle(sp.belt, z), wK = z => tabelle(tW, z);
+    const crown = sp.crown || 0.035, dA = sp.dachAbfall === undefined ? 0.03 : sp.dachAbfall, wDach = sp.wDach || 0.8;
+    const yD = z => {
+      if (sp.offen || z >= sp.zA || z <= sp.zD) return yG(z) + crown;
+      if (z >= sp.zB) { const k = (sp.zA - z) / (sp.zA - sp.zB), b = yG(sp.zA) + crown; return b + (sp.H - b) * (1 - Math.pow(1 - k, 1.7)); }
+      if (z >= sp.zC) { const k = (sp.zB - z) / (sp.zB - sp.zC); return sp.H - dA * k * k; }
+      const k = (sp.zC - z) / (sp.zC - sp.zD), top = sp.H - dA, b = yG(sp.zD) + crown; return top + (b - top) * Math.pow(k, 1.4);
+    };
+    const wD = z => {
+      const wk = wK(z); if (sp.offen || z >= sp.zA || z <= sp.zD) return wk * 0.93;
+      if (z >= sp.zB) return wk * mix(0.93, wDach, (sp.zA - z) / (sp.zA - sp.zB));
+      if (z >= sp.zC) return wk * wDach;
+      return wk * mix(wDach, 0.93, (sp.zC - z) / (sp.zC - sp.zD));
+    };
+    // Ringpunkte (eine Seite, logischer Index 0..10) bei z
+    const ring = z => {
+      const b = yB(z), g = yG(z), d = yD(z), wk = wK(z), wd = wD(z), h = g - b, s = d - g, ws = wk * 0.93;
+      return [[wk * 0.84, b], [wk * 0.965, b + Math.min(0.07, h * 0.15)], [wk, b + h * 0.32], [wk, b + h * 0.78], [wk * 0.985, g - Math.min(0.03, h * 0.06)], [wk * 0.95, g],
+        [mix(ws, wd, 0.05), g + 0.012 + s * 0.03], [mix(ws, wd, 0.55), g + s * 0.5], [wd, d - Math.min(0.08, s * 0.25)], [wd * 0.93, d - Math.min(0.025, s * 0.08)], [wd * 0.55, d]];
+    };
+    return { L2, yB, yG, yD, wK, wD, ring };
+  }
+  function saZone(sp, z) { return z > sp.zA ? "vorn" : z > sp.zB ? "scheibeV" : z > sp.zC ? "dach" : z > sp.zD ? "scheibeH" : "hinten"; }
+
+  // ---- Geometrie eines Typs (Meter), gecacht pro Typ und Detailstufe ----
+  function saGeo(art, detail, res) {
+    const key = art + "|" + detail; let G = res.geo.get(key); if (G) return G;
+    const sp = SA_ARTEN[art], D = SA_DETAIL[detail], P = saProfil(sp), A = res.atlas.R;
+    const teile = { lack: [], deko: [], glas: [], licht: [] };
+    const add = (teil, g, m) => { teile[teil].push([g, m || null]); return g; };
+    const fb = (g, n) => uvKonst(g, A["f_" + n]);
+    const be = (g, n) => uvBereich(g, A[n]);
+    const L2 = P.L2, mehr = D.mehr;
+
+    // 1) Karosserie-Loft
+    let st = [L2, -L2, sp.zA, sp.zB, sp.zC, sp.zD];
+    if (D.enden) st.push(L2 - 0.07, L2 - 0.22, L2 - 0.45, -L2 + 0.07, -L2 + 0.22, -L2 + 0.45);
+    (sp.pfosten || []).forEach(p => st.push(p[0], p[1]));
+    if (detail !== "niedrig") sp.belt.forEach(b => st.push(b[0]));
+    st = st.filter(z => z <= L2 && z >= -L2).sort((a, b) => b - a);
+    const st2 = [];
+    st.forEach(z => { if (!st2.length || st2[st2.length - 1] - z > 0.02) st2.push(z); });
+    st = [];
+    for (let i = 0; i < st2.length; i++) {
+      st.push(st2[i]);
+      if (i < st2.length - 1) { const gap = st2[i] - st2[i + 1], n = Math.floor(gap / (D.luecke * (detail === "niedrig" ? 1 : sp.luecke || 1))); for (let k = 1; k <= n; k++) st.push(st2[i] - gap * k / (n + 1)); }
+    }
+    const idx = D.ring, nh = idx.length, ringN = nh * 2 + 1;
+    const schnitte = st.map(z => {
+      const r = P.ring(z), pkt = [];
+      idx.forEach(j => pkt.push([r[j][0], r[j][1], z]));
+      pkt.push([0, P.yD(z), z]);
+      for (let j = nh - 1; j >= 0; j--) pkt.push([-r[idx[j]][0], r[idx[j]][1], z]);
+      return pkt;
+    });
+    const logisch = k => idx[k < nh ? k : ringN - 2 - k];
+    const pfosten = z => (sp.pfosten || []).some(p => z < p[0] && z > p[1]);
+    const lo = loftTeile(schnitte, (i, k) => {
+      const zm = (st[i] + st[i + 1]) / 2, li = logisch(k), rolle = li <= 5 ? "k" : li <= 7 ? "s" : "r", zone = saZone(sp, zm);
+      if (rolle === "k" || zone === "vorn" || zone === "hinten") return "lack";
+      if (sp.offen) return rolle === "r" && zm < sp.zB + 0.05 && zm > sp.zC ? "innen" : "lack";
+      if (zone === "scheibeV") return rolle === "r" ? "glas" : "lack";
+      if (zone === "scheibeH") return rolle === "r" && sp.heckscheibe !== false ? "glas" : "lack";
+      return rolle === "s" && !pfosten(zm) ? "glas" : "lack";
+    });
+    add("lack", lo.lack); if (lo.glas) add("glas", lo.glas); if (lo.innen) add("deko", fb(lo.innen, "innen"));
+    // Bug und Heck schließen (Fächer, nach außen gerichtet)
+    const kappe2 = (pkt, dirZ) => {
+      const n = pkt.length, c = [0, 0, 0]; pkt.forEach(p => { c[0] += p[0] / n; c[1] += p[1] / n; c[2] += p[2] / n; });
+      const arr = [];
+      for (let j = 0; j < n; j++) { const p = pkt[j], q = pkt[(j + 1) % n]; if (dirZ > 0) arr.push(...c, ...q, ...p); else arr.push(...c, ...p, ...q); }
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(arr), 3)); g.computeVertexNormals();
+      let nz = 0; for (let i = 0; i < g.attributes.normal.count; i++) nz += g.attributes.normal.getZ(i);
+      if (nz * dirZ < 0) { for (let i = 0; i < arr.length; i += 9) for (let k = 0; k < 3; k++) { const t = arr[i + 3 + k]; arr[i + 3 + k] = arr[i + 6 + k]; arr[i + 6 + k] = t; } g.attributes.position.needsUpdate = true; g.computeVertexNormals(); }
+      return g;
+    };
+    add("lack", kappe2(schnitte[0], 1)); add("lack", kappe2(schnitte[schnitte.length - 1], -1));
+    // Unterboden
+    if (mehr) add("deko", fb(new THREE.PlaneGeometry(P.wK(0) * 1.7, sp.L - 0.3), "unter"), M4(0, sp.yB + 0.01, 0, PI / 2));
+
+    // 2) Räder: Reifen (Lathe, gerundet) + Felgenscheibe + Radlauf-Bogen
+    const R = sp.R, tw = sp.tw, ri = R * 0.66;
+    const reifenGeo = seite => {
+      const p = [];
+      if (D.rand) {
+        p.push(new THREE.Vector2(R - 0.01, -tw / 2), new THREE.Vector2(R, -tw / 2 + 0.04), new THREE.Vector2(R, tw / 2 - 0.05), new THREE.Vector2(R - 0.014, tw / 2 - 0.014),
+          new THREE.Vector2(R - 0.045, tw / 2), new THREE.Vector2(ri, tw / 2), new THREE.Vector2(ri, tw / 2 - 0.045));
+      } else p.push(new THREE.Vector2(R, -tw / 2), new THREE.Vector2(R, tw / 2), new THREE.Vector2(ri, tw / 2));
+      const g = fb(new THREE.LatheGeometry(p, D.rad), "reifen");
+      g.rotateZ(seite > 0 ? -PI / 2 : PI / 2);
+      return g;
+    };
+    sp.achsen.forEach(az => [1, -1].forEach(s => {
+      const xa = P.wK(az) + 0.02, xm = s * (xa - tw / 2);
+      const t = reifenGeo(s); t.translate(xm, R, az); add("deko", t);
+      const f = be(new THREE.CircleGeometry(ri * 1.01, D.rad), "felge_" + sp.felge); f.rotateY(s > 0 ? PI / 2 : -PI / 2); f.translate(s * (xa - (D.rand ? 0.04 : 0.002)), R, az); add("deko", f);
+      if (mehr) { const b = fb(new THREE.RingGeometry(R + 0.025, R + 0.085, 10, 1, 0, PI), "trim"); b.rotateY(s > 0 ? PI / 2 : -PI / 2); b.translate(s * (P.wK(az) + 0.006), R, az); add("deko", b); }
+    }));
+
+    // 3) Lichter, Grill, Stoßfänger, Nummernschilder
+    const zf = L2, wf = P.wK(L2 - 0.03), yh = Math.min(P.yG(L2 - 0.05) - 0.11, sp.yB + 0.52);
+    const zh = -L2, wh = P.wK(-L2 + 0.03), yt = Math.min(P.yG(-L2 + 0.05) - 0.12, sp.yB + 0.6);
+    const zyl = n => new THREE.CylinderGeometry(1, 1, 1, n, 1, false);
+    [1, -1].forEach(s => {
+      // runde, freundliche Scheinwerfer ("Augen")
+      add("licht", be(zyl(D.zyl), "l_vorn"), M4(s * (wf - 0.24), yh, zf - 0.02, PI / 2, 0, 0, 0.14, 0.1, 0.11));
+      add("licht", be(zyl(D.zyl), "l_hinten"), M4(s * (wh - 0.17), yt, zh + 0.01, PI / 2, 0, 0, 0.12, 0.08, 0.085));
+      if (mehr) {
+        add("licht", be(new THREE.BoxGeometry(0.1, 0.05, 0.04), "l_blinker"), M4(s * (wf - 0.08), yh - 0.1, zf - 0.02));
+        add("deko", fb(new THREE.CylinderGeometry(1, 1, 1, D.zyl, 1, true), "chrom"), M4(s * (wf - 0.24), yh, zf - 0.025, PI / 2, 0, 0, 0.155, 0.1, 0.125));
+      }
+    });
+    add("deko", fb(new THREE.BoxGeometry(wf * 2 * 0.96, 0.16, 0.2), "stoss"), M4(0, sp.yB + 0.06, zf - 0.05));
+    add("deko", fb(new THREE.BoxGeometry(wh * 2 * 0.96, 0.16, 0.2), "stoss"), M4(0, sp.yB + 0.06, zh + 0.05));
+    if (mehr) {
+      add("deko", fb(new THREE.BoxGeometry(Math.max(0.3, wf * 2 - 0.86), 0.1, 0.05), "grill"), M4(0, yh - 0.02, zf - 0.005));
+      add("deko", be(new THREE.PlaneGeometry(0.46, 0.115), "schild"), M4(0, sp.yB + 0.07, zf + 0.052));
+      add("deko", be(new THREE.PlaneGeometry(0.46, 0.115), "schild"), M4(0, sp.yB + 0.07, zh - 0.052, 0, PI));
+    }
+
+    // 4) Spiegel, Türfugen, Griffe
+    if (mehr && !sp.offen) {
+      [1, -1].forEach(s => {
+        const zs = sp.zA - 0.1, ys = P.yG(zs) + 0.08, xs = P.wK(zs);
+        add("lack", new THREE.SphereGeometry(1, D.kugel[0], D.kugel[1]), M4(s * (xs + 0.09), ys, zs, 0, 0, 0, 0.09, 0.065, 0.055));
+        add("deko", fb(new THREE.BoxGeometry(0.1, 0.025, 0.04), "trim"), M4(s * (xs + 0.03), ys - 0.02, zs));
+        add("deko", fb(new THREE.PlaneGeometry(0.11, 0.08), "spiegel"), M4(s * (xs + 0.09), ys, zs - 0.056, 0, PI, 0, 1.4, 1));
+      });
+    }
+    if (mehr) {
+      const ry = s => s > 0 ? PI / 2 : -PI / 2;
+      [1, -1].forEach(s => {
+        (sp.tueren || []).forEach(z => {
+          const y0 = P.yB(z) + (P.yG(z) - P.yB(z)) * 0.2, y1 = Math.min(P.yG(z) - 0.03, sp.yB + 1.25);
+          add("deko", fb(new THREE.PlaneGeometry(0.012, y1 - y0), "trim"), M4(s * (P.wK(z) + 0.004), (y0 + y1) / 2, z, 0, ry(s)));
+        });
+        (sp.griffe || []).forEach(z => { const y = P.yB(z) + (P.yG(z) - P.yB(z)) * 0.74; add("deko", fb(new THREE.PlaneGeometry(0.16, 0.035), "chrom"), M4(s * (P.wK(z) + 0.005), y, z, 0, ry(s))); });
+      });
+    }
+
+    // 5) Fahrer-Silhouette (sitzt links, in Fahrtrichtung)
+    const typNr = SA_LISTE.indexOf(art);
+    const person = (x, z, yKopf, nr, sitzt) => {
+      const haut = ["haut1", "haut2", "haut3"][nr % 3], haar = ["haar1", "haar2", "haar3"][(nr + 1) % 3], shirt = "shirt" + (1 + nr % 5);
+      add("deko", fb(new THREE.SphereGeometry(0.105, D.kugel[0], D.kugel[1]), haut), M4(x, yKopf, z));
+      add("deko", fb(new THREE.SphereGeometry(0.113, D.kugel[0], Math.max(3, D.kugel[1] - 2), 0, TAU, 0, PI * 0.55), haar), M4(x, yKopf + 0.012, z - 0.012, -0.25));
+      if (sitzt) add("deko", fb(new THREE.CylinderGeometry(0.13, 0.19, 0.42, D.kugel[0]), shirt), M4(x, yKopf - 0.32, z - 0.02, 0, 0, 0, 1, 1, 0.75));
+    };
+    if (mehr) {
+      const zF = sp.fahrerZ, kopf = sp.offen ? P.yG(zF) + 0.52 : Math.min(sp.H - 0.24, P.yG(zF) + 0.4);
+      person(P.wK(zF) * 0.42, zF, kopf, typNr, true);
+    }
+
+    // 6) Typ-Extras
+    const ryS = s => s > 0 ? PI / 2 : -PI / 2;
+    const seitlich = (n, z, y, l, h, s, mat) => add(mat || "deko", be(new THREE.PlaneGeometry(l, h), n), M4(s * (P.wK(z) + 0.007), y, z, 0, ryS(s)));
+    const dachMitte = (sp.zB + sp.zC) / 2;
+    if (sp.extra === "taxi") {
+      add("licht", be(new THREE.BoxGeometry(0.52, 0.17, 0.17), "taxi"), M4(0, sp.H + 0.08, dachMitte + 0.1));
+      add("deko", fb(new THREE.BoxGeometry(0.3, 0.025, 0.12), "trim"), M4(0, sp.H - 0.0, dachMitte + 0.1));
+      if (mehr) [1, -1].forEach(s => seitlich("karo", -0.2, sp.yB + (0.9 - sp.yB) * 0.55, 3.0, 0.08, s));
+    }
+    if (sp.extra === "wache") {
+      add("deko", fb(new THREE.BoxGeometry(1.0, 0.06, 0.24), "chrom"), M4(0, sp.H + 0.02, dachMitte + 0.1));
+      add("licht", be(new THREE.BoxGeometry(0.44, 0.1, 0.2, 1, 1, 1), "l_blau"), M4(0.25, sp.H + 0.09, dachMitte + 0.1));
+      add("licht", be(new THREE.BoxGeometry(0.44, 0.1, 0.2, 1, 1, 1), "l_tuerkis"), M4(-0.25, sp.H + 0.09, dachMitte + 0.1));
+      [1, -1].forEach(s => seitlich("wache", -0.2, sp.yB + (0.9 - sp.yB) * 0.53, 2.6, 0.27, s));
+    }
+    if (sp.extra === "dachstreifen" && mehr) [0.14, -0.14].forEach(x => add("deko", fb(new THREE.PlaneGeometry(0.16, (sp.zB - sp.zC) * 0.85), "weiss"), M4(x, sp.H + 0.004, (sp.zB + sp.zC) / 2 + 0.06, -PI / 2)));
+    if (sp.extra === "dachweiss" && mehr) add("deko", fb(new THREE.PlaneGeometry(P.wK(0) * 1.4, (sp.zB - sp.zC) * 0.8), "weiss"), M4(0, sp.H + 0.003, (sp.zB + sp.zC) / 2 + 0.04, -PI / 2));
+    if (sp.extra === "suv" && mehr) {
+      [1, -1].forEach(s => {
+        add("deko", fb(new THREE.BoxGeometry(0.05, 0.05, (sp.zB - sp.zC) * 0.86), "chrom"), M4(s * P.wK(0) * 0.66, sp.H + 0.05, dachMitte));
+        [sp.zB - 0.15, sp.zC + 0.15].forEach(z => add("deko", fb(new THREE.BoxGeometry(0.05, 0.06, 0.06), "trim"), M4(s * P.wK(0) * 0.66, sp.H + 0.02, z)));
+        seitlich("f_stoss", 0, sp.yB + 0.1, 2.4, 0.16, s);
+      });
+    }
+    if (sp.extra === "cabrio") {
+      const za = sp.zA, zb = sp.zB, ya = P.yG(za) + 0.02, yb = sp.H, wq = P.wK(za) * 0.84;
+      const lang = Math.hypot(za - zb, yb - ya), winkel = Math.atan2(za - zb, yb - ya);
+      const sch = new THREE.PlaneGeometry(wq * 2, lang); sch.rotateX(-winkel); add("glas", sch, M4(0, (ya + yb) / 2, (za + zb) / 2));
+      add("lack", new THREE.BoxGeometry(wq * 2 + 0.06, 0.05, 0.05), M4(0, yb, zb));
+      [1, -1].forEach(s => add("lack", new THREE.BoxGeometry(0.04, lang, 0.05), M4(s * (wq + 0.01), (ya + yb) / 2, (za + zb) / 2, -winkel)));
+      [1, -1].forEach(s => add("deko", fb(new THREE.BoxGeometry(0.46, 0.55, 0.12), "sitz2"), M4(s * P.wK(0) * 0.42, P.yG(-0.6) + 0.08, -0.62, -0.15)));
+      add("deko", fb(new THREE.BoxGeometry(P.wK(0) * 1.5, 0.32, 0.14), "sitz2"), M4(0, P.yG(-1.1) + 0.06, -1.15, -0.15));
+      add("deko", fb(new THREE.CylinderGeometry(0.17, 0.17, 0.03, 12), "grill"), M4(P.wK(0) * 0.42, P.yG(0.1) + 0.2, 0.05, -1.1));
+    }
+    if (sp.extra === "bus") {
+      [1, -1].forEach(s => seitlich("tour", -0.3, sp.yB + 0.42, 4.4, 0.4, s));
+      add("licht", be(new THREE.BoxGeometry(1.3, 0.2, 0.06), "ziel"), M4(0, sp.H - 0.13, sp.zB + 0.03));
+      if (mehr) {
+        [[1, 0.95], [-1, -1.1]].forEach(([s, z], k) => person(s * P.wK(z) * 0.55, z, 1.62, typNr + k + 1, false));
+        add("deko", fb(new THREE.BoxGeometry(1.0, 0.16, 1.4), "weiss"), M4(0, sp.H + 0.05, -0.8));
+      }
+    }
+    if (sp.extra === "eis") {
+      [1, -1].forEach(s => {
+        seitlich(s < 0 ? "eisfenster" : "eis", -0.5, 1.45, 1.9, 1.9 * 112 / 256, s);
+        if (mehr) seitlich("f_kugel2", -0.6, sp.yB + 0.26, 3.6, 0.12, s);
+        if (mehr) { const aw = new THREE.BoxGeometry(0.02, 0.36, 2.0); be(aw, "markise"); add("deko", aw, M4(s * (P.wK(0) + 0.15), 2.05, -0.5, 0, 0, s * 0.95)); }
+      });
+      const kz = -0.9, ky = sp.H + 0.02;
+      add("deko", fb(new THREE.ConeGeometry(0.26, 0.6, D.zyl), "waffel"), M4(0, ky + 0.3, kz, PI));
+      add("deko", fb(new THREE.SphereGeometry(0.29, D.kugel[0], D.kugel[1]), "kugel1"), M4(0, ky + 0.66, kz));
+      if (mehr) {
+        add("deko", fb(new THREE.SphereGeometry(0.23, D.kugel[0], D.kugel[1]), "kugel2"), M4(0, ky + 0.92, kz));
+        add("deko", fb(new THREE.SphereGeometry(0.07, 6, 4), "kirsche"), M4(0, ky + 1.16, kz));
+      }
+    }
+    if (sp.extra === "express") {
+      [1, -1].forEach(s => seitlich("express", -0.75, 1.12, 2.7, 2.7 * 112 / 512, s));
+      if (mehr) add("deko", fb(new THREE.PlaneGeometry(0.012, 1.25), "trim"), M4(0, 0.36 + 0.75, -L2 - 0.003, 0, PI));
+    }
+
+    // verschmelzen
+    G = {};
+    Object.keys(teile).forEach(n => { if (teile[n].length) G[n] = verschmelzen(teile[n]); });
+    [lo.alle].forEach(g => g.dispose());
+    G.dreiecke = Object.keys(teile).reduce((s, n) => s + (G[n] ? G[n].attributes.position.count / 3 : 0), 0);
+    G.drawCalls = Object.keys(teile).filter(n => G[n]).length;
+    res.geo.set(key, G);
+    return G;
+  }
+
+  const SA_TEILE = ["lack", "deko", "glas", "licht"];
+  function saArt(art) { return SA_ARTEN[art] ? art : (SA_LISTE[Math.abs(parseInt(art, 10) || 0) % SA_LISTE.length]); }
+
+  // Ein einzelnes Stadtauto (eigene Meshes, geteilte Geometrie und Materialien)
+  function stadtAuto(art, opts) {
+    opts = opts || {};
+    art = saArt(art);
+    const detail = saDetail(opts.detail), res = saRes(opts.srgb !== false), sp = SA_ARTEN[art], G = saGeo(art, detail, res);
+    const skala = opts.laenge ? opts.laenge / sp.L : (opts.meter || 1);
+    const root = new THREE.Group(); root.name = "Stadtauto " + sp.name;
+    const modell = new THREE.Group(); modell.scale.setScalar(skala); root.add(modell);
+    const mats = { lack: res.lack(opts.farbe || sp.farbe, detail, false), deko: res.deko, glas: res.glas, licht: res.licht };
+    SA_TEILE.forEach(n => {
+      if (!G[n]) return;
+      const m = new THREE.Mesh(G[n], mats[n]); m.name = n;
+      m.castShadow = n === "lack" || n === "deko"; m.receiveShadow = n === "lack";
+      if (n === "glas") m.renderOrder = 2;
+      modell.add(m);
+    });
+    root.art = art; root.typ = sp.name; root.nachtMats = [res.licht]; root.userData.nachtMats = root.nachtMats;
+    root.mats = mats; root.dreiecke = G.dreiecke; root.drawCalls = G.drawCalls;
+    root.masse = { laenge: sp.L * skala, breite: (sp.B + 0.2) * skala, hoehe: sp.H * skala };
+    root.dispose = () => { if (root.parent) root.parent.remove(root); };   // Geometrie/Material sind geteilt
+    return root;
+  }
+
+  // Viele Autos billig: pro Typ ein InstancedMesh je Material (Typen × 4 Draw Calls, egal wie viele Autos).
+  function stadtAutoInstanzen(liste, opts) {
+    opts = opts || {};
+    if (typeof liste === "number") { const n = liste; liste = []; for (let i = 0; i < n; i++) liste.push(SA_LISTE[i % SA_LISTE.length]); }
+    const detail = saDetail(opts.detail), res = saRes(opts.srgb !== false), meter = opts.meter || 1;
+    const gruppe = new THREE.Group(); gruppe.name = "Stadtverkehr";
+    const proArt = {}, slots = liste.map(e => {
+      const art = saArt(typeof e === "string" || typeof e === "number" ? e : e.art);
+      proArt[art] = (proArt[art] || 0) + 1;
+      return { art, idx: proArt[art] - 1, farbe: (e && e.farbe) || SA_ARTEN[art].farbe };
+    });
+    const typen = {}; let dreiecke = 0, drawCalls = 0;
+    Object.keys(proArt).forEach(art => {
+      const G = saGeo(art, detail, res), ms = [];
+      SA_TEILE.forEach(n => {
+        if (!G[n]) return;
+        const im = new THREE.InstancedMesh(G[n], n === "lack" ? res.lack("#ffffff", detail, true) : res[n], proArt[art]);
+        im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.name = art + "-" + n;
+        im.castShadow = n === "lack" || n === "deko"; im.receiveShadow = n === "lack"; if (n === "glas") im.renderOrder = 2;
+        gruppe.add(im); ms.push(im); drawCalls++;
+      });
+      typen[art] = { ms, lack: ms.find(m => m.name.endsWith("-lack")), G };
+    });
+    slots.forEach(s => { typen[s.art].lack.setColorAt(s.idx, res.farbe(s.farbe)); dreiecke += typen[s.art].G.dreiecke; });
+    Object.values(typen).forEach(t => { if (t.lack.instanceColor) t.lack.instanceColor.needsUpdate = true; });
+    const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+    const api = {
+      gruppe, arten: slots.map(s => s.art), anzahlGesamt: slots.length, nachtMats: [res.licht],
+      mats: [res.deko, res.glas, res.licht, res.lack("#ffffff", detail, true)], dreiecke, drawCalls,
+      // Auto i setzen: Weltposition (x, y = Boden, z), yaw = Drehung um y (0 = Front nach +z), skala = Zusatzfaktor (0 = unsichtbar)
+      setze(i, x, y, z, yaw, skala) {
+        const s = slots[i]; if (!s) return;
+        pos.set(x, y, z); q.setFromAxisAngle(Y, yaw || 0); const k = meter * (skala === undefined ? 1 : skala); sc.set(k, k, k);
+        m4.compose(pos, q, sc); typen[s.art].ms.forEach(im => im.setMatrixAt(s.idx, m4));
+      },
+      matrix(i, mat) { const s = slots[i]; if (s) typen[s.art].ms.forEach(im => im.setMatrixAt(s.idx, mat)); },
+      farbe(i, hex) { const s = slots[i]; if (!s) return; typen[s.art].lack.setColorAt(s.idx, res.farbe(hex)); typen[s.art].lack.instanceColor.needsUpdate = true; },
+      fertig() { Object.values(typen).forEach(t => t.ms.forEach(im => { im.instanceMatrix.needsUpdate = true; })); },
+      // nur die ersten n Autos der Liste zeigen (z. B. 18 normal, 36 auf Ultra)
+      anzahl(n) { Object.keys(typen).forEach(art => { let c = 0; for (let i = 0; i < Math.min(n, slots.length); i++) if (slots[i].art === art) c++; typen[art].ms.forEach(im => { im.count = c; }); }); },
+      dispose() { if (gruppe.parent) gruppe.parent.remove(gruppe); Object.values(typen).forEach(t => t.ms.forEach(im => { if (im.dispose) im.dispose(); })); }
+    };
+    for (let i = 0; i < slots.length; i++) api.setze(i, 0, -999, 0, 0, 0);
+    api.fertig();
+    return api;
+  }
+  // Alle geteilten Stadtauto-Ressourcen freigeben (nur beim Verlassen der 3D-Welt nötig)
+  function stadtAutoAufraeumen() {
+    SA_RES.forEach(r => { r.geo.forEach(G => SA_TEILE.forEach(n => G[n] && G[n].dispose())); r.lacke.forEach(m => m.dispose()); [r.deko, r.glas, r.licht, r.atlas.tex].forEach(x => x.dispose()); });
+    SA_RES.clear();
+  }
+  const stadtAutoNachtMats = srgb => [saRes(srgb !== false).licht];
+
+  window.LC_FAHRZEUG = { lambo, hoverboard, fahrer, stadtAuto, stadtAutoInstanzen, stadtAutoNachtMats, stadtAutoAufraeumen, stadtAutoArten: SA_LISTE.slice(), stadtAutoTypen: SA_ARTEN, version: "1.1" };
 })();
