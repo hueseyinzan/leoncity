@@ -217,14 +217,14 @@
 
     // --- Seitenprofil und Querschnitte (z = Bug 2,125 … Heck -2,275) ---
     const T = {
-      yb: [[2.125, 0.13], [2.09, 0.14], [1.95, 0.17], [1.6, 0.2], [0.8, 0.2], [-0.9, 0.2], [-1.8, 0.21], [-2.1, 0.22], [-2.275, 0.25]],
+      yb: [[2.125, 0.175], [2.09, 0.175], [1.95, 0.18], [1.6, 0.2], [0.8, 0.2], [-0.9, 0.2], [-1.8, 0.21], [-2.1, 0.22], [-2.275, 0.25]],
       wS: [[2.125, 0.66], [2.07, 0.77], [1.95, 0.86], [1.7, 0.93], [1.275, 0.965], [0.9, 0.95], [0.4, 0.915], [-0.2, 0.915], [-0.7, 0.94], [-1.0, 0.962], [-1.345, 0.967], [-1.75, 0.956], [-2.0, 0.93], [-2.125, 0.89], [-2.2, 0.84], [-2.275, 0.78]],   // runde, breite Hinterkotflügel, Heck zieht ein
-      yS: [[2.125, 0.3], [2.0, 0.4], [1.8, 0.49], [1.5, 0.55], [1.1, 0.58], [0.6, 0.58], [0.0, 0.62], [-0.55, 0.67], [-0.9, 0.69], [-1.345, 0.7], [-1.8, 0.64], [-2.125, 0.58], [-2.2, 0.55], [-2.275, 0.4]],
-      yT: [[2.125, 0.36], [2.06, 0.44], [1.95, 0.5], [1.675, 0.58], [1.275, 0.65], [1.025, 0.66], [0.5, 0.675], [0.0, 0.695], [-0.6, 0.725], [-1.0, 0.76], [-1.345, 0.78], [-1.75, 0.82], [-2.0, 0.855], [-2.125, 0.875], [-2.2, 0.67], [-2.275, 0.45]],   // Gürtellinie 0,66 vorn bis 0,78 am Hinterkotflügel
+      yS: [[2.125, 0.33], [2.0, 0.42], [1.8, 0.5], [1.5, 0.56], [1.1, 0.53], [0.7, 0.48], [0.0, 0.6], [-0.55, 0.725], [-0.9, 0.745], [-1.345, 0.72], [-1.8, 0.65], [-2.125, 0.58], [-2.2, 0.55], [-2.275, 0.4]],
+      yT: [[2.125, 0.42], [2.06, 0.48], [1.95, 0.545], [1.675, 0.64], [1.275, 0.725], [1.025, 0.77], [0.5, 0.79], [0.0, 0.8], [-0.6, 0.815], [-1.0, 0.835], [-1.345, 0.85], [-1.75, 0.86], [-2.0, 0.868], [-2.125, 0.875], [-2.2, 0.67], [-2.275, 0.45]],   // Gürtellinie 0,66 vorn bis 0,78 am Hinterkotflügel
       wT: [[2.125, 0.56], [2.06, 0.65], [1.95, 0.75], [1.675, 0.83], [1.275, 0.86], [1.025, 0.85], [0.4, 0.82], [-0.3, 0.83], [-0.8, 0.85], [-1.345, 0.855], [-1.75, 0.84], [-2.0, 0.8], [-2.125, 0.76], [-2.2, 0.7], [-2.275, 0.62]],   // von hinten ein Trapez
-      yC: [[2.125, 0.38], [2.08, 0.44], [1.95, 0.52], [1.675, 0.63], [1.275, 0.72], [1.025, 0.78]],   // stumpfe Front (0,25 m hohe Fläche), kurze, niedrige Haube
+      yC: [[2.125, 0.44], [2.08, 0.49], [1.95, 0.565], [1.675, 0.67], [1.275, 0.775], [1.025, 0.84]],   // stumpfe Front (0,25 m hohe Fläche), kurze, niedrige Haube
       // Dach: sehr flache Frontscheibe bis zum Scheitel 1,16 m, dann eine durchgehende, leicht gewölbte Linie bis zur Heckkante
-      yR: [[1.025, 0.785], [0.85, 0.87], [0.65, 0.965], [0.5, 1.035], [0.38, 1.09], [0.3, 1.13], [0.225, 1.16], [0.05, 1.155], [-0.225, 1.12], [-0.525, 1.08], [-0.825, 1.03], [-1.125, 0.985], [-1.425, 0.94], [-1.7, 0.912], [-1.975, 0.89], [-2.125, 0.88]],
+      yR: [[1.025, 0.845], [0.85, 0.915], [0.65, 0.99], [0.5, 1.04], [0.38, 1.077], [0.25, 1.115], [0.12, 1.145], [0.0, 1.16], [-0.2, 1.158], [-0.5, 1.13], [-0.825, 1.08], [-1.125, 1.03], [-1.425, 0.975], [-1.7, 0.935], [-1.975, 0.9], [-2.125, 0.88]],
       wR: [[1.025, 0.8], [0.7, 0.72], [0.3, 0.675], [-0.5, 0.675], [-0.9, 0.69], [-1.4, 0.72], [-1.9, 0.72], [-2.125, 0.7]]
     };
     const radD = z => Math.min(Math.abs(z - ZV), Math.abs(z - ZH));
@@ -240,7 +240,7 @@
     const spitzX = (x, z) => { const w = klemme((z - 1.75) / 0.375, 0, 1); return 0.11 * w * w * (x / 0.95) * (x / 0.95); };   // Bug läuft in der Draufsicht spitz zu
     // Seitlicher Lufteinlass vor dem Hinterrad: in die Karosserie geschnittene, schattige Mulde (vorn schräg, hinten tiefer)
     const einlassVorn = y => -0.56 - (0.78 - y) * 0.55, EIN_H = -0.975;   // Vorderkante stark schräg: kantige Hutze
-    const imEinlass = (z, y) => z < einlassVorn(y) && z > EIN_H && y < 0.775 && y > 0.215;
+    const imEinlass = (z, y) => z < einlassVorn(y) && z > EIN_H && y < 0.74 && y > 0.215;
     const einlassTiefe = (z, y) => imEinlass(z, y) ? 0.05 + 0.08 * klemme((einlassVorn(y) - z) / 0.25, 0, 1) : 0;
     function schnitt(z) {
       const q = param(z), h = q.yS - q.yb;
@@ -271,9 +271,9 @@
       return "lack";
     });
     // Oberbau: Seitenscheiben, Dach, Frontscheibe, Motorabdeckung (sitzt auf der Gürtellinie)
-    const fensterOben = zm => zm > 0.35 ? 0.72 : 0.72 * Math.pow(klemme(1 - (0.35 - zm) / 1.075, 0, 1), 0.8);   // Fenster läuft bei x ≈ 3,0 m spitz aus
+    const fensterOben = zm => zm > 0.35 ? 0.72 : 0.72 * Math.pow(klemme(1 - (0.35 - zm) / 0.95, 0, 1), 0.8);   // Fenster läuft bei z ≈ -0,6 spitz aus
     // Seitenband zwischen Gürtel und Dachkante: Unterkante des Fensters steigt hinten stetig an (lange, flache Seitenscheibe mit Spitze oben)
-    const BAND = z => { const lo = 0.72 - fensterOben(z), lr = Math.min(0.72, lo + 0.05); return [0, lo, lr, lr + (0.72 - lr) * 0.5, 0.72, 0.76]; };   // Gürtel | schwarzer Rahmen | Glas | Glas | schmaler Rahmen | Dachkante
+    const BAND = z => { const lo = 0.82 - fensterOben(z) * 0.82 / 0.72, lr = Math.min(0.82, lo + 0.05); return [0, lo, lr, lr + (0.82 - lr) * 0.5, 0.82, 0.87]; };   // Gürtel | schwarzer Rahmen | Glas | Glas | schmaler Rahmen | Dachkante
     function oberSchnitt(z) {
       const q = param(z), yB = q.yT, wB = q.wT, yR = Math.max(yB + 0.006, tabelle(T.yR, z)), wR = Math.min(tabelle(T.wR, z), wB - 0.01), yK = Math.max(yB + 0.004, yR - 0.035);
       const r = BAND(z).map(t => [mix(wB, wR, t) + Math.sin(PI * t) * 0.025, mix(yB, yK, t)]);
@@ -329,20 +329,21 @@
 
     // --- Front: Splitter-Lippe, große Einlässe mit Lamelle, Scheinwerfer mit Y-Signatur ---
     {
-      const sh = new THREE.Shape(), xs = []; for (let x = -0.86; x <= 0.861; x += 0.1075) xs.push(x);
-      xs.forEach((x, i) => { const z = ZN + 0.03 - spitzX(x, ZN) * 1.05; i ? sh.lineTo(x, z) : sh.moveTo(x, z); });
-      sh.lineTo(0.84, 1.8); sh.lineTo(-0.84, 1.8); sh.closePath();
-      const g = new THREE.ExtrudeGeometry(sh, { depth: 0.024, bevelEnabled: false }); g.rotateX(PI / 2); g.translate(0, 0.125, 0);
+      // Lippe folgt dem Grundriss der Front (nur 2-3 cm Überstand, nicht breiter als die Karosserie)
+      const sh = new THREE.Shape(), xs = []; for (let x = -0.78; x <= 0.781; x += 0.0975) xs.push(x);
+      xs.forEach((x, i) => { const h = treffer(V3(x, 0.2, 3), V3(0, 0, -1)), z = (h ? h.p.z : 1.8) + 0.025 * (1 - Math.abs(x) / 1.6); i ? sh.lineTo(x, z) : sh.moveTo(x, z); });
+      sh.lineTo(0.78, 1.72); sh.lineTo(-0.78, 1.72); sh.closePath();
+      const g = new THREE.ExtrudeGeometry(sh, { depth: 0.022, bevelEnabled: false }); g.rotateX(PI / 2); g.translate(0, 0.175, 0);
       K.dunkel.push([g, null]);
     }
     const VORN = V3(0, 0, -1);
     [-1, 1].forEach(sd => {
-      projViereck(V3(sd * 0.27, 0.15, 3), V3(sd * 0.62, 0.15, 3), V3(sd * 0.64, 0.33, 3), V3(sd * 0.32, 0.3, 3), VORN, 4).forEach(g => ins(K.innen, g, null, ATLAS.gitterSchmal));
-      const a = treffer(V3(sd * 0.29, 0.24, 3), VORN), b = treffer(V3(sd * 0.62, 0.26, 3), VORN), c = treffer(V3(sd * 0.45, 0.16, 3), VORN), d = treffer(V3(sd * 0.48, 0.31, 3), VORN);
+      projViereck(V3(sd * 0.27, 0.19, 3), V3(sd * 0.6, 0.19, 3), V3(sd * 0.62, 0.38, 3), V3(sd * 0.32, 0.35, 3), VORN, 4).forEach(g => ins(K.innen, g, null, ATLAS.gitterSchmal));
+      const a = treffer(V3(sd * 0.29, 0.28, 3), VORN), b = treffer(V3(sd * 0.6, 0.3, 3), VORN), c = treffer(V3(sd * 0.45, 0.2, 3), VORN), d = treffer(V3(sd * 0.48, 0.36, 3), VORN);
       if (a && b) K.dunkel.push(stab(a.p.add(V3(0, 0, 0.012)), b.p.add(V3(0, 0, 0.012)), 0.03, 0.02, V3(0, 1, 0)));          // waagrechte Lamelle
       if (c && d) K.dunkel.push(stab(c.p.add(V3(0, 0, 0.012)), d.p.add(V3(0, 0, 0.012)), 0.025, 0.02, V3(0, 0, 1)));       // senkrechter Steg
     });
-    projViereck(V3(-0.25, 0.15, 3), V3(0.25, 0.15, 3), V3(0.25, 0.3, 3), V3(-0.25, 0.3, 3), VORN, 2).forEach(g => ins(K.innen, g, null, ATLAS.gitterSchmal));
+    projViereck(V3(-0.25, 0.19, 3), V3(0.25, 0.19, 3), V3(0.25, 0.34, 3), V3(-0.25, 0.34, 3), VORN, 2).forEach(g => ins(K.innen, g, null, ATLAS.gitterSchmal));
     const RUNTER = V3(0, -1, 0), linsen = [];
     const seg = (x1, z1, x2, z2, w, liste) => { const a = oben(x1, z1, 0.012), b = oben(x2, z2, 0.012); liste.push(stab(a.p, b.p, w, 0.006, a.n.clone().add(b.n).normalize())); };
     [-1, 1].forEach(sd => {
@@ -362,7 +363,7 @@
     // --- Seite: Lufteinlass hinter der Tür mit waagrechten Lamellen, scharfer schwarzer Schweller, Türgriff, Spiegel ---
     [-1, 1].forEach(sd => {
       const R = V3(-sd, 0, 0), q = (y, z) => V3(sd * 2, y, z);
-      [0.36, 0.52, 0.68].forEach(y => {
+      [0.36, 0.5, 0.64].forEach(y => {
         const a = seite(sd, y, einlassVorn(y) - 0.03, 0.006), b = seite(sd, y, EIN_H + 0.02, 0.006);
         K.dunkel.push(stab(a, b, 0.016, 0.008, V3(0, 1, 0)));
       });
@@ -372,7 +373,7 @@
       // Türgriff: schmal, waagrecht, eingelassen
       const tg = seite(sd, 0.66, -0.42, 0.002); TU[sd > 0 ? 1 : 0].dunkel.push([new B(0.008, 0.018, 0.17), M4(tg.x, tg.y, tg.z)]);
       // Spiegel an der Tür
-      const sp = V3(sd * 0.96, 0.8, 0.64), fuss = V3(sd * 0.81, 0.75, 0.7);
+      const sp = V3(sd * 0.97, 0.87, 0.68), fuss = V3(sd * 0.83, 0.8, 0.74);
       const t = TU[sd > 0 ? 1 : 0];
       t.lack.push([new THREE.SphereGeometry(1, 12, 8), M4(sp.x, sp.y, sp.z, 0, sd * 0.15, 0, 0.12, 0.06, 0.08)]);
       t.dunkel.push(stab(fuss, V3(sp.x - sd * 0.07, sp.y - 0.02, sp.z), 0.03, 0.03));
