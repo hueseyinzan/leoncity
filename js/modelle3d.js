@@ -130,6 +130,7 @@
   const LEON_HAUT = "#b8875a", LEON_HAAR = "#050508", LEON_HAAR_SEITE = "#3a302c";
   const HAUT = "#c9936a", HAAR = "#0e0d14", HAAR_SEITE = "#6e5242";
   const HOODIE = "#151d40", HOODIE_HELL = "#26336e", HOODIE_DUNKEL = "#0f1636", JEANS = "#2f5596", JEANS_HELL = "#4d74b8", JEANS_NAHT = "#e9b24a";
+  const HOODIE_NAHT = "#3a4a94", HAAR_GLANZ = "#8d8aa8"; // nur Ultra: Steppnähte am Hoodie, Glanzlicht im Haar
 
   function zufall(seed) {
     let a = (seed >>> 0) || 1;
@@ -180,7 +181,7 @@
   }
 
   // Kopfform (Faktor für den Radius, Eingabe: Einheitsvektor): Pausbacken, kleines Kinn, runder Hinterkopf
-  let KF_W = 0.065, KF_K = -0.07, KF_WY = -0.4, KF_J = 0, KF_C = 0, KF_U = 0; // Wangen- und Kinnform der gerade gebauten Figur
+  let KF_W = 0.065, KF_K = -0.07, KF_WY = -0.4, KF_J = 0, KF_C = 0, KF_U = 0, KF_UL = 0; // Wangen- und Kinnform der gerade gebauten Figur
   function kopfFaktor(x, y, z) {
     const ax = Math.abs(x);
     const wange = KF_W * Math.exp(-((ax - 0.58) * (ax - 0.58) + (y - KF_WY) * (y - KF_WY) + (z - 0.66) * (z - 0.66)) / 0.07);
@@ -191,7 +192,11 @@
     const hinten = 0.045 * glatt((-z - 0.15) / 0.6) * glatt((y + 0.35) / 0.6);
     // optional: sanfte, runde Verjüngung im unteren Drittel (nur in der Breite, Kinn bleibt rund)
     const unten = KF_U ? -KF_U * glatt((-y - 0.12) / 0.8) * x * x : 0;
-    return 1 + wange + kinn + hinten + kiefer + kinnL + unten;
+    // nur Ultra: weiche Wangenäpfel, sanft gerundetes Kinn, minimal schmalere Schläfen
+    const ultra = KF_UL ? KF_UL * (0.022 * Math.exp(-((ax - 0.4) * (ax - 0.4) / 0.03 + (y + 0.26) * (y + 0.26) / 0.025 + (z - 0.82) * (z - 0.82) / 0.05))
+      + 0.016 * Math.exp(-(ax * ax / 0.03 + (y + 0.8) * (y + 0.8) / 0.03)) * glatt((z + 0.1) / 0.5)
+      - 0.012 * Math.exp(-((ax - 0.85) * (ax - 0.85) / 0.03 + (y - 0.3) * (y - 0.3) / 0.04)) * glatt((z + 0.2) / 0.5)) : 0;
+    return 1 + wange + kinn + hinten + kiefer + kinnL + unten + ultra;
   }
   function formeKopf(geo) {
     const p = geo.attributes.position;
@@ -236,8 +241,8 @@
 
   // Seitlich gekämmter Pony: flache, schräg über die Stirn gelegte Strähnen (von Leons rechter Seite zur linken Stirnseite)
   function ponyGeo(THREE, KR, W, o) {
-    const S = o.straehnen, NT = o.hq ? 12 : 7, NV = 5, pos = [], col = [], idx = [];
-    const basis = W.farbe(o.farbe), tmp = new THREE.Color();
+    const S = o.straehnen, NT = o.ultra ? 22 : o.hq ? 12 : 7, NV = o.ultra ? 7 : 5, pos = [], col = [], idx = [];
+    const basis = W.farbe(o.farbe), tmp = new THREE.Color(), glanz = o.glanz ? W.farbe(o.glanz) : null;
     const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), t0 = new THREE.Vector3(), q = new THREE.Vector3(), ax = new THREE.Vector3();
     const kugel = (x, y, v) => v.set(x, y, Math.sqrt(Math.max(0.02, 1 - x * x - y * y))).normalize();
     S.forEach((s, si) => {
@@ -254,6 +259,7 @@
           const r = KR * kopfFaktor(q.x, q.y, q.z) * (1.05 + (o.kappe || 0) * glatt((q.y - 0.35) / 0.6) + o.dicke * (1 - v * v) * (1 - 0.7 * t) + 0.012 * Math.sin(t * Math.PI));
           pos.push(q.x * r, q.y * r, q.z * r);
           tmp.copy(basis).multiplyScalar(hell * (1 + 0.3 * (1 - Math.abs(v)) * (1 - t)));
+          if (glanz) { tmp.multiplyScalar(0.8 + 0.25 * (1 - v * v)); tmp.lerp(glanz, 0.55 * Math.exp(-(q.y - 0.74) * (q.y - 0.74) / 0.004) * (1 - v * v) * glatt((q.z + 0.2) / 0.6)); }
           col.push(tmp.r, tmp.g, tmp.b);
         }
       }
@@ -297,6 +303,78 @@
     }
     basis.dispose();
     return W.merk(verschmelze(THREE, teile));
+  }
+
+  // Ultra: Haar als geschichtete Büschel (flache, spitz zulaufende Bänder) – vom Wirbel hinten oben nach vorn und
+  // zur Seite gekämmt, an den Seiten kurz und nach unten; Glanzband über dem Oberkopf
+  function buescheGeo(THREE, KR, W, o, rnd) {
+    const NT = 10, NV = 5, pos = [], col = [], idx = [];
+    const c1 = W.farbe(o.farbe), cS = W.farbe(o.seite || o.farbe), cG = W.farbe(o.glanz || "#8a8fb8"), tmp = new THREE.Color();
+    const wirbel = new THREE.Vector3(0.12, 0.6, -0.79).normalize(), schwung = new THREE.Vector3(0.55, -0.12, 1), runter = new THREE.Vector3(0, -1, -0.25);
+    const d = new THREE.Vector3(), dir = new THREE.Vector3(), t2 = new THREE.Vector3(), c = new THREE.Vector3(), ax = new THREE.Vector3(), q = new THREE.Vector3();
+    const tang = (v, at, out) => out.copy(v).addScaledVector(at, -v.dot(at)).normalize();
+    let n = 0, versuche = 0;
+    while (n < o.n && versuche++ < o.n * 80) {
+      d.set(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1); const l2 = d.lengthSq(); if (l2 > 1 || l2 < 0.02) continue; d.normalize();
+      const phi = Math.abs(Math.atan2(d.x, d.z)), grenze = haaransatz(phi, o);
+      if (d.y < grenze + 0.05) continue;
+      if (d.z > 0.3 && d.y < 0.9 && phi < 0.9) continue; // vorn liegt der Pony
+      const lage = n / o.n, oben = glatt((d.y - 0.25) / 0.55), vorn = glatt((d.z + 0.2) / 0.8), seite = 1 - oben;
+      const L = mix(0.2, 0.46, oben) * (0.8 + rnd() * 0.4), w = mix(0.075, 0.14, oben) * (0.8 + rnd() * 0.35), hell = 0.86 + rnd() * 0.24;
+      const start = pos.length / 3;
+      c.copy(d);
+      tang(t2.copy(d).sub(wirbel), d, dir); if (!isFinite(dir.x)) dir.set(0, 0, 1);
+      dir.lerp(tang(schwung, d, t2), 0.75 * oben * vorn).lerp(tang(runter, d, t2), 0.85 * seite).normalize();
+      for (let i = 0; i <= NT; i++) {
+        const t = i / NT;
+        if (i > 0) { c.addScaledVector(dir, L / NT).normalize(); tang(dir, c, dir); dir.lerp(tang(runter, c, t2), 0.06 * seite + 0.02).normalize(); }
+        ax.crossVectors(c, dir).normalize();
+        const breite = w * (1 - 0.92 * Math.pow(t, 1.8)) * (0.7 + 0.3 * Math.sin(Math.min(1, t * 3) * Math.PI / 2));
+        for (let j = 0; j < NV; j++) {
+          const v = j / (NV - 1) * 2 - 1;
+          q.copy(c).addScaledVector(ax, v * breite).normalize();
+          const ueber = q.y - haaransatz(Math.abs(Math.atan2(q.x, q.z)), o);
+          const r = KR * kopfFaktor(q.x, q.y, q.z) * (1.03 + (o.dick || 0.03) * glatt((q.y - 0.35) / 0.6) + 0.02 * glatt(ueber / 0.3) + 0.004 + lage * 0.012 * oben
+            + 0.016 * (1 - v * v) * (1 - 0.7 * t) * mix(0.4, 1, oben) + 0.008 * Math.sin(t * Math.PI) * oben);
+          pos.push(q.x * r, q.y * r, q.z * r);
+          const fade = o.seite ? glatt(ueber / 0.28) * (Math.abs(Math.atan2(q.x, q.z)) > 0.6 ? 1 : 0) + (Math.abs(Math.atan2(q.x, q.z)) <= 0.6 ? 1 : 0) : 1;
+          tmp.copy(cS).lerp(c1, klemme(fade, 0, 1)).multiplyScalar(hell * (0.72 + 0.4 * (1 - v * v)) * (1 - 0.25 * t));
+          tmp.lerp(cG, 0.5 * Math.exp(-(q.y - 0.74) * (q.y - 0.74) / 0.005) * (1 - v * v) * glatt((q.z + 0.3) / 0.6));
+          col.push(tmp.r, tmp.g, tmp.b);
+        }
+      }
+      for (let i = 0; i < NT; i++) for (let j = 0; j < NV - 1; j++) { const k = start + i * NV + j; idx.push(k, k + NV, k + 1, k + 1, k + NV, k + NV + 1); }
+      n++;
+    }
+    const g = W.merk(new THREE.BufferGeometry());
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx); g.computeVertexNormals();
+    return g;
+  }
+  // Ultra: geripptes Bündchen (Zylinder mit feinen Längsrippen)
+  function rippGeo(THREE, r1, r2, h, n, amp) {
+    const g = new THREE.CylinderGeometry(r1, r2, h, n * 4, 2, true), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), w = Math.atan2(x, z), k = 1 + amp * (0.5 + 0.5 * Math.cos(w * n)); p.setX(i, x * k); p.setZ(i, z * k); }
+    g.computeVertexNormals();
+    return g;
+  }
+  // Ultra: Jeansstoff (Köper-Diagonale, hellere Front, weiche Knitterfalten an Knie und Saum)
+  function jeansLeinwand(grund, hell) {
+    const cv = leinwand(256, 512), g = cv.getContext("2d");
+    g.fillStyle = grund; g.fillRect(0, 0, 256, 512);
+    const vf = g.createLinearGradient(0, 0, 256, 0); // u = 0 / 1 ist vorn
+    vf.addColorStop(0, hell); vf.addColorStop(0.16, "rgba(0,0,0,0)"); vf.addColorStop(0.84, "rgba(0,0,0,0)"); vf.addColorStop(1, hell);
+    g.globalAlpha = 0.45; g.fillStyle = vf; g.fillRect(0, 0, 256, 512); g.globalAlpha = 1;
+    g.lineWidth = 1;
+    for (let k = -512; k < 512; k += 4) { g.strokeStyle = k % 8 ? "rgba(255,255,255,.05)" : "rgba(10,20,60,.07)"; g.beginPath(); g.moveTo(k, 512); g.lineTo(k + 512, 0); g.stroke(); }
+    [[40, 0.18], [70, 0.14], [100, 0.1], [430, 0.12], [462, 0.16], [490, 0.12]].forEach(([y, a], i) => {
+      for (const [dy, f] of [[-5, "rgba(255,255,255," + a + ")"], [4, "rgba(8,16,50," + (a * 1.1) + ")"]]) {
+        g.strokeStyle = f; g.lineWidth = 5; g.beginPath();
+        for (let x = 0; x <= 256; x += 8) { const yy = y + dy + Math.sin(x / 256 * TAU * 2 + i) * 6; x ? g.lineTo(x, yy) : g.moveTo(x, yy); }
+        g.stroke();
+      }
+    });
+    return cv;
   }
 
   // Locken: viele kleine Kugeln auf der Kappe
@@ -350,8 +428,22 @@
       const keck = (aus === "verschmitzt" || (o.keck && (aus === "grinsen" || aus === "froh"))) && s === 1 ? -9 : 0;
       const nah = o.braueNah || 0;
       const y0 = ey - 72 * A + hoch + schraeg + keck + nah, ym = ey - (o.braueFlach ? 77 : o.braueGerade ? 84 : 96) * A + hoch + keck + nah, y1 = ey - 76 * A + hoch - schraeg * 0.3 + keck + nah;
+      if (o.fein) { g.save(); g.filter = "blur(1.6px)"; g.globalAlpha = 0.88; }
       g.lineWidth = 13 * (o.braueDicke || 1); g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(cx + s * ex, ym, x1, y1); g.stroke();
       g.lineWidth = 21 * (o.braueDicke || 1); g.beginPath(); g.moveTo(mix(x0, x1, 0.12), mix(y0, ym, 0.3) + 2); g.quadraticCurveTo(cx + s * (ex - 6), ym + 2, mix(x0, x1, 0.62), mix(ym, y1, 0.4) + 3); g.stroke();
+      if (o.fein) { // weiche Brauen: feine Härchen in Wuchsrichtung über dem weichen Grund
+        g.restore(); g.save(); g.lineWidth = 1.7; g.globalAlpha = 0.75;
+        const dk = (o.braueDicke || 1) * 9;
+        for (let k = 0; k < 46; k++) {
+          const t = (k + 0.5) / 46, u = 1 - t, px = u * u * x0 + 2 * u * t * (cx + s * ex) + t * t * x1, py = u * u * y0 + 2 * u * t * ym + t * t * y1;
+          const tx = 2 * u * (cx + s * ex - x0) + 2 * t * (x1 - cx - s * ex), ty = 2 * u * (ym - y0) + 2 * t * (y1 - ym), tl = Math.hypot(tx, ty) || 1;
+          const off = (((k * 53) % 11) / 10 - 0.5) * dk * (1 - 0.5 * t), steil = mix(-0.9, -0.25, t);
+          const ax = px - ty / tl * off * -1, ay = py + tx / tl * off * -1 + 2;
+          const l = 9 + ((k * 31) % 5);
+          g.beginPath(); g.moveTo(ax, ay); g.lineTo(ax + (tx / tl) * l * 0.8, ay + (ty / tl) * l * 0.8 + steil * l * 0.6); g.stroke();
+        }
+        g.restore();
+      }
     });
     // Augen: groß, Iris mit Verlauf, zwei Glanzpunkte, dicke Oberlid-Linie
     [-1, 1].forEach(s => {
@@ -375,9 +467,27 @@
       const gi = g.createRadialGradient(ix, iy + ir * 0.45, ir * 0.08, ix, iy, ir);
       gi.addColorStop(0, ton(iris, 1.55)); gi.addColorStop(0.6, iris); gi.addColorStop(1, ton(iris, 0.55));
       g.fillStyle = gi; g.beginPath(); g.arc(ix, iy, ir, 0, TAU); g.fill();
+      if (o.fein) { // Iris: feine helle Fasern, dunkler Ring am Rand, weiche Pupille, zwei Glanzlichter
+        const gw = g.createRadialGradient(ix, iy + ir * 0.35, ir * 0.1, ix, iy + ir * 0.2, ir * 0.95); gw.addColorStop(0, "rgba(214,150,92,.55)"); gw.addColorStop(0.55, "rgba(160,100,60,.18)"); gw.addColorStop(1, "rgba(0,0,0,0)");
+        g.fillStyle = gw; g.beginPath(); g.arc(ix, iy, ir, 0, TAU); g.fill();
+        g.lineWidth = 1.1;
+        for (let k = 0; k < 44; k++) {
+          const w = k / 44 * TAU + ((k * 7) % 3) * 0.03, r0 = ir * (0.6 + ((k * 13) % 4) * 0.02), r1 = ir * (0.86 + ((k * 17) % 5) * 0.025);
+          g.strokeStyle = k % 3 ? "rgba(235,180,120,.28)" : "rgba(40,20,12,.25)";
+          g.beginPath(); g.moveTo(ix + Math.cos(w) * r0, iy + Math.sin(w) * r0); g.lineTo(ix + Math.cos(w + 0.05) * r1, iy + Math.sin(w + 0.05) * r1); g.stroke();
+        }
+        g.strokeStyle = "rgba(20,10,10,.7)"; g.lineWidth = 3.2; g.beginPath(); g.arc(ix, iy, ir * 0.96, 0, TAU); g.stroke();
+        const gp = g.createRadialGradient(ix, iy, ir * 0.42, ix, iy, ir * 0.6); gp.addColorStop(0, "#0b0710"); gp.addColorStop(1, "rgba(11,7,16,0)");
+        g.fillStyle = gp; g.beginPath(); g.arc(ix, iy, ir * 0.6, 0, TAU); g.fill();
+        const gh = g.createRadialGradient(ix - ir * 0.34, iy - ir * 0.38, 0, ix - ir * 0.34, iy - ir * 0.38, ir * 0.48); gh.addColorStop(0, "rgba(255,255,255,1)"); gh.addColorStop(0.62, "rgba(255,255,255,.95)"); gh.addColorStop(1, "rgba(255,255,255,0)");
+        g.fillStyle = gh; g.beginPath(); g.ellipse(ix - ir * 0.34, iy - ir * 0.38, ir * 0.4, ir * 0.46, -0.4, 0, TAU); g.fill();
+        g.fillStyle = "#ffffff"; g.beginPath(); g.arc(ix + ir * 0.42, iy + ir * 0.36, ir * 0.13, 0, TAU); g.fill();
+        g.fillStyle = "rgba(255,255,255,.35)"; g.beginPath(); g.ellipse(ix + ir * 0.05, iy + ir * 0.62, ir * 0.35, ir * 0.1, 0, 0, TAU); g.fill();
+      } else {
       g.fillStyle = "#120d18"; g.beginPath(); g.arc(ix, iy, ir * 0.55, 0, TAU); g.fill();
       g.fillStyle = "#ffffff"; g.beginPath(); g.ellipse(ix - ir * 0.36, iy - ir * 0.4, ir * 0.36, ir * 0.42, -0.4, 0, TAU); g.fill();
       g.beginPath(); g.arc(ix + ir * 0.42, iy + ir * 0.38, ir * 0.16, 0, TAU); g.fill();
+      }
       const sch = g.createLinearGradient(0, ey - ry, 0, ey - ry + 26 * A); sch.addColorStop(0, "rgba(70,30,50,.35)"); sch.addColorStop(1, "rgba(70,30,50,0)");
       g.fillStyle = sch; g.fillRect(x - rx, ey - ry, rx * 2, 26 * A);
       if (aus === "lachen" || aus === "grinsen") { g.fillStyle = haut; g.beginPath(); g.ellipse(x, ey + ry + 16, rx + 8, 30, 0, 0, TAU); g.fill(); }
@@ -385,7 +495,21 @@
       g.strokeStyle = linie; g.lineWidth = 9 * A * (o.lidDick || 1); g.beginPath();
       if (mandel) { g.moveTo(ia, iy0); g.bezierCurveTo(x - s * rx * 0.55, ey - ry * 1.32, x + s * rx * 0.55, ey - ry * 1.38, aa, ay0); } else g.ellipse(x, ey, rx, ry, 0, Math.PI * 1.04, Math.PI * 1.96);
       g.stroke();
-      if (o.wimpernDicht) { // kurze, dichte Wimpern am äußeren Oberlid (nicht verspielt)
+      if (o.fein) { // feine Wimpern entlang des Oberlids (außen etwas länger) und ein zarter Unterlid-Strich
+        g.lineWidth = 2.3 * A;
+        for (let k = 0; k < 15; k++) {
+          const t = 0.18 + k / 14 * 0.8, u = 1 - t;
+          const P0x = ia, P1x = x - s * rx * 0.55, P2x = x + s * rx * 0.55, P3x = aa, P0y = iy0, P1y = ey - ry * 1.32, P2y = ey - ry * 1.38, P3y = ay0;
+          const px = mandel ? u * u * u * P0x + 3 * u * u * t * P1x + 3 * u * t * t * P2x + t * t * t * P3x : x + s * rx * Math.cos(Math.PI - t * Math.PI * 0.92);
+          const py = mandel ? u * u * u * P0y + 3 * u * u * t * P1y + 3 * u * t * t * P2y + t * t * t * P3y : ey - ry * Math.sin(Math.PI - t * Math.PI * 0.92);
+          const l = (5 + 9 * t * t) * A, w = -1.25 + t * 0.85;
+          g.beginPath(); g.moveTo(px, py); g.quadraticCurveTo(px + s * Math.cos(w) * l * 0.4, py - l * 0.7, px + s * Math.cos(w) * l, py + Math.sin(w) * l); g.stroke();
+        }
+        g.save(); g.strokeStyle = "rgba(90,50,60,.32)"; g.lineWidth = 2.4 * A; g.beginPath();
+        if (mandel) { g.moveTo(mix(ia, aa, 0.12), mix(iy0, ay0, 0.12) + ry * 0.12); g.bezierCurveTo(x - s * rx * 0.4, ey + ry * 1.05, x + s * rx * 0.55, ey + ry * 1.08, mix(ia, aa, 0.95), mix(iy0, ay0, 0.95) + ry * 0.08); }
+        else g.ellipse(x, ey, rx * 0.95, ry * 0.95, 0, 0.15, Math.PI - 0.15);
+        g.stroke(); g.restore();
+      } else if (o.wimpernDicht) { // kurze, dichte Wimpern am äußeren Oberlid (nicht verspielt)
         g.lineWidth = 4.5 * A;
         [0.55, 0.72, 0.88].forEach((t, k) => { const px = mix(x, aa, t), py = mix(ey - ry * 1.0, ay0, t * t) - 2; g.beginPath(); g.moveTo(px, py); g.lineTo(px + s * (7 + k * 3) * A, py - (10 - k * 2) * A); g.stroke(); });
       }
@@ -396,6 +520,12 @@
     });
     // Schnurrbart (bei Bart)
     const my = 330;
+    if (o.fein) { // zarte Nasenschatten unter der Spitze und an den Flügeln, kleine Lichtkante
+      const ns = g.createRadialGradient(cx, 302, 2, cx, 302, 34); ns.addColorStop(0, "rgba(170,90,70,.26)"); ns.addColorStop(1, "rgba(170,90,70,0)");
+      g.save(); g.translate(cx, 302); g.scale(1, 0.4); g.translate(-cx, -302); g.fillStyle = ns; g.fillRect(cx - 40, 262, 80, 80); g.restore();
+      [-1, 1].forEach(s => { const fg = g.createRadialGradient(cx + s * 30, 282, 1, cx + s * 30, 282, 16); fg.addColorStop(0, "rgba(170,90,70,.16)"); fg.addColorStop(1, "rgba(170,90,70,0)"); g.fillStyle = fg; g.fillRect(cx + s * 30 - 16, 266, 32, 32); });
+      const sw = g.createRadialGradient(cx, 312, 1, cx, 312, 10); sw.addColorStop(0, "rgba(190,110,90,.12)"); sw.addColorStop(1, "rgba(190,110,90,0)"); g.fillStyle = sw; g.fillRect(cx - 10, 302, 20, 20);
+    }
     if (o.bart) { g.fillStyle = o.bart; g.beginPath(); g.moveTo(cx - 84, my - 8); g.quadraticCurveTo(cx - 40, my - 44, cx, my - 26); g.quadraticCurveTo(cx + 40, my - 44, cx + 84, my - 8); g.quadraticCurveTo(cx + 40, my - 18, cx, my - 12); g.quadraticCurveTo(cx - 40, my - 18, cx - 84, my - 8); g.fill(); }
     // Mund
     if (aus === "lachen" || aus === "jubel") {
@@ -421,8 +551,18 @@
       g.fillStyle = "#7a2b3a"; g.beginPath(); g.moveTo(cx - 84, my - 14); g.quadraticCurveTo(cx, my - 2, cx + 84, my - 14); g.quadraticCurveTo(cx + 52, my + 30, cx, my + 32); g.quadraticCurveTo(cx - 52, my + 30, cx - 84, my - 14); g.fill();
       g.save(); g.clip();
       g.fillStyle = "#fbf8f2"; g.beginPath(); g.moveTo(cx - 84, my - 20); g.quadraticCurveTo(cx, my - 8, cx + 84, my - 20); g.lineTo(cx + 84, my - 4); g.quadraticCurveTo(cx, my + 26, cx - 84, my - 4); g.closePath(); g.fill();
+      if (o.fein) { // gleichmäßige Zähne: ganz feine Fugen, oben ein Hauch Schatten, unten heller Saum
+        const zs = g.createLinearGradient(0, my - 12, 0, my + 2); zs.addColorStop(0, "rgba(150,90,90,.28)"); zs.addColorStop(1, "rgba(150,90,90,0)"); g.fillStyle = zs; g.fillRect(cx - 84, my - 14, 168, 16);
+        g.strokeStyle = "rgba(170,150,140,.42)"; g.lineWidth = 1.3;
+        [-3, -2, -1, 0, 1, 2, 3].forEach(k => { const x = cx + k * 19, yo = my - 8 + Math.pow(Math.abs(k) / 4, 2) * -6; g.beginPath(); g.moveTo(x, yo + 2); g.lineTo(x, yo + 12 + (4 - Math.abs(k)) * 1.6); g.stroke(); });
+      }
       g.fillStyle = "#ff8a9a"; g.beginPath(); g.ellipse(cx, my + 32, 30, 11, 0, 0, TAU); g.fill();
       g.restore();
+      if (o.fein) { // Lippen: zarte Oberlippen-Kante, weiche Unterlippe mit kleinem Glanz
+        g.strokeStyle = "rgba(150,62,70,.45)"; g.lineWidth = 2.6; g.beginPath(); g.moveTo(cx - 84, my - 14); g.quadraticCurveTo(cx, my - 2, cx + 84, my - 14); g.stroke();
+        g.strokeStyle = "rgba(214,112,112,.3)"; g.lineWidth = 9; g.beginPath(); g.moveTo(cx - 46, my + 30); g.quadraticCurveTo(cx, my + 44, cx + 46, my + 30); g.stroke();
+        g.strokeStyle = "rgba(255,255,255,.28)"; g.lineWidth = 3; g.beginPath(); g.moveTo(cx - 16, my + 38); g.quadraticCurveTo(cx, my + 41, cx + 16, my + 38); g.stroke();
+      }
       g.strokeStyle = "rgba(160,80,70,.55)"; g.lineWidth = 5;
       g.beginPath(); g.arc(cx - 94, my - 18, 11, -0.4, 1.2); g.stroke();
       g.beginPath(); g.arc(cx + 94, my - 18, 11, Math.PI - 1.2, Math.PI + 0.4); g.stroke();
@@ -489,6 +629,7 @@
     const KR = D.KR, fx = D.BR / 0.212, fy = D.RH / 0.455;
     KF_W = c.kopfForm ? c.kopfForm.wange : 0.065; KF_K = c.kopfForm ? c.kopfForm.kinn : -0.07;
     KF_WY = c.kopfForm && c.kopfForm.wangeY != null ? c.kopfForm.wangeY : -0.4; KF_J = (c.kopfForm && c.kopfForm.kiefer) || 0; KF_C = (c.kopfForm && c.kopfForm.kinnL) || 0; KF_U = (c.kopfForm && c.kopfForm.unten) || 0;
+    const U = !!c.ultra; KF_UL = U ? 1 : 0; // Ultra-Detailstufe (nur Leon): alles Zusätzliche hängt an U
     const cache = {};
     const geo = (k, fn) => cache[k] || (cache[k] = merk(fn()));
     const kap = (r1, r2, l, s) => geo("k" + [r1, r2, l, s].join(","), () => kapselGeo(THREE, r1, r2, l, s || 14));
@@ -496,16 +637,26 @@
     const zy = (r1, r2, hh, s, offen) => geo("z" + [r1, r2, hh, s, offen].join(","), () => new THREE.CylinderGeometry(r1, r2, hh, s || 16, 1, !!offen));
     const RANDF = W.farbe(c.randFarbe || "#ffdcb0");
     const mat = (hex, o, rand) => { const m = std(hex, o); return rand === 0 ? m : mitRand(m, RANDF, 0.42 * (rand == null ? 1 : rand)); };
+    // Ultra: physikalisches Material (Stoff mit leichtem Samtschimmer), reagiert dezent auf die Umgebung
+    const matP = (hex, o, rand) => { const m = merk(new THREE.MeshPhysicalMaterial(Object.assign({ color: W.farbe(hex), roughness: 0.85, metalness: 0 }, o || {}))); return rand === 0 ? m : mitRand(m, RANDF, 0.42 * (rand == null ? 1 : rand)); };
     const O = c.oberteil, HS = c.hose, SC = c.schuhe;
 
-    const mHaut = mat(c.haut, { roughness: 0.55 }, 0.7), mHautD = mat(ton(c.haut, 0.82), { roughness: 0.6 }, 0.5);
+    const mHaut = U ? mat(c.haut, { roughness: 0.64, envMapIntensity: 0.3 }, 0.7) : mat(c.haut, { roughness: 0.55 }, 0.7), mHautD = mat(ton(c.haut, 0.82), { roughness: 0.6 }, 0.5);
     let musterTex = null;
     if (O.muster) { musterTex = W.tex(musterLeinwand(O.farbe, O.akzent || "#ff6fb5", O.akzent2 || "#ffffff")); musterTex.wrapS = musterTex.wrapT = THREE.RepeatWrapping; musterTex.repeat.set(3, 2); }
-    const mOber = mat(musterTex ? "#ffffff" : O.farbe, { roughness: 0.85, map: musterTex });
-    const mOberH = mat(O.hell || ton(O.farbe, 1.18), { roughness: 0.85 }), mOberD = mat(O.dunkel || ton(O.farbe, 0.75), { roughness: 0.9 });
+    const stoff = U ? (hex, o, r) => matP(hex, Object.assign({ sheen: W.farbe("#5a6cc8"), envMapIntensity: 0.45 }, o), r) : mat;
+    const mOber = stoff(musterTex ? "#ffffff" : O.farbe, { roughness: 0.85, map: musterTex });
+    const mOberH = stoff(O.hell || ton(O.farbe, 1.18), { roughness: 0.85 }), mOberD = stoff(O.dunkel || ton(O.farbe, 0.75), { roughness: 0.9 });
     const mAkzent = mat(O.akzent || "#ffc531", { roughness: 0.5 });
     const mHose = mat(HS.farbe, { roughness: 0.8 }), mHoseH = mat(HS.hell || ton(HS.farbe, 1.2), { roughness: 0.85 });
-    const mWeiss = mat("#ffffff", { roughness: 0.45 }), mGold = mat("#ffc531", { metalness: 0.85, roughness: 0.28, emissive: W.farbe("#ff9d00"), emissiveIntensity: 0.18 }, 0.5);
+    const mWeiss = mat("#ffffff", { roughness: 0.45 }), mGold = U ? mat("#ffc531", { metalness: 1, roughness: 0.24, envMapIntensity: 1.25, emissive: W.farbe("#ff9d00"), emissiveIntensity: 0.14 }, 0.5) : mat("#ffc531", { metalness: 0.85, roughness: 0.28, emissive: W.farbe("#ff9d00"), emissiveIntensity: 0.18 }, 0.5);
+    let mHoseU = null, mMetall = null, mNahtU = null;
+    if (U) {
+      const jt = W.tex(jeansLeinwand(HS.farbe, HS.hell || ton(HS.farbe, 1.25))); jt.anisotropy = 4;
+      mHoseU = matP("#ffffff", { map: jt, roughness: 0.9, sheen: W.farbe("#3b5a9a"), envMapIntensity: 0.4 });
+      mMetall = mat("#f1d27a", { metalness: 1, roughness: 0.2, envMapIntensity: 1.3 }, 0.3);
+      mNahtU = mat(HS.naht || "#e9b24a", { roughness: 0.6 }, 0);
+    }
     const mSchuh = mat(SC.farbe || "#ffffff", { roughness: 0.45 }), mSohle = mat(SC.sohle || "#eceaf5", { roughness: 0.6 }), mSchuhA = mat(SC.akzent || "#18b6c9", { roughness: 0.5 });
 
     const root = new THREE.Group();
@@ -544,18 +695,39 @@
       const zunge = mesh(ku(1, 10, 8), mSchuhA, 0, 0.004, 0.065); zunge.scale.set(0.038, 0.022, 0.055); zunge.rotation.x = 0.4; f.add(zunge);
       if (c.stiefel) f.add(mesh(zy(B * 0.85, B * 0.9, 0.09, 16), mSchuh, 0, 0.0, 0.0));
       else { const kr = mesh(geo("schaft", () => new THREE.TorusGeometry(B * 0.68, 0.014, 6, 16)), mSchuhA, 0, -0.004, -0.005); kr.rotation.x = Math.PI / 2; f.add(kr); }
+      if (U) { // Ultra: glatteres Obermaterial, Sohlenstreifen, Schnürsenkel mit Ösen, Fersenlasche
+        ob.geometry = ku(1, 34, 20); kappe.geometry = ku(1, 26, 14);
+        const st = mesh(sohleGeo, mSchuhA, 0, -0.06, 0.02); st.scale.set(1.035, 0.28, 1.02); f.add(st);
+        const mSenkel = mat("#ffffff", { roughness: 0.7 }, 0.3);
+        [0.0, 0.022, 0.044, 0.064].forEach((dz, i) => {
+          const z = 0.05 + dz, y = -0.022 + 0.05 * Math.sqrt(Math.max(0, 1 - Math.pow((z - 0.03) / (L * 0.9), 2))) + 0.004, br = B * (0.62 - i * 0.05);
+          [-1, 1].forEach(q => { const se = mesh(kap(0.0042, 0.0042, br * 1.04, 6), mSenkel, -br * 0.52, y, z + q * 0.007); se.rotation.z = -Math.PI / 2; se.rotation.y = q * 0.3; se.rotation.x = -0.5; f.add(se);
+            const oe = mesh(geo("oese", () => new THREE.TorusGeometry(0.0055, 0.0018, 5, 10)), mSchuhA, q * br * 0.52, y - 0.002, z); oe.rotation.x = -Math.PI / 2 + 0.55; f.add(oe); });
+        });
+        const lasche = mesh(ku(1, 10, 8), mSchuhA, 0, 0.004, -L * 0.62 + 0.02); lasche.scale.set(0.018, 0.03, 0.01); f.add(lasche);
+      }
     }
     function bein(s) {
       const b = new THREE.Group(); b.position.set(s * D.BR * 0.42, -0.02, 0); huefte.add(b);
       const r = D.beinR, art = HS.art;
       if (art === "kurz") { b.add(mesh(kap(r * 1.22, r * 1.16, D.OB * 0.52), mHose)); b.add(mesh(kap(r * 0.8, r * 0.74, D.OB), mHaut)); }
       else if (art === "rock") b.add(mesh(kap(r * 0.8, r * 0.74, D.OB), mHaut));
-      else b.add(mesh(kap(r, r * 0.88, D.OB), mHose));
+      else b.add(mesh(kap(r, r * 0.88, D.OB, U ? 30 : undefined), U ? mHoseU : mHose));
       if (HS.naht && art === "lang") { const n = mesh(kap(0.0035, 0.0035, D.OB * 0.9, 4), mat(HS.naht, { roughness: 0.6 }, 0), s * r * 0.95, -0.01, 0); n.rotation.z = s * 0.05; b.add(n); }
+      if (U && art === "lang") { // Ultra: Innennaht, doppelte Steppung außen, Gesäßtasche
+        const n2 = mesh(kap(0.0028, 0.0028, D.OB * 0.86, 4), mNahtU, -s * r * 0.9, -0.03, 0); n2.rotation.z = -s * 0.04; b.add(n2);
+        const n3 = mesh(kap(0.0025, 0.0025, D.OB * 0.88, 4), mNahtU, s * r * 0.93, -0.012, -0.009); n3.rotation.z = s * 0.05; b.add(n3);
+        const gt = mesh(ku(1, 14, 8), mHoseU, s * r * 0.1, -0.07, -r * 0.86); gt.scale.set(r * 0.62, 0.055, 0.014); gt.rotation.y = s * 0.12; b.add(gt);
+        const gn = mesh(geo("gnaht", () => new THREE.TorusGeometry(1, 0.06, 4, 20, Math.PI)), mNahtU, s * r * 0.1, -0.06, -r * 0.875); gn.scale.set(r * 0.42, 0.04, 0.04); gn.rotation.set(0, s * 0.12 + Math.PI, Math.PI); b.add(gn);
+      }
       const knie = new THREE.Group(); knie.position.y = -D.OB; b.add(knie);
       const lang = art === "lang";
-      knie.add(mesh(kap(lang ? r * 0.88 : r * 0.74, lang ? r * 0.84 : r * 0.62, D.UB), lang ? mHose : mHaut));
-      if (lang && HS.umschlag) knie.add(mesh(zy(r * 0.95, r * 0.95, 0.045, 16), mHoseH, 0, -D.UB + 0.03, 0));
+      knie.add(mesh(kap(lang ? r * 0.88 : r * 0.74, lang ? r * 0.84 : r * 0.62, D.UB, U && lang ? 30 : undefined), lang ? (U ? mHoseU : mHose) : mHaut));
+      if (lang && HS.umschlag) knie.add(mesh(zy(r * 0.95, r * 0.95, 0.045, U ? 30 : 16), mHoseH, 0, -D.UB + 0.03, 0));
+      if (U && lang) {
+        [-1, 1].forEach(q => { const n = mesh(kap(0.0028, 0.0028, D.UB * 0.84, 4), mNahtU, q * r * 0.83, -0.01, 0); n.rotation.z = q * 0.01; knie.add(n); });
+        const us = mesh(geo("usnaht", () => new THREE.TorusGeometry(r * 0.955, 0.0022, 4, 40)), mNahtU, 0, -D.UB + 0.05, 0); us.rotation.x = Math.PI / 2; knie.add(us);
+      }
       if (!lang) knie.add(mesh(zy(r * 0.66, r * 0.68, 0.05, 14), mat(c.socke || "#ffffff", { roughness: 0.8 }), 0, -D.UB + 0.03, 0));
       const fuss = new THREE.Group(); fuss.position.y = -D.UB; knie.add(fuss);
       schuh(fuss, s);
@@ -565,21 +737,41 @@
 
     // ---------- Rumpf ----------
     const rumpf = new THREE.Group(); rumpf.position.y = 0.015; huefte.add(rumpf);
-    const torso = mesh(geo("torso", () => new THREE.LatheGeometry(prof, 26)), mOber); torso.scale.z = D.TZ; rumpf.add(torso);
+    const torso = mesh(geo("torso", () => new THREE.LatheGeometry(prof, U ? 56 : 26)), mOber); torso.scale.z = D.TZ; rumpf.add(torso);
     const vornAuf = (m, y, dz) => { m.position.set(m.position.x, y, vorn(y) + (dz || 0)); return m; };
     const art = O.art;
-    if (art !== "tanktop") { const bund = mesh(zy(rBei(0.03) + 0.006, rBei(0) + 0.006, 0.05, 26), mOberD, 0, 0.026, 0); bund.scale.z = D.TZ * 1.02; rumpf.add(bund); }
+    if (art !== "tanktop") { const bund = mesh(U ? geo("ripp", () => rippGeo(THREE, rBei(0.03) + 0.006, rBei(0) + 0.006, 0.05, 40, 0.025)) : zy(rBei(0.03) + 0.006, rBei(0) + 0.006, 0.05, 26), mOberD, 0, 0.026, 0); bund.scale.z = D.TZ * 1.02; rumpf.add(bund); }
     if (art === "hoodie") {
       // Bauchtasche mit dunklen Eingriffen
       const tf = new THREE.Shape(), tb = 0.125 * fx, th = 0.12 * fy;
       tf.moveTo(-tb, 0); tf.lineTo(tb, 0); tf.lineTo(tb * 0.72, th); tf.lineTo(-tb * 0.72, th); tf.lineTo(-tb, 0);
       const tasche = vornAuf(mesh(geo("tasche", () => new THREE.ExtrudeGeometry(tf, { depth: 0.01, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.01, bevelSegments: 2 })), mOberH, 0, 0, 0), 0.055 * fy, -0.012);
       tasche.rotation.x = -0.1; rumpf.add(tasche);
+      if (U) { // Ultra: dunkle Eingriffe an den Schrägen, Steppnaht oben
+        const mEin = stoff("#0a1030", { roughness: 0.95 });
+        [-1, 1].forEach(q => {
+          const ax0 = q * tb, ax1 = q * tb * 0.72, l = Math.hypot(ax1 - ax0, th);
+          const ein = mesh(geo("tein", () => new THREE.BoxGeometry(0.011, 1, 0.006)), mEin, (ax0 + ax1) / 2 - q * 0.011, th / 2, 0.019); ein.scale.y = l * 0.86; ein.rotation.z = Math.atan2(ax0 - ax1, th); tasche.add(ein);
+        });
+        const sn = mesh(zy(0.0022, 0.0022, tb * 1.36, 4), stoff(HOODIE_NAHT, { roughness: 0.8 }, 0), 0, th - 0.004, 0.0185); sn.rotation.z = Math.PI / 2; tasche.add(sn);
+      }
       // Kapuze: dicker Kragenwulst + Stoff auf dem Rücken
       const kragen = mesh(geo("kragen", () => new THREE.TorusGeometry(0.098 * fx, 0.04 * fx, 10, 24)), mOberH, 0, 0.432 * fy, -0.012); kragen.rotation.x = Math.PI / 2 - 0.25; kragen.scale.set(1.08, 1.18, 1); rumpf.add(kragen);
       const kap1 = mesh(ku(1, 18, 12), mOber, 0, 0.37 * fy, -vorn(0.37 * fy) + 0.02); kap1.scale.set(0.17 * fx, 0.15 * fy, 0.07); kap1.rotation.x = 0.25; rumpf.add(kap1);
       const kap2 = mesh(ku(1, 18, 10), mOberD, 0, 0.36 * fy, -vorn(0.36 * fy) - 0.012); kap2.scale.set(0.11 * fx, 0.1 * fy, 0.035); kap2.rotation.x = 0.25; rumpf.add(kap2);
-      if (O.kordeln !== false) [-1, 1].forEach(s => {
+      if (U) { // Ultra: Kapuze feiner, Mittelnaht auf dem Rücken
+        kragen.geometry = geo("kragenU", () => new THREE.TorusGeometry(0.098 * fx, 0.04 * fx, 18, 56)); kap1.geometry = ku(1, 36, 22); kap2.geometry = ku(1, 30, 16);
+        const hn = mesh(kap(0.003, 0.003, 0.15 * fy, 4), stoff(HOODIE_NAHT, { roughness: 0.8 }, 0), 0, 0.445 * fy, -vorn(0.37 * fy) - 0.042); hn.rotation.x = 0.35; rumpf.add(hn);
+      }
+      if (O.kordeln !== false && U) [-1, 1].forEach(s => { // Ultra: weiche Kordeln aus Ösen, Metallspitzen
+        const p0 = new THREE.Vector3(s * 0.038 * fx, 0.425 * fy, vorn(0.425 * fy) + 0.016), p1 = new THREE.Vector3(s * 0.046 * fx, 0.37 * fy, vorn(0.37 * fy) + 0.026), p2 = new THREE.Vector3(s * 0.05 * fx, 0.3 * fy, vorn(0.3 * fy) + 0.02);
+        const kurve = new THREE.CatmullRomCurve3([p0, p1, p2]);
+        rumpf.add(mesh(merk(new THREE.TubeGeometry(kurve, 20, 0.0068, 10)), mWeiss));
+        const oese = mesh(geo("koese", () => new THREE.TorusGeometry(0.0105, 0.0035, 8, 18)), mMetall, p0.x, p0.y + 0.004, p0.z - 0.003); oese.rotation.x = -0.25; rumpf.add(oese);
+        const tan = kurve.getTangent(1), sp = mesh(geo("kspitze", () => kapselGeo(THREE, 0.0085, 0.0078, 0.026, 16)), mMetall); sp.position.copy(p2);
+        sp.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), tan); rumpf.add(sp);
+      });
+      else if (O.kordeln !== false) [-1, 1].forEach(s => {
         const k = mesh(kap(0.0075, 0.0075, 0.13 * fy, 6), mWeiss, s * 0.04 * fx, 0.415 * fy, vorn(0.415 * fy) + 0.018); k.rotation.x = -0.3; k.rotation.z = s * 0.05; rumpf.add(k);
         k.add(mesh(zy(0.011, 0.011, 0.028, 8), mGold, 0, -0.13 * fy - 0.008, 0));
       });
@@ -615,20 +807,29 @@
     if (O.krone) {
       const krone = vornAuf(mesh(geo("krone", () => new THREE.ExtrudeGeometry(kroneForm(THREE), { depth: 0.005, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.005, bevelSegments: 3 })), mGold, 0, 0, 0), 0.235 * fy, -0.004);
       krone.scale.setScalar(1.2); krone.rotation.x = -0.14; rumpf.add(krone);
-      [-0.098, 0, 0.098].forEach((x, i) => { const y = 0.235 * fy + (i === 1 ? 0.088 : 0.075); rumpf.add(vornAuf(mesh(ku(0.013, 10, 8), mGold, x, 0, 0), y, 0.006)); });
+      [-0.098, 0, 0.098].forEach((x, i) => { const y = 0.235 * fy + (i === 1 ? 0.088 : 0.075); rumpf.add(vornAuf(mesh(U ? ku(0.013, 20, 14) : ku(0.013, 10, 8), mGold, x, 0, 0), y, 0.006)); });
+      if (U) { // Ultra: scharfer dunkelgoldener Rand hinter der Krone, Stirnband-Linie und drei kleine Steine
+        const rand = vornAuf(mesh(geo("kroneR", () => new THREE.ExtrudeGeometry(kroneForm(THREE), { depth: 0.003, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.009, bevelSegments: 2 })), mat("#b87a12", { metalness: 0.9, roughness: 0.35, envMapIntensity: 1.1 }, 0.3), 0, 0, 0), 0.235 * fy, -0.0075);
+        rand.scale.setScalar(1.2); rand.rotation.x = -0.14; rumpf.add(rand);
+        const bandY = 0.235 * fy + 0.012;
+        const band = vornAuf(mesh(geo("kband", () => new THREE.BoxGeometry(0.17, 0.006, 0.004)), mat("#b87a12", { metalness: 0.9, roughness: 0.35 }, 0), 0, 0, 0), bandY, 0.009); band.rotation.x = -0.14; rumpf.add(band);
+        [["#ff4f7a", -0.05], ["#2fd4c4", 0], ["#ff4f7a", 0.05]].forEach(([f, x]) => { const st = vornAuf(mesh(ku(0.0075, 14, 10), mat(f, { roughness: 0.15, metalness: 0.1, envMapIntensity: 1.4 }, 0.3), x, 0, 0), bandY + 0.024, 0.01); st.scale.z = 0.55; rumpf.add(st); });
+      }
     }
 
     // ---------- Arme und Hände ----------
     function handBauen(hg, s) {
       const g = new THREE.Group(); g.scale.setScalar(D.handGr); hg.add(g);
-      const palm = mesh(ku(1, 14, 10), mHaut, 0, -0.012, 0); palm.scale.set(0.031, 0.047, 0.045); g.add(palm);
+      const palm = mesh(U ? ku(1, 28, 18) : ku(1, 14, 10), mHaut, 0, -0.012, 0); palm.scale.set(0.031, 0.047, 0.045); g.add(palm);
       if (c.finger !== false) {
         [-0.027, -0.009, 0.009, 0.027].forEach((z, i) => {
           const l = [0.03, 0.036, 0.038, 0.034][i];
-          const f = mesh(kap(0.0112, 0.0102, l, 8), mHaut, -s * 0.004, -0.046, z * 0.95); f.rotation.z = -s * 0.32; f.rotation.x = z * 2.2; g.add(f);
+          const f = mesh(kap(0.0112, 0.0102, l, U ? 14 : 8), mHaut, -s * 0.004, -0.046, z * 0.95); f.rotation.z = -s * 0.32; f.rotation.x = z * 2.2; g.add(f);
+          if (U) { const kn = mesh(ku(1, 10, 8), mHaut, s * 0.006, -0.002, 0); kn.scale.set(0.0105, 0.012, 0.011); f.add(kn); } // Fingerknöchel
         });
       }
-      const d = mesh(kap(0.0125, 0.011, 0.03, 8), mHaut, -s * 0.016, -0.012, 0.036); d.rotation.x = -0.75; d.rotation.z = -s * 0.45; g.add(d);
+      const d = mesh(kap(0.0125, 0.011, 0.03, U ? 14 : 8), mHaut, -s * 0.016, -0.012, 0.036); d.rotation.x = -0.75; d.rotation.z = -s * 0.45; g.add(d);
+      if (U) { const ballen = mesh(ku(1, 16, 12), mHaut, -s * 0.01, -0.02, 0.024); ballen.scale.set(0.016, 0.026, 0.018); ballen.rotation.x = -0.5; g.add(ballen); } // Daumenballen
     }
     function arm(s) {
       const sch = new THREE.Group(); sch.position.set(s * (D.BR - 0.008 * fx), D.RH * 0.8, 0); rumpf.add(sch);
@@ -636,10 +837,10 @@
       const mA = mOber;
       if (aer === "ohne") sch.add(mesh(kap(r * 0.86, r * 0.78, D.OA), mHaut));
       else if (aer === "kurz") { sch.add(mesh(kap(r * 1.14, r * 1.12, D.OA * 0.45), mA)); sch.add(mesh(kap(r * 0.84, r * 0.76, D.OA), mHaut)); }
-      else sch.add(mesh(kap(r * 1.06, r * 0.95, D.OA), mA));
+      else sch.add(mesh(kap(r * 1.06, r * 0.95, D.OA, U ? 28 : undefined), mA));
       const ell = new THREE.Group(); ell.position.y = -D.OA; sch.add(ell);
-      ell.add(mesh(kap(lang ? r * 0.95 : r * 0.76, lang ? r * 0.88 : r * 0.66, D.UA), lang ? mA : mHaut));
-      if (lang) ell.add(mesh(zy(r * 0.92, r * 0.9, 0.04, 14), mOberD, 0, -D.UA + 0.012, 0));
+      ell.add(mesh(kap(lang ? r * 0.95 : r * 0.76, lang ? r * 0.88 : r * 0.66, D.UA, U ? 28 : undefined), lang ? mA : mHaut));
+      if (lang) ell.add(mesh(U ? geo("aripp", () => rippGeo(THREE, r * 0.92, r * 0.9, 0.046, 18, 0.05)) : zy(r * 0.92, r * 0.9, 0.04, 14), mOberD, 0, -D.UA + 0.012, 0));
       if (c.armband) ell.add(mesh(zy(r * 0.76, r * 0.74, 0.04, 12), mAkzent, 0, -D.UA + 0.01, 0));
       const hand = new THREE.Group(); hand.position.y = -D.UA - 0.03; ell.add(hand);
       handBauen(hand, s);
@@ -649,48 +850,55 @@
 
     // ---------- Hals und Kopf ----------
     const HALS = c.hals || 1.1;
-    rumpf.add(mesh(kap(0.056 * fx, 0.062 * fx, 0.1, 12), mHaut, 0, D.RH * (HALS + 0.02), 0));
+    rumpf.add(mesh(kap(0.056 * fx, 0.062 * fx, 0.1, U ? 24 : 12), mHaut, 0, D.RH * (HALS + 0.02), 0));
     const kopf = new THREE.Group(); kopf.position.set(0, D.RH * HALS, 0.01); rumpf.add(kopf);
     const schaedel = new THREE.Group(); schaedel.position.y = KR * 0.92 * (c.kopfSkala ? c.kopfSkala[1] / 1.04 : 1); if (c.kopfSkala) schaedel.scale.fromArray(c.kopfSkala); else schaedel.scale.set(1, 1.04, 0.97); kopf.add(schaedel);
     const HQ = !!c.gesichtGross;
-    schaedel.add(mesh(formeKopf(merk(new THREE.SphereGeometry(KR, HQ ? 40 : 26, HQ ? 30 : 18))), mHaut));
+    schaedel.add(mesh(formeKopf(merk(new THREE.SphereGeometry(KR, U ? 80 : HQ ? 40 : 26, U ? 60 : HQ ? 30 : 18))), mHaut));
     [-1, 1].forEach(s => {
-      const o = mesh(ku(1, 14, 10), mHaut, s * KR * 0.96, -KR * 0.06, -KR * 0.03); const og = c.ohrGr || 1; o.scale.set(KR * 0.14 * og, KR * 0.25 * og, KR * 0.19 * og); o.position.x = s * KR * (0.96 + (og - 1) * 0.12); o.rotation.y = s * (c.ohrenAb || 0.35); schaedel.add(o);
-      const oi = mesh(ku(1, 10, 8), mHautD, s * KR * (1.03 + (og - 1) * 0.2), -KR * 0.06, KR * 0.0); oi.scale.set(KR * 0.05 * og, KR * 0.15 * og, KR * 0.1 * og); oi.rotation.y = s * (c.ohrenAb || 0.35); schaedel.add(oi);
+      const o = mesh(U ? ku(1, 26, 18) : ku(1, 14, 10), mHaut, s * KR * 0.96, -KR * 0.06, -KR * 0.03); const og = c.ohrGr || 1; o.scale.set(KR * 0.14 * og, KR * 0.25 * og, KR * 0.19 * og); o.position.x = s * KR * (0.96 + (og - 1) * 0.12); o.rotation.y = s * (c.ohrenAb || 0.35); schaedel.add(o);
+      const oi = mesh(U ? ku(1, 18, 12) : ku(1, 10, 8), mHautD, s * KR * (1.03 + (og - 1) * 0.2), -KR * 0.06, KR * 0.0); oi.scale.set(KR * 0.05 * og, KR * 0.15 * og, KR * 0.1 * og); oi.rotation.y = s * (c.ohrenAb || 0.35); schaedel.add(oi);
     });
-    const NS = c.nase || [0.12, 0.095, 0.1, 0.985]; const nase = mesh(ku(1, 14, 10), mHaut, 0, -KR * 0.17, KR * NS[3]); nase.scale.set(KR * NS[0], KR * NS[1], KR * NS[2]); schaedel.add(nase);
+    const NS = c.nase || [0.12, 0.095, 0.1, 0.985]; const nase = mesh(U ? ku(1, 28, 20) : ku(1, 14, 10), mHaut, 0, -KR * 0.17, KR * NS[3]); nase.scale.set(KR * NS[0], KR * NS[1], KR * NS[2]); schaedel.add(nase);
     if (c.naseRuecken) { // Nasenrücken + Nasenflügel: mittelgroß, unten breiter, runde Spitze
       const nr = mesh(ku(1, 14, 10), mHaut, 0, -KR * 0.08, KR * 0.935); nr.scale.set(KR * 0.055, KR * 0.12, KR * 0.045); nr.rotation.x = -0.32; schaedel.add(nr);
       [-1, 1].forEach(s => { const fl = mesh(ku(1, 12, 8), mHaut, s * KR * 0.062, -KR * 0.19, KR * 0.94); fl.scale.set(KR * 0.05, KR * 0.045, KR * 0.05); schaedel.add(fl); });
     }
     // Gesicht: Leinwand-Textur auf einer Kappe vor dem Kopf (gleich verformt wie der Kopf)
-    const GS = c.gesichtGross ? 512 : 256, gcv = leinwand(GS, GS), gctx = gcv.getContext("2d");
-    const gTex = W.tex(gcv);
+    const GS = U ? 1024 : c.gesichtGross ? 512 : 256, gcv = leinwand(GS, GS), gctx = gcv.getContext("2d");
+    const gTex = W.tex(gcv); if (U) gTex.anisotropy = 8;
     const gMat = std("#ffffff", { map: gTex, transparent: true, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false });
     const PHI = 1.5, TH0 = 0.95, TH = 1.25;
-    const maske = mesh(formeKopf(merk(new THREE.SphereGeometry(KR * 1.004, HQ ? 30 : 20, HQ ? 22 : 14, Math.PI / 2 - PHI / 2, PHI, TH0, TH))), gMat);
+    const maske = mesh(formeKopf(merk(new THREE.SphereGeometry(KR * 1.004, U ? 60 : HQ ? 30 : 20, U ? 44 : HQ ? 22 : 14, Math.PI / 2 - PHI / 2, PHI, TH0, TH))), gMat);
     maske.renderOrder = 2; schaedel.add(maske);
 
     // ---------- Frisur ----------
     const HF = c.frisur || { art: "kurz", farbe: HAAR };
-    const mHaar = mitRand(std("#ffffff", { vertexColors: true, roughness: 0.8 }), c.haarRand ? W.farbe(c.haarRand[0]) : RANDF, c.haarRand ? c.haarRand[1] : 0.2);
+    const mHaar = mitRand(std("#ffffff", U ? { vertexColors: true, roughness: 0.52, envMapIntensity: 0.55 } : { vertexColors: true, roughness: 0.8 }), c.haarRand ? W.farbe(c.haarRand[0]) : RANDF, c.haarRand ? c.haarRand[1] : 0.2);
     const mHaarE = mat(HF.farbe, { roughness: 0.72 }, 0.45);
     const hut = !!(c.hut && c.hut !== "stirnband");
     const frisur = new THREE.Group(); schaedel.add(frisur);
     let straehnen = null;
     const hf2 = HF.farbe2 || ton(HF.farbe, 1.18);
     if (HF.art !== "glatze") {
-      frisur.add(mesh(haarGeo(THREE, KR, W, { hq: HQ, farbe: HF.farbe, seite: HF.seite, fade: !!HF.seite, streifen: HF.art === "leon", stirn: HF.stirn, dick: HF.art === "leon" ? 0.03 : 0.05, nacken: HF.art === "lang" || HF.art === "zopf" || HF.art === "dutt" ? -0.5 : undefined }), mHaar));
+      frisur.add(mesh(haarGeo(THREE, KR, W, { hq: HQ, farbe: U ? ton(HF.farbe, 0.8) : HF.farbe, seite: HF.seite, fade: !!HF.seite, streifen: HF.art === "leon" && !U, stirn: HF.stirn, dick: HF.art === "leon" ? 0.03 : 0.05, nacken: HF.art === "lang" || HF.art === "zopf" || HF.art === "dutt" ? -0.5 : undefined }), mHaar));
     } else frisur.add(mesh(haarGeo(THREE, KR, W, { hq: HQ, farbe: HF.farbe, nurSeite: true, dick: 0.0 }), mHaar));
     if (HF.art === "leon") {
       // sehr kurz: oben nur leicht länger, vorn kurz nach vorn/oben gestylt, keine Locken, kaum Volumen
       // oben 3–4 cm, nach vorn und leicht zur Seite gekämmt: glatte Tolle vorn statt einzelner Spitzen
       straehnen = new THREE.Group(); frisur.add(straehnen);
       // flach anliegender Pony, schräg von Leons rechter Seite (Betrachter links) zur linken Stirnseite; Spitzen enden kurz über der Braue
-      const pony = mesh(ponyGeo(THREE, KR, W, { hq: HQ, farbe: HF.farbe, kappe: 0.03, dicke: 0.024, straehnen: [
+      const PONY = [
         [-0.66, 0.66, -0.3, 0.66, 0.15], [-0.5, 0.78, -0.08, 0.62, 0.185], [-0.32, 0.84, 0.14, 0.565, 0.2], [-0.12, 0.88, 0.34, 0.49, 0.2],
-        [0.06, 0.88, 0.5, 0.4, 0.185], [0.24, 0.84, 0.62, 0.38, 0.15], [0.42, 0.76, 0.7, 0.5, 0.115]] }), mHaar);
+        [0.06, 0.88, 0.5, 0.4, 0.185], [0.24, 0.84, 0.62, 0.38, 0.15], [0.42, 0.76, 0.7, 0.5, 0.115]];
+      const pony = mesh(ponyGeo(THREE, KR, W, { hq: HQ, farbe: HF.farbe, kappe: 0.03, dicke: 0.024, straehnen: PONY, ultra: U, glanz: U ? HAAR_GLANZ : null }), mHaar);
       straehnen.add(pony);
+      if (U) { // Ultra: schmalere Zwischensträhnen obendrauf (Schichtung) und Büschel auf Oberkopf, Seiten und Hinterkopf
+        const zw = [];
+        for (let i = 0; i < PONY.length - 1; i++) { const a = PONY[i], b = PONY[i + 1]; zw.push([mix(a[0], b[0], 0.5), mix(a[1], b[1], 0.5) + 0.02, mix(a[2], b[2], 0.5) - 0.02, mix(a[3], b[3], 0.5) + 0.05, Math.min(a[4], b[4]) * 0.55]); }
+        straehnen.add(mesh(ponyGeo(THREE, KR, W, { hq: HQ, farbe: ton(HF.farbe, 1.12), kappe: 0.034, dicke: 0.03, straehnen: zw, ultra: true, glanz: HAAR_GLANZ }), mHaar));
+        straehnen.add(mesh(buescheGeo(THREE, KR, W, { n: 120, farbe: HF.farbe, seite: HF.seite, glanz: HAAR_GLANZ, stirn: HF.stirn, dick: 0.03 }, zufall(31)), mHaar));
+      }
     } else if (HF.art === "kurz" && !hut) {
       straehnen = mesh(straehnenGeo(THREE, KR, W, { hq: HQ, n: 18, farbe: HF.farbe, farbe2: hf2, lV: 0.42, lH: 0.3, liftV: 0.35, liftH: 0.08, breite: 0.24, knickV: 0.12, knickH: 0.25, rand: 0.1, wy: 0.55, wz: -0.83, dick: 0.05 }, rnd), mHaar); frisur.add(straehnen);
     } else if (HF.art === "locken" && !hut) {
@@ -937,7 +1145,7 @@
     // ---------- Gesicht, Blinzeln, Zustand ----------
     const GF = c.gesicht || {};
     let ausdruck = GF.ausdruck || "froh", blick = 0, blinzT = 1 + (rnd ? rnd() : Math.random()) * 2, zuK = 0, schluessel = "";
-    const malOpt = Object.assign({}, GF, { haut: c.haut, braue: GF.braue || ton(HF.farbe, 0.85), wimpern: !!c.weiblich || GF.wimpern, bart: c.bart || null });
+    const malOpt = Object.assign({}, GF, { haut: c.haut, braue: GF.braue || ton(HF.farbe, 0.85), wimpern: !!c.weiblich || GF.wimpern, bart: c.bart || null, fein: U });
     function maleGesicht() {
       const zu = zuK > 0 ? 1 : 0, k = ausdruck + "|" + zu + "|" + Math.round(blick * 4);
       if (k === schluessel) return;
@@ -1065,8 +1273,10 @@
     const vD = VAR === "D";
     if (vD) Object.assign(gesicht, { augGr: 0.86, augFlach: 0.78, irisGr: 1.18, augY: 8, augAbst: 2, lidDick: 2.15, wimpernDicht: false, augForm: "mandel",
       braueNah: 20, braueFlach: true, braueInnen: 12, braueDicke: 1.7, lachAuge: 0.86, mundBreite: 0.8, unterlippe: true, schatten: true, backen: 0.16 });
+    // Ultra-Detailstufe: opts.detail === "ultra" oder die Effekt-Stufe steht gerade auf Ultra (sonst alles wie bisher)
+    const ULTRA = opts.detail === "ultra" || (opts.detail == null && !!(window.LC_EFFEKTE && window.LC_EFFEKTE.aktuelleStufe === "ultra"));
     const F = figur(THREE, W, {
-      haut: LEON_HAUT, gesichtGross: true, handHuefte: true, ruheListe: ["umschauen", "handy", "strecken", "fuss"],
+      ultra: ULTRA, haut: LEON_HAUT, gesichtGross: true, handHuefte: true, ruheListe: ["umschauen", "handy", "strecken", "fuss"],
       kopfForm: VAR === "D" ? { wange: 0.045, wangeY: -0.12, kinn: 0, unten: 0.2 } : { wange: vB ? 0.1 : 0.075, kinn: -0.045 },
       kopfSkala: VAR === "D" ? [1.0, 1.12, 0.96] : [vB ? 1.05 : 1.03, 1.0, 0.97], bauch: 0.09,
       ohrenAb: vB ? 1.2 : 0.75, ohrGr: vB ? 1.2 : 1, nase: VAR === "D" ? [0.118, 0.088, 0.058, 0.958] : vB ? [0.13, 0.082, 0.075, 0.985] : undefined, naseRuecken: VAR === "D",
@@ -1078,7 +1288,7 @@
       gesicht,
       masse: { KR: 0.228, OB: 0.3, UB: 0.28, RH: 0.5, BR: 0.228, TZ: 0.78, OA: 0.23, UA: 0.21, beinR: 0.086, armR: 0.064, handGr: 1.0 }
     }, zufall(7));
-    const root = F.root; root.name = "Leon"; root.userData.gesicht = VAR;
+    const root = F.root; root.name = "Leon"; root.userData.gesicht = VAR; root.userData.detail = ULTRA ? "ultra" : "normal";
     // optionaler Bauhelm (dann ohne die abstehenden Strähnen)
     const helmG = F.helmBauen("#ffc531");
     // optionales Zauber-Tablet (leuchtet türkis)
