@@ -131,19 +131,21 @@
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(arr), 3)); g.computeVertexNormals();
     return g;
   }
-  // Innenraum-/Waben-Atlas: oben Sitzbezug (Anthrazit, gelbe Waben-Naht), Mitte Wabengitter, unten Anthrazit und Tiefschwarz
-  const ATLAS = { sitz: [0.02, 0.51, 0.42, 0.99], gitter: [0.01, 0.26, 0.99, 0.49], gitterSchmal: [0.01, 0.26, 0.5, 0.49], innen: [0.05, 0.14, 0.95, 0.24], schwarz: [0.05, 0.01, 0.95, 0.11] };
+  // Innenraum-/Waben-Atlas: oben Sitzbezug (Schwarz, rote Waben-Naht), Mitte Wabengitter, unten Anthrazit und Tiefschwarz
+  const ATLAS = { sitz: [0.02, 0.51, 0.42, 0.99], gitter: [0.01, 0.26, 0.99, 0.49], gitterSchmal: [0.01, 0.26, 0.5, 0.49], innen: [0.05, 0.14, 0.95, 0.24], schwarz: [0.05, 0.01, 0.95, 0.11],
+    weiss: [0.875, 0.895, 0.969, 0.969], rot: [0.875, 0.777, 0.969, 0.852], silber: [0.875, 0.66, 0.969, 0.734] };
   function atlasTextur(W, srgb) {
     const cv = document.createElement("canvas"); cv.width = 512; cv.height = 512; const c = cv.getContext("2d");
     const hex = (cx, cy, r) => { c.beginPath(); for (let k = 0; k <= 6; k++) { const a = k * PI / 3; const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r; k ? c.lineTo(x, y) : c.moveTo(x, y); } };
     const wabe = (y0, y1, r, f) => { for (let i = -1, x = 0; x < 512 + r * 2; i++, x = i * r * 1.5) for (let y = y0 - r + (i & 1 ? r * 0.866 : 0); y < y1 + r; y += r * 1.732) f(x, y); };
     // Sitzbezug
-    c.fillStyle = "#33353d"; c.fillRect(0, 0, 512, 256);
+    c.fillStyle = "#1f2126"; c.fillRect(0, 0, 512, 256);
     for (let i = 0; i < 2500; i++) { c.fillStyle = Math.random() < 0.5 ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.08)"; c.fillRect(Math.random() * 512, Math.random() * 256, 2, 2); }
     c.save(); c.beginPath(); c.rect(0, 0, 512, 256); c.clip();
-    c.strokeStyle = "rgba(255,194,26,0.85)"; c.lineWidth = 1.6; c.setLineDash([4, 3]);
+    c.strokeStyle = "rgba(226,38,48,0.9)"; c.lineWidth = 1.6; c.setLineDash([4, 3]);
     wabe(0, 256, 24, (x, y) => { hex(x, y, 20.5); c.stroke(); });
     c.restore(); c.setLineDash([]);
+    c.fillStyle = "#f4f6f8"; c.fillRect(440, 8, 64, 54); c.fillStyle = "#d4202a"; c.fillRect(440, 68, 64, 54); c.fillStyle = "#c9ced6"; c.fillRect(440, 128, 64, 54);   // Weiß, Rot, Silber
     // Wabengitter (Lufteinlässe, Heck)
     c.fillStyle = "#050506"; c.fillRect(0, 256, 512, 128);
     c.save(); c.beginPath(); c.rect(0, 256, 512, 128); c.clip();
