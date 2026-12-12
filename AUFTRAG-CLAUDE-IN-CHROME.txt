@@ -1,0 +1,63 @@
+AUFTRAG: Bestellungen für die LeonCity-Geburtstagsbox in Chrome vorbereiten
+(Heute: Sa 12.12.2026. Geburtstag: 23.12.2026. Druckereien starten Mo 14.12.)
+
+SCHRITT 0 – DATEIEN
+- Datei LeonCity-Druckdateien.zip suchen (meist im Ordner Downloads, evtl. OneDrive\Downloads).
+- Entpacken und den Ordner FINAL benutzen.
+- Nicht gefunden? Den Nutzer nach dem Pfad fragen.
+
+REGELN
+1. Reihenfolge: Plastikkarten, Spielheft, Inlay, Sticker, dann Amazon-Teile.
+2. Überall EXPRESS wählen (Produktion und Versand), wenn angeboten.
+3. Dateien aus FINAL hochladen. Wenn das nicht geht: dem Nutzer genau sagen, welche Datei er auswählen soll.
+4. NIE bezahlen, keine Bezahldaten eingeben. Vor dem Bezahlen anhalten. Adresse, Bezahlung und "Kaufen" macht der Nutzer selbst.
+5. Vor dem Bezahlen zeigen: Shop, Einstellungen, Preis inkl. Versand, LIEFERDATUM. Lieferdatum spätestens 22.12.2026. Sonst: dem Nutzer sagen -> Plan B.
+6. Liste führen: Teil – Shop – Preis – Lieferdatum – erledigt ja/nein.
+7. Deutsch, kurze einfache Sätze. Nutzer ist kein Technik-Profi.
+Bezahlung nur PayPal oder Kreditkarte (zahlt der Nutzer selbst).
+
+1. PLASTIKKARTEN (am kritischsten)
+Shop: wir-machen-druck.de -> Karten -> Plastikkarten -> "Plastikkarte 4/4-farbig" (Scheckkarte)
+Einstellungen: 86x54 mm, PVC weiß 0,76 mm, 4/4, Ecken abgerundet, keine Extras, kleinste Auflage, 3 Motive/Sorten falls möglich (sonst je Motiv eine Bestellung), Express.
+Dateien (Seite 1 vorne, Seite 2 hinten):
+  05a-Plastikkarte-Ausweis-90x58-CMYK.pdf
+  05b-Plastikkarte-Geheimcode-90x58-CMYK.pdf
+  05c-Plastikkarte-Spielkarte-90x58-CMYK.pdf (weglassen, wenn 3 Motive zu teuer)
+Ersatz: print24.de -> Plastikkarten.
+Plan B: Copyshop, 300 g Karton, laminieren – letzter Tag Sa 19.12.
+
+2. SPIELHEFT A6
+Shop: wir-machen-druck.de -> Broschüren -> Broschüre mit Drahtheftung
+Einstellungen: DIN A6 hoch, 8 Seiten inkl. Umschlag, Bilderdruck 170 g, 4/4, 2 Klammern, kleinste Auflage, Express.
+Datei: 04-Spielheft-A6-8-Seiten-111x154-CMYK.pdf
+Ersatz: print24.de oder flyeralarm.com.
+Plan B: Copyshop als Broschüre – Sa 19.12.
+
+3. INLAY
+Shop: onlineprinters.de -> Flyer -> Flyer freies Format
+Einstellungen: Breite 149 x Höhe 269 mm (hochkant), Bilderdruck glänzend 170 g, 4/0, kleinste Auflage, Express.
+Datei: 02a-Inlay-BluRay-Onlineprinters-153x273-hochkant-CMYK.pdf
+Ersatz: print24.de -> Flyer Sonderformat 269x149 mm mit Datei 02b-Inlay-BluRay-andere-Shops-275x155-quer-CMYK.pdf
+Plan B: Copyshop A3 mit 02c-Datei – Mo 21.12.
+
+4. STICKERBOGEN
+Shop: wir-machen-druck.de -> Aufkleber -> Stickerbogen konturgeschnitten (Kiss-Cut)
+Einstellungen: DIN A5, Folie weiß glänzend, 4/0, kleinste Auflage, Express.
+Datei: 07a-Stickerbogen-WIRmachenDRUCK-mit-cutkontur-152x214-CMYK.pdf
+Ersatz: stickermule.com/de -> Stickerbögen mit 07b-Stickerbogen-ohne-Kontur-152x214-CMYK.pdf
+Plan B: A4-Stickerpapier selbst drucken – Mo 21.12.
+
+5. AMAZON & CO. (Lieferung durch Amazon/Prime, Lieferdatum spätestens 22.12.)
+- Blu-ray-Hülle MediaRange BOX38, blau, 1 Disc (NICHT BOX39) – Amazon oder alternate.de
+- Disc-Etiketten Avery Zweckform L7676-25 (Ø 117 mm) – Amazon oder kaufland.de
+- DVD-R Rohlinge, kleine Packung – Amazon
+- Rubbel-Etiketten silber LYTIVAGEN 49x16 mm – amazon.de/dp/B07TT3XZGM
+- PVC-Schrumpfbeutel für Blu-ray-Hülle 11–12 mm – eBay oder Amazon, Verkäufer aus Deutschland
+Nur in den Warenkorb legen, NICHT kaufen.
+
+6. NICHT BESTELLEN, NUR MERKEN
+- Urkunde: 09-Urkunde-A4-216x303-CMYK.pdf – druckt der Nutzer selbst / Copyshop.
+- Disc-Etikett: 03b-Datei – mit 100 % drucken (nicht "an Seite anpassen").
+
+ZUM SCHLUSS
+Liste aller Teile mit Shop, Preis, Lieferdatum und Status (erledigt ja/nein).
