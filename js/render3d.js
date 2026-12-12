@@ -434,9 +434,9 @@
   }
   function schild(kit, text, grund, x, y, z, b, ry) {
     const h = b * 0.25;
+    // Gebäude-Schilder landen in einer gemeinsamen Leuchtschild-Ebene (ein Atlas mit Goldrahmen, ein Draw Call für alle)
+    if (kit.schilder && atlasSlot(text, grund)) { kit.schilder.push({ text, grund, x: x + Math.sin(ry) * 0.004, y: y + h / 2, z: z + Math.cos(ry) * 0.004, b: b + 0.03, h: h + 0.03, ry }); return; }
     kit.box(M.goldHell, b + 0.03, h + 0.03, 0.02, x, y - 0.015, z, ry);
-    // Gebäude-Schilder landen in einer gemeinsamen Leuchtschild-Ebene (ein Atlas, ein Draw Call für alle)
-    if (kit.schilder && atlasSlot(text, grund)) { kit.schilder.push({ text, grund, x: x + Math.sin(ry) * 0.012, y: y + h / 2, z: z + Math.cos(ry) * 0.012, b, h, ry }); return; }
     kit.geo(schildMat(text, grund), G.ebene, mx(x + Math.sin(ry) * 0.012, y + h / 2, z + Math.cos(ry) * 0.012, b, h, 1, 0, ry));
   }
   // ---------- Leuchtschild-Atlas: alle Gebäudenamen in einer Textur (16 Plätze à 512x128) ----------
@@ -453,10 +453,12 @@
     }
     const i = AT.slots.size, sx = (i % 2) * 512, sy = Math.floor(i / 2) * 128, g = AT.c.getContext("2d");
     g.save(); g.translate(sx, sy);
-    const r = 26;
-    g.fillStyle = "#ffffff"; g.beginPath(); g.roundRect ? g.roundRect(4, 4, 504, 120, r) : g.rect(4, 4, 504, 120); g.fill();
-    g.fillStyle = grund; g.beginPath(); g.roundRect ? g.roundRect(12, 12, 488, 104, r - 6) : g.rect(12, 12, 488, 104); g.fill();
-    g.fillStyle = "rgba(255,255,255,.25)"; g.fillRect(24, 18, 464, 22);
+    const r = 26, rr = (x, y, w, h, q) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, q) : g.rect(x, y, w, h); g.fill(); };
+    const gl = g.createLinearGradient(0, 0, 0, 128); gl.addColorStop(0, "#fff1a8"); gl.addColorStop(0.5, "#ffc531"); gl.addColorStop(1, "#ffdf6e");
+    g.fillStyle = gl; rr(0, 0, 512, 128, r + 4);
+    g.fillStyle = "#ffffff"; rr(10, 10, 492, 108, r);
+    g.fillStyle = grund; rr(17, 17, 478, 94, r - 6);
+    g.fillStyle = "rgba(255,255,255,.25)"; g.fillRect(28, 22, 456, 20);
     let fs = 64; g.font = `700 ${fs}px ${FONT}`;
     while (g.measureText(text).width > 450 && fs > 30) { fs -= 2; g.font = `700 ${fs}px ${FONT}`; }
     g.textAlign = "center"; g.textBaseline = "middle";
@@ -1613,13 +1615,13 @@
     fIM.castShadow = false; fIM.receiveShadow = true; scene.add(fIM);
     extraIM.push([fIM, beete.length]);
   }
-  // Extras bei niedriger Qualität halbieren (Palmen, Laternen, Bänke, Beete, Segelboote, Möwen)
+  // Extras bei niedriger Qualität auf ein Drittel kürzen (Palmen, Laternen, Bänke, Beete, Segelboote, Möwen)
   let dekoQ = "", dekoQT = -9;
   function dekoQualitaet() {
     if (tJetzt - dekoQT < 2) return; dekoQT = tJetzt;
     let q = "hoch"; try { if (fx && fx.qualitaet) q = fx.qualitaet(); } catch (e) { }
     if (q === dekoQ) return; dekoQ = q;
-    const halb = q === "niedrig", n = (voll, basis) => halb ? basis + Math.ceil((voll - basis) / 2) : voll;
+    const halb = q === "niedrig", n = (voll, basis) => halb ? basis + Math.ceil((voll - basis) / 3) : voll;   // niedrig: nur ein Drittel der Extras
     extraIM.forEach(([im, voll, basis]) => { im.count = n(voll, basis || 0); });
     if (palmenIM) palmenIM.count = n(palmenPos.length, palmenExtraAb);
     if (lampenIM) { const c = n(lampenPos.length, lampenExtraAb); lampenIM.forEach(m => m.count = c); if (lampGlow) lampGlow.geometry.setDrawRange(0, c); }
@@ -1962,8 +1964,8 @@
     licht.color.set(0xffffff).lerp(new THREE.Color(1, 0.8, 0.52), 0.45).lerp(new THREE.Color(1, 0.55, 0.42), gold).lerp(new THREE.Color(0.62, 0.68, 1), nacht);
     licht.intensity = nacht > 0.5 ? 0.45 * (nacht - 0.5) * 2 : (1.75 - gold * 0.35) * (1 - nacht * 2);
     hemi.color.setRGB(0.78, 0.82, 1).lerp(new THREE.Color(1, 0.55, 0.85), gold).lerp(new THREE.Color(0.35, 0.38, 0.85), nacht);
-    hemi.groundColor.setRGB(1, 0.86, 0.68).lerp(new THREE.Color(0.32, 0.3, 0.6), nacht);
-    hemi.intensity = 0.42 + gold * 0.16 - nacht * 0.12;
+    hemi.groundColor.setRGB(1, 0.86, 0.68).lerp(new THREE.Color(0.52, 0.48, 0.82), nacht);   // Nacht bleibt hell-lila statt grau
+    hemi.intensity = 0.42 + gold * 0.16 - nacht * 0.02;
     const neuR = tmpV.copy(lr).multiplyScalar(30);
     if (licht.position.distanceToSquared(tmpV2.set(N / 2, 0, N / 2).add(neuR)) > 0.01) { licht.position.copy(tmpV2); if (tJetzt - letzterSchatten > 0.5) schattenNeu = true; }
     licht.target.position.set(N / 2, 0, N / 2);
@@ -2105,7 +2107,7 @@
     flagge: null, rennen: null, fremd: null, folgeObj: null
   };
   const DMIN = 1.7, DMAX = 8, L_R = 0.17, RAND = 1.0;
-  const GRAV = 13, SPRUNG_V = 3.7, DOPPEL_V = 3.4, PAD_V = 7.6, DASH_V = 5.4;
+  const GRAV = 13, SPRUNG_V = 3.0, DOPPEL_V = 2.9, PAD_V = 7.6, DASH_V = 5.4;   // Sprunghöhe ca. 0,35 (die Sprung-Animation der Figur hebt den Körper zusätzlich an)
   const FLAGGE_P = () => [N / 2 + 1.6, N + 0.5];
   const TASTEN = { w: [0, -1], arrowup: [0, -1], s: [0, 1], arrowdown: [0, 1], a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0] };
   const freiAktiv = () => FR.an && FR.modus === "folgen" && !!camera && !!leon.obj;
@@ -3313,7 +3315,7 @@
   Object.assign(R, {
     init, groesse, szene, iso, feldAn, zentriere, cam, zeichneGebaeude, zeichneTurm, kran, th, tw,
     pick, pan: (dx, dy) => schiebe(dx, dy), panEnde, flugZu: (x, y, z) => { if (freiAktiv()) umschalten("stadt"); flugZu(x + 0.5, y + 0.5, z); }, ist3d: true, frei,
-    setzePR, info: () => ({ fps: Math.round(fpsJetzt), fpsLog: fpsLog.slice(), pr: PR, drawCalls: renderer ? renderer.info.render.calls : 0, dreiecke: renderer ? renderer.info.render.triangles : 0, geometrien: renderer ? renderer.info.memory.geometries : 0, texturen: renderer ? renderer.info.memory.textures : 0, effekte: fx ? (() => { try { return fx.info(); } catch (e) { return null; } })() : null }),
+    setzePR, info: () => ({ fps: Math.round(fpsJetzt), fpsLog: fpsLog.slice(), pr: PR, drawCalls: renderer ? renderer.info.render.calls : 0, dreiecke: renderer ? renderer.info.render.triangles : 0, geometrien: renderer ? renderer.info.memory.geometries : 0, texturen: renderer ? renderer.info.memory.textures : 0, effekte: fx ? (() => { try { return fx.info(); } catch (e) { return null; } })() : null, deko: { q: dekoQ, palmen: palmenIM ? palmenIM.count + "/" + palmenPos.length : 0, extras: extraIM.map(([m, v]) => m.count + "/" + v).join(" "), schilder: AT.slots.size } }),
     debugZeit: null, leon, _szene: () => scene, _renderZaehler: () => renderZaehler
   });
   // Sandmonster zeichnet die 3D-Szene selbst (dann malt monster.js keine 2D-Bilder darüber)
