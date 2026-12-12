@@ -75,6 +75,12 @@
     inp.value = "";
     inp.oninput = () => {
       let v = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+      // Spielcode als Datum (TT.MM.JJJJ): nur Ziffern -> Punkte automatisch setzen
+      if (/^[0-9]/.test(v)) {
+        v = v.slice(0, 8);
+        inp.value = v.slice(0, 2) + (v.length > 2 ? "." + v.slice(2, 4) : "") + (v.length > 4 ? "." + v.slice(4) : "");
+        return;
+      }
       // "L" oder "LC" gerade getippt: so stehen lassen, sonst würde "LC-LC…" entstehen
       if (v.length <= 2 && "LC".startsWith(v)) { inp.value = v; return; }
       if (v.startsWith("LC")) v = v.slice(2);
@@ -83,8 +89,11 @@
     };
     $("#login-form").onsubmit = async e => {
       e.preventDefault();
-      const c2 = inp.value.trim();
-      if (!/^LC-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(c2)) { A.sfx("fehler"); $("#login-fehler").textContent = "Der Code sieht so aus: LC-XXXX-XXXX. Er steht hinten auf deinem Ausweis."; return; }
+      let c2 = inp.value.trim();
+      // Datum TT.MM.JJJJ -> interner Code LC-TTMM-JJJJ
+      const dm = c2.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+      if (dm) c2 = "LC-" + dm[1] + dm[2] + "-" + dm[3];
+      if (!/^LC-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(c2)) { A.sfx("fehler"); $("#login-fehler").textContent = "Tipp deinen Spielcode genau so ein, wie er hinten auf deinem Ausweis steht."; return; }
       A.sfx("tap"); SP.merkeCode(c2); await starte(c2);
     };
   }
