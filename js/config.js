@@ -1,10 +1,14 @@
 /* LeonCity – Einstellungen.
- * Firebase: Hier die Konfiguration aus der Firebase-Konsole eintragen
- * (Projekteinstellungen → Allgemein → Deine Apps → Web-App → SDK-Konfiguration).
- * Solange hier null steht, speichert das Spiel nur auf dem jeweiligen Gerät.
+ * Firebase-Web-Konfiguration (nicht geheim; Schutz über die Firestore-Regeln:
+ * nur Dokumente staedte/LC-XXXX-XXXX lesen/schreiben, keine Listen).
  */
 window.LC_CONFIG = {
-  firebase: null
-  // Beispiel:
-  // firebase: { apiKey: "…", authDomain: "….firebaseapp.com", projectId: "…", appId: "…" }
+  firebase: {
+    apiKey: "AIzaSyDJczKDHVTLpD_Q9SoYwDJymDTkt4aiKDo",
+    authDomain: "leoncity-3bdd3.firebaseapp.com",
+    projectId: "leoncity-3bdd3",
+    storageBucket: "leoncity-3bdd3.firebasestorage.app",
+    messagingSenderId: "36386760434",
+    appId: "1:36386760434:web:44e77bb0f9260eb4e6926b"
+  }
 };

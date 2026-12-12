@@ -6,13 +6,15 @@
 (function () {
   const KEY = code => "leoncity:" + code;
   let fb = null; // Firestore-Verbindung, falls konfiguriert
+  // Firebase-SDK liegt lokal (js/lib/firebase), damit es ohne fremde Server und offline-fähig lädt.
+  const FB_BASIS = (() => { try { return new URL("lib/firebase/", document.currentScript.src).href; } catch (e) { return "js/lib/firebase/"; } })();
 
   async function fbStart() {
     const cfg = window.LC_CONFIG && window.LC_CONFIG.firebase;
     if (!cfg || fb) return fb;
     try {
-      const app = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
-      const fs = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
+      const app = await import(FB_BASIS + "firebase-app.js");
+      const fs = await import(FB_BASIS + "firebase-firestore.js");
       const db = fs.getFirestore(app.initializeApp(cfg));
       fb = { fs, db };
     } catch (e) { console.warn("Firebase nicht erreichbar, spiele lokal weiter.", e); }
