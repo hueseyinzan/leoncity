@@ -467,9 +467,19 @@
     return null;
   }
   // Das 3D-Spiel ist fürs Querformat gebaut: im Hochformat pausiert es hinter dem Dreh-Hinweis
-  let hochZuletzt = null;
+  // Wenn sich das Bild nicht dreht (z. B. Dreh-Sperre oder App ohne Querformat), kann Leon trotzdem hochkant spielen.
+  let hochZuletzt = null, hochOk = false;
+  try { hochOk = localStorage.getItem("lc_hochOk") === "1"; } catch (e) { }
+  function hochErlauben() { hochOk = true; try { localStorage.setItem("lc_hochOk", "1"); } catch (e) { } hochZuletzt = null; hochPruefen(); try { dispatchEvent(new Event("resize")); } catch (e) { } }
+  { const b = $("#drehOk"); if (b) b.addEventListener("click", e => { e.stopPropagation(); hochErlauben(); }); }
+  function querJetzt() {
+    const vv = window.visualViewport, w = vv ? vv.width : innerWidth, h = vv ? vv.height : innerHeight;
+    if (w && h) return w >= h;
+    try { if (screen.orientation && screen.orientation.type) return screen.orientation.type.indexOf("landscape") === 0; } catch (e) { }
+    return innerWidth >= innerHeight;
+  }
   function hochPruefen() {
-    const hoch = !!S && !!(R.frei && R.frei.bereit) && innerHeight > innerWidth;
+    const hoch = !hochOk && !!S && !!(R.frei && R.frei.bereit) && !querJetzt();
     if (hoch !== hochZuletzt) { hochZuletzt = hoch; $("#dreh").hidden = !hoch; document.documentElement.classList.toggle("hochkant", hoch); }
     return hoch;
   }
