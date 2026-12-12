@@ -3,7 +3,7 @@
  * Gesicht als Leinwand-Textur), aber mit eigenem Aussehen. Nur Fabrikfunktionen, kein eigenes Rendern.
  *
  *   const mama = LC_FAMILIE.yagmur({ gesicht: "A", kleid: "tuerkis", srgb: true });   // kleid: "tuerkis" | "rosa"
- *   const hue  = LC_FAMILIE.hueseyin({ gesicht: "A", srgb: true });
+ *   const hue  = LC_FAMILIE.hueseyin({ gesicht: "C", srgb: true });
  *   gesicht: "A" (Standard) | "B" | "C" – kleine Gesichts-Varianten, siehe VARIANTEN unten.
  *
  * Jede Figur ist eine THREE.Group (schaut in +z, Füße bei y = 0) mit
@@ -619,7 +619,7 @@
   };
   function hueseyin(opts) {
     const THREE = window.THREE; opts = opts || {};
-    const VAR = H_VAR[String(opts.gesicht || "A").toUpperCase()] ? String(opts.gesicht || "A").toUpperCase() : "A", HV = H_VAR[VAR];
+    const VAR = H_VAR[String(opts.gesicht || "C").toUpperCase()] ? String(opts.gesicht || "C").toUpperCase() : "A", HV = H_VAR[VAR];
     const W = werkzeug(THREE, opts.srgb !== false), ULTRA = istUltra(opts);
     const HAUT = "#c48c62", HAAR = "#0b0a0e";
     const BLAZER = "#9198a8", HEMD = "#fbfbfd";
