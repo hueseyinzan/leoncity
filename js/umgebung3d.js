@@ -35,8 +35,9 @@
  *   LC_UMGEBUNG.info()                    -> { drawCalls, dreiecke, teile:[{name, drawCalls, dreiecke}] } (ohne Schatten-Pass)
  *
  * ---------- Einbau in js/render3d.js (genaue Stellen) ----------
- *   Allgemein: const UG = window.LC_UMGEBUNG, UGD = () => (UQ.an ? "ultra" : (fx && fx.qualitaet && fx.qualitaet() === "niedrig") ? "niedrig" : "hoch");
- *     (beim Aufbau ist UQ.an noch false: ultraFaehig() vorher abfragen, z. B. const UGD0 = ultraFaehig() ? "ultra" : "hoch")
+ *   Allgemein (nach const FONT): const UG = window.LC_UMGEBUNG; let UB = null;
+ *     const UGD0 = () => { try { return ultraFaehig() ? "ultra" : "hoch"; } catch (e) { return "hoch"; } };
+ *     (beim Aufbau ist UQ.an noch false, daher ultraFaehig(); unten steht UGD0 kurz für UGD0(). Alle Aufrufe mit if (UG) absichern.)
  *   1) grundGeos(): statt der Kit-Palme  ->  G.palme = UG.palmeGeo({ detail: UGD0 });
  *      (k.palme(...) bleibt unverändert, nutzt G.palme mit M.vc; gleiche Größe: Höhe ≈ 0,62·s)
  *   2) palmenUndLampen(welt): statt  const pm = new THREE.InstancedMesh(G.palme, M.vc, palmenPos.length); pm.setMatrixAt(...)
@@ -44,7 +45,7 @@
  *      Rest bleibt: pm.castShadow = true; scene.add(pm); palmenIM = pm;  (palmenAusweichen nutzt setMatrixAt /
  *      instanceMatrix.needsUpdate, dekoQualitaet nutzt count – beides unterstützt die Gruppe)
  *   3) inselBauen(): statt bodenCanvas/bodenTex/top:
- *        UB = UG.boden({ N, span: B_SPAN(), detail: UGD0 }); scene.add(UB.mesh);
+ *        if (UG) { UB = UG.boden({ N, span: B_SPAN(), detail: UGD0 }); scene.add(UB.mesh); return; }
  *      (Sandsockel darunter bleibt einfarbig; UG.material("sand", ...) passt für waagrechte Flächen mit Welt-UVs, z. B. Sandscheiben)
  *   4) bodenMalen(welt): ganz am Anfang
  *        if (UB) { UB.malen(welt, { plaetze: [[4.5, N + 0.75, 0.62, "#ffd166"], [...BRUNNEN2(), 0.48, "#2fc4bc"]] }); return; }
@@ -57,8 +58,11 @@
  *        scene.add(UG.strand({ N, detail: UGD0, formen: [{ typ: "rundrechteck", x0: -1.2, z0: -1.2, x1: N + 1.2, z1: N + 1.2, r: 1.1 },
  *          { typ: "kreis", x: -2.8, z: 17.5, r: 4.4 }, { typ: "kreis", x: 17.5, z: -2.8, r: 4.4 }] }));
  *   8) dekoBauen(welt): const beetG = UG.beetGeo({ detail: UGD0 });  (statt fk.nurGeo(); gleiche Grundfläche r ≈ 0,085)
- *      danach: scene.add(UG.pflanzen(UG.bepflanzen(welt, { N, detail: UGD0, frei: (x, z) => frei(x, z) }), { detail: UGD0 }));
- *      (frei = die Sperr-Prüfung aus ringPunkte: Lambo, Fahne, Brunnen, Platz, Stege)
+ *      nach scene.add(fIM):
+ *        const fr = (x, z) => !(Math.abs(x - 4.5) < 0.9 || Math.abs(z - 4.5) < 0.9) && ![[...LAMBO_P(), 0.9], [...FLAGGE_P(), 0.7],
+ *          [...BRUNNEN2(), 0.75], [4.5, N + 0.75, 1.0]].some(([a, b, r]) => Math.hypot(x - a, z - b) < r);   (= Sperr-Prüfung aus ringPunkte)
+ *        scene.add(UG.pflanzen(UG.bepflanzen(welt, { N, detail: UGD0, frei: fr,
+ *          belegt: palmenPos.map(([x, z]) => [x, z, 0.1]).concat(beete.map(([x, z]) => [x, z, 0.1])) }), { detail: UGD0 }));
  *   9) szene(), direkt vor  ups.forEach(f => f(dt, t)):   UG.update(dt, t);
  *      tageszeit(), am Ende:                              UG.tageszeit({ nacht, gold });
  *   Detail-Stufe wechseln (Ultra an/aus) = neu bauen; alle Teile sind billig zu erzeugen (Texturen werden gecacht).
@@ -66,6 +70,8 @@
  * ---------- Budget (alle Teile zusammen, ohne Schatten-Pass) ----------
  *   Ultra ≤ 40 Draw Calls / ≤ 250k Dreiecke; Hoch ≈ die Hälfte; Niedrig ≈ ein Viertel (LC_UMGEBUNG.info() misst).
  *   Draw Calls: Boden 1, Dünen 1–2, Strand 1, Palmen 1–2, Beete 1, Büsche 1, Hecken 1, Gras 1, Blumen 1  => 9–11.
+ *   Gemessen (Insel N = 10, 130 Palmen inkl. Festland, alle Teile): Ultra 11 DC / ~199k Dreiecke, Hoch 11 DC / ~100k,
+ *   Niedrig 9 DC / ~51k. Schatten-Pass zusätzlich: Palmen, Büsche, Hecken, Beete, Dünen (Hoch/Ultra) = +5–6 Draw Calls.
  * Farben: hell und bunt (goldener Sand, Türkis, Gold, Bougainvillea-Pink), keine dunklen oder schlammigen Töne.
  */
 (function () {
