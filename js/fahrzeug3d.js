@@ -196,7 +196,7 @@
     const koerper = new THREE.Group(); modell.add(koerper);        // neigt sich in Kurven
     const SATTEL = opts.bremssattel || "#d4202a";                     // Bremssattel-Farbe (eine Zeile: z. B. "#ffc21a" für Gelb)
     const M = {
-      lack: W.phys(opts.farbe || "#1e2024", { roughness: 0.55, metalness: 0.15, clearcoat: 0.2, clearcoatRoughness: 0.6, envMapIntensity: 0.8, name: "lack-satin" }),
+      lack: W.phys(opts.farbe || "#2a2c30", { roughness: 0.52, metalness: 0.15, clearcoat: 0.2, clearcoatRoughness: 0.6, envMapIntensity: 0.8, name: "lack-satin" }),
       dunkel: W.std("#0a0c10", { roughness: 0.2, metalness: 0.4, envMapIntensity: 1.2, name: "schwarz-glanz" }),
       glas: W.phys("#1a2632", { roughness: 0.03, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.8, transparent: true, opacity: 0.52, name: "glas-getoent" }),
       innen: W.std("#ffffff", { map: atlasTextur(W, srgb), roughness: 0.8, side: THREE.DoubleSide, name: "innenraum-waben" }),
@@ -204,44 +204,50 @@
       gelb: W.std(SATTEL, { roughness: 0.32, metalness: 0.1, side: THREE.DoubleSide, name: "bremssattel" }),
       front: W.leucht("#e6fbff", 7), rueck: W.leucht("#ff1236", 5), tuerkis: W.leucht("#1fe0d0", 3)
     };
-    M.lack.sheen = W.farbe("#46505a");       // satiniert: weicher kühl-grauer Schimmer an Kanten und Rundungen
+    M.lack.sheen = W.farbe("#62707e");       // satiniert: weicher kühl-grauer Schimmer an Kanten und Rundungen
     M.front.name = "scheinwerfer"; M.rueck.name = "ruecklicht"; M.rueck.color.copy(W.farbe("#3a0610"));
     M.glas.userData.lcFxSkip = true;
     [M.front, M.rueck, M.tuerkis].forEach(m => { m.userData.lcFxSkip = false; });
     M.front.userData.nachtStark = 7; M.front.userData.nachtBasis = 0.15; M.rueck.userData.nachtStark = 5; M.rueck.userData.nachtBasis = 0.3;
 
-    const ZE = 2.275, ZV = 1.17, ZH = -1.45, RR = 0.335, RY = 0.335, RA = 0.355;   // halbe Länge, Achsen (Radstand 2,62), Rad- und Radhaus-Radius
-    const ZT1 = 0.76, ZT2 = -0.56, HZ = -ZE;                                       // Tür vorn/hinten, Heckfläche
+    const ZE = 2.275, ZV = 1.275, ZH = -1.345, RR = 0.335, RY = 0.335, RA = 0.355;   // halbe Länge, Achsen (Radstand 2,62), Rad- und Radhaus-Radius
+    const ZT1 = 0.88, ZT2 = -0.58, HZ = -ZE, ZD = -2.125;                          // Tür vorn/hinten, Heck unten, Heckdeckel-Kante
+    const zFl = y => ZD - (0.88 - y) / 0.43 * 0.15, NEIG = Math.atan2(0.15, 0.43);   // Heckfläche: von 0,88 m bis 0,45 m, oben leicht nach innen geneigt
     const B = THREE.BoxGeometry, box = (w, h, d, x, y, z, rx, ry, rz) => [new B(w, h, d), M4(x, y, z, rx, ry, rz)];
 
     // --- Seitenprofil und Querschnitte (z = Nase 2,275 … Heck -2,275) ---
     const T = {
-      yb: [[2.275, 0.21], [2.15, 0.17], [1.6, 0.16], [0.7, 0.135], [-1.0, 0.135], [-1.9, 0.17], [-2.15, 0.2], [-2.275, 0.25]],
-      wS: [[2.275, 0.6], [2.22, 0.78], [2.1, 0.88], [1.85, 0.94], [1.5, 0.958], [1.17, 0.962], [0.85, 0.948], [0.4, 0.925], [-0.2, 0.93], [-0.7, 0.945], [-1.1, 0.948], [-1.45, 0.95], [-1.9, 0.944], [-2.15, 0.925], [-2.275, 0.895]],
-      yS: [[2.275, 0.27], [2.15, 0.35], [1.85, 0.49], [1.5, 0.58], [1.17, 0.62], [0.8, 0.64], [0.2, 0.665], [-0.55, 0.71], [-1.0, 0.74], [-1.45, 0.74], [-1.9, 0.7], [-2.275, 0.66]],
-      yT: [[2.275, 0.34], [2.2, 0.42], [2.1, 0.49], [1.9, 0.6], [1.6, 0.69], [1.35, 0.74], [1.17, 0.765], [0.95, 0.785], [0.5, 0.82], [0.0, 0.855], [-0.5, 0.895], [-0.9, 0.93], [-1.3, 0.955], [-1.7, 0.95], [-2.0, 0.93], [-2.275, 0.89]],
-      wT: [[2.275, 0.5], [2.15, 0.66], [1.9, 0.8], [1.5, 0.86], [1.17, 0.87], [0.95, 0.86], [0.4, 0.84], [-0.3, 0.85], [-0.8, 0.87], [-1.3, 0.9], [-1.9, 0.88], [-2.275, 0.83]],
-      yC: [[2.275, 0.33], [2.2, 0.405], [2.1, 0.475], [1.9, 0.575], [1.6, 0.66], [1.35, 0.71], [1.17, 0.74], [1.0, 0.765]],
-      // Dach und Motorabdeckung: eine durchgehende, nach hinten fallende Linie
-      yR: [[1.0, 0.78], [0.9, 0.86], [0.7, 0.97], [0.5, 1.065], [0.37, 1.12], [0.15, 1.155], [-0.05, 1.165], [-0.37, 1.148], [-0.58, 1.113], [-0.79, 1.079], [-1.0, 1.045], [-1.21, 1.016], [-1.45, 0.984], [-1.67, 0.956], [-1.93, 0.93], [-2.2, 0.905]],
-      wR: [[1.0, 0.74], [0.8, 0.68], [0.6, 0.62], [0.37, 0.57], [-0.05, 0.55], [-0.6, 0.56], [-1.0, 0.6], [-1.45, 0.66], [-2.2, 0.72]]
+      yb: [[2.275, 0.24], [2.2, 0.2], [1.9, 0.19], [1.5, 0.2], [0.8, 0.2], [-0.9, 0.2], [-1.8, 0.21], [-2.1, 0.22], [-2.275, 0.25]],
+      wS: [[2.275, 0.65], [2.17, 0.76], [2.0, 0.86], [1.7, 0.93], [1.275, 0.965], [0.9, 0.95], [0.4, 0.915], [-0.2, 0.915], [-0.7, 0.94], [-1.0, 0.962], [-1.345, 0.967], [-1.75, 0.958], [-2.05, 0.93], [-2.275, 0.9]],
+      yS: [[2.275, 0.25], [2.1, 0.36], [1.8, 0.47], [1.5, 0.55], [1.1, 0.6], [0.6, 0.6], [0.0, 0.63], [-0.55, 0.68], [-0.9, 0.7], [-1.345, 0.7], [-1.8, 0.68], [-2.125, 0.64], [-2.2, 0.55], [-2.275, 0.4]],
+      yT: [[2.275, 0.285], [2.17, 0.39], [2.0, 0.48], [1.675, 0.6], [1.275, 0.69], [1.025, 0.71], [0.5, 0.73], [0.0, 0.75], [-0.6, 0.77], [-1.0, 0.79], [-1.345, 0.8], [-1.75, 0.83], [-2.0, 0.86], [-2.125, 0.875], [-2.2, 0.67], [-2.275, 0.45]],
+      wT: [[2.275, 0.55], [2.17, 0.66], [2.0, 0.76], [1.675, 0.84], [1.275, 0.87], [1.025, 0.865], [0.4, 0.84], [-0.3, 0.85], [-0.8, 0.88], [-1.345, 0.9], [-1.9, 0.89], [-2.125, 0.86], [-2.275, 0.82]],
+      yC: [[2.275, 0.3], [2.17, 0.4], [2.0, 0.49], [1.675, 0.62], [1.275, 0.7], [1.025, 0.745]],
+      // Dach: sehr flache Frontscheibe bis zum Scheitel 1,16 m, dann eine durchgehende, leicht gewölbte Linie bis zur Heckkante
+      yR: [[1.025, 0.75], [0.85, 0.845], [0.65, 0.95], [0.5, 1.03], [0.38, 1.09], [0.3, 1.13], [0.225, 1.16], [0.05, 1.155], [-0.225, 1.12], [-0.525, 1.08], [-0.825, 1.03], [-1.125, 0.985], [-1.425, 0.94], [-1.7, 0.912], [-1.975, 0.89], [-2.125, 0.88]],
+      wR: [[1.025, 0.8], [0.7, 0.72], [0.3, 0.675], [-0.5, 0.675], [-0.9, 0.69], [-1.4, 0.73], [-1.9, 0.77], [-2.125, 0.79]]
     };
     const radD = z => Math.min(Math.abs(z - ZV), Math.abs(z - ZH));
     function param(z) {
       const d = radD(z), f = Math.max(0, 1 - (d / 0.8) * (d / 0.8));
       let yb = tabelle(T.yb, z); if (d <= RA + 1e-6) yb = Math.max(yb, RY + Math.sqrt(Math.max(0, RA * RA - d * d)));
-      const wS = tabelle(T.wS, z) + (z < 0 ? 0.03 : 0.014) * f;   // kräftige hintere Kotflügel
-      const yS = Math.max(tabelle(T.yS, z), d < 0.75 ? RY + RA + 0.045 - 0.55 * d * d : 0);
-      const yT = Math.max(tabelle(T.yT, z), yS + 0.05), wT = Math.min(tabelle(T.wT, z), wS - 0.05);
-      const yC = z > 1.0 ? Math.min(tabelle(T.yC, z), yT) : yT - 0.02;
+      const wS = tabelle(T.wS, z) + 0.006 * f;
+      const yS = Math.max(tabelle(T.yS, z), d < 0.6 ? RY + RA + 0.005 - 0.5 * d * d : 0);
+      const yT = Math.max(tabelle(T.yT, z), yS + 0.02), wT = Math.min(tabelle(T.wT, z), wS - 0.05);
+      const yC = z > 1.025 ? Math.max(tabelle(T.yC, z), yT + 0.012) : z < ZD ? yT + 0.005 : yT - 0.02;   // glatte, leicht gewölbte Haube
       return { yb, wS, yS, yT, wT, yC };
     }
     const spitzX = (x, z) => { const w = klemme((z - 1.7) / 0.575, 0, 1); return 0.2 * w * w * (x / 0.95) * (x / 0.95); };   // Bug läuft in der Draufsicht spitz zu
+    // Seitlicher Lufteinlass vor dem Hinterrad: in die Karosserie geschnittene, schattige Mulde (vorn schräg, hinten tiefer)
+    const einlassVorn = y => -0.62 - (0.78 - y) * 0.3, EIN_H = -0.975;
+    const imEinlass = (z, y) => z < einlassVorn(y) && z > EIN_H && y < 0.775 && y > 0.215;
+    const einlassTiefe = (z, y) => imEinlass(z, y) ? 0.05 + 0.07 * klemme((einlassVorn(y) - z) / 0.3, 0, 1) : 0;
     function schnitt(z) {
       const q = param(z), h = q.yS - q.yb;
       // Schweller mit kleiner Lippe, Flanke, scharfe Bügelfalte (doppelter Punkt), Schulter, Oberkante
       const r = [[q.wS - 0.07, q.yb], [q.wS - 0.01, q.yb + Math.min(0.035, h * 0.2)], [q.wS - 0.042, q.yb + Math.min(0.085, h * 0.4)], [q.wS - 0.006, q.yb + h * 0.66],
         [q.wS + 0.006, q.yS], [q.wS + 0.006, q.yS], [q.wS - 0.035, (q.yS + q.yT) / 2], [q.wT, q.yT], [q.wT * 0.6, q.yC + (q.yT - q.yC) * 0.3]];
+      for (let j = 1; j <= 6; j++) r[j][0] -= einlassTiefe(z, r[j][1]);
       const pts = r.concat([[0, q.yC]], r.slice().reverse().map(p => [-p[0], p[1]]));
       return pts.map(p => [p[0], p[1], z - spitzX(p[0], z)]);
     }
@@ -252,14 +258,15 @@
       for (let i = 0; i < b.length; i++) { out.push(b[i]); if (i < b.length - 1) { const gap = b[i] - b[i + 1], n = Math.floor(gap / g); for (let k = 1; k <= n; k++) out.push(b[i] - gap * k / (n + 1)); } }
       return out;
     }
-    const fest = [ZE, ZE - 0.015, ZE - 0.045, ZE - 0.1, 2.1, 1.95, 1.8, ZT1, 0.6, 0.37, 0.0, -0.3, ZT2, -0.72, -0.9, -1.9, -2.05, -2.15, -2.22, -ZE + 0.02, -ZE];
+    const fest = [ZE, ZE - 0.015, ZE - 0.045, ZE - 0.1, 2.17, 2.0, 1.8, 1.675, ZT1, 0.6, 0.37, 0.0, -0.3, ZT2, -0.62, -0.66, -0.7, -0.74, -0.78, -0.83, -0.88, -0.93, EIN_H, -1.9, -2.0, ZD, -2.16, -2.2, -2.24, -ZE + 0.012, -ZE];
     [ZV, ZH].forEach(zw => { fest.push(zw + RA + 0.004, zw - RA - 0.004); for (let k = 0; k <= Q.bogen; k++) fest.push(zw + RA * Math.cos(PI * k / Q.bogen)); });
     const kz = stationen(fest, Q.g);
     const KS = kz.map(schnitt);
     const seiteK = k => k <= 8 ? [1, k] : [-1, 17 - k];
     const koerperT = loftTeile(KS, (i, k) => {
       const [sd, j] = seiteK(k); if (j === 4) return null;
-      const zm = (kz[i] + kz[i + 1]) / 2;
+      const zm = (kz[i] + kz[i + 1]) / 2, kk = sd > 0 ? k : k + 1, ya = KS[i][kk][1], yb2 = KS[i][sd > 0 ? k + 1 : k][1];
+      if (j >= 1 && j <= 6 && imEinlass(zm, (ya + yb2) / 2) && imEinlass(zm, Math.min(ya, yb2) + 0.005)) return "einlass";
       if (zm < ZT1 && zm > ZT2 && j >= 2 && j <= 6) return sd > 0 ? "t1" : "t0";
       return "lack";
     });
@@ -271,23 +278,21 @@
       r.push([wR, yK], [wR * 0.88, Math.max(yK, yR - 0.006)], [wR * 0.48, yR]);
       return r.concat([[0, yR + 0.004]], r.slice().reverse().map(p => [-p[0], p[1]])).map(p => [p[0], p[1], z]);
     }
-    const GZ = stationen([1.0, 0.95, 0.9, ZT1, 0.5, 0.37, 0.15, -0.05, -0.4, ZT2, -0.74, -0.79, -1.0, -1.22, -1.45, -1.67, -1.93, -2.2], Q.g * 1.4).filter(z => z <= 1.0 && z >= -2.2);
-    if (!Q.einfach) [-0.45, -0.5, -0.53, -0.6, -0.64, -0.68, -0.71].forEach(z => GZ.push(z));   // feine Stufen am spitzen Viertelfenster
+    const GZ = stationen([1.025, 1.0, 0.95, ZT1, 0.65, 0.5, 0.38, 0.3, 0.225, 0.05, -0.225, ZT2, -0.725, -0.825, -1.125, -1.425, -1.7, -1.975, ZD], Q.g * 1.4).filter(z => z <= 1.025 && z >= ZD);
+    if (!Q.einfach) [-0.3, -0.36, -0.42, -0.48, -0.54, -0.62, -0.67, -0.7].forEach(z => GZ.push(z));   // feine Stufen am spitz auslaufenden Fenster
     GZ.sort((a, b) => b - a);
     const GS = GZ.map(oberSchnitt);
-    const fensterOben = zm => zm > -0.4 ? 0.76 : 0.76 * klemme(1 - (-0.4 - zm) / 0.34, 0, 1);   // Viertelfenster läuft hinten spitz aus
+    const fensterOben = zm => zm > -0.25 ? 0.76 : 0.76 * klemme(1 - (-0.25 - zm) / 0.475, 0, 1);   // Fenster läuft bei x ≈ 3,0 m spitz aus
     const kabineT = loftTeile(GS, (i, k) => {
       const [sd, j] = k <= 6 ? [1, k] : [-1, 13 - k];
       const zm = (GZ[i] + GZ[i + 1]) / 2, tuer = zm < ZT1 && zm > ZT2, pre = tuer ? (sd > 0 ? "t1_" : "t0_") : "";
-      const fenster = zm < 0.95 && zm > -0.74;
+      const fenster = zm < 1.0 && zm > -0.725;
       if (j <= 2) {
         if (fenster && BAND[j + 1] <= fensterOben(zm) + 0.01) return pre + "glas";
-        if (fenster) return pre + "dunkel";
-        if (zm <= -0.74 && zm > -1.22) return "dunkel";              // dunkler Lufteinlass an der C-Säule
         return pre + "lack";
       }
       if (j === 3) return fenster ? pre + "dunkel" : "lack";         // schwarze Fensterrahmen
-      if (zm > 0.37 && zm < 0.995) return "glas";                    // Frontscheibe
+      if (zm > 0.3 && zm < 1.02) return "glas";                      // Frontscheibe
       return "lack";
     });
     // Treffer-Tests auf der Außenhaut (zum Platzieren von Lichtern, Einlässen, Lamellen)
@@ -313,6 +318,7 @@
     const TU = [0, 1].map(() => ({ lack: [], dunkel: [], glas: [], innen: [] }));
     const ins = (liste, g, m, r) => { uvBereich(g, r || ATLAS.innen); liste.push([g, m || null]); };
     K.lack.push([koerperT.lack, null], [kappe(KS[0], true), null], [kappe(KS[KS.length - 1], false), null], [kappe(GS[GS.length - 1], false), null]);
+    if (koerperT.einlass) K.dunkel.push([koerperT.einlass, null]);
     ["lack", "dunkel", "glas"].forEach(n => { if (kabineT[n]) K[n].push([kabineT[n], null]); [0, 1].forEach(t => { if (kabineT["t" + t + "_" + n]) TU[t][n].push([kabineT["t" + t + "_" + n], null]); }); });
     [0, 1].forEach(t => {
       TU[t].lack.push([koerperT["t" + t], null]);
@@ -329,8 +335,8 @@
     }
     const VORN = V3(0, 0, -1);
     [-1, 1].forEach(sd => {
-      projViereck(V3(sd * 0.3, 0.205, 3), V3(sd * 0.8, 0.205, 3), V3(sd * 0.84, 0.43, 3), V3(sd * 0.36, 0.37, 3), VORN, 4).forEach(g => ins(K.innen, g, null, ATLAS.gitterSchmal));
-      const a = treffer(V3(sd * 0.32, 0.31, 3), VORN), b = treffer(V3(sd * 0.82, 0.35, 3), VORN), c = treffer(V3(sd * 0.56, 0.21, 3), VORN), d = treffer(V3(sd * 0.6, 0.39, 3), VORN);
+      projViereck(V3(sd * 0.28, 0.215, 3), V3(sd * 0.7, 0.215, 3), V3(sd * 0.74, 0.4, 3), V3(sd * 0.34, 0.35, 3), VORN, 4).forEach(g => ins(K.innen, g, null, ATLAS.gitterSchmal));
+      const a = treffer(V3(sd * 0.3, 0.3, 3), VORN), b = treffer(V3(sd * 0.72, 0.33, 3), VORN), c = treffer(V3(sd * 0.5, 0.22, 3), VORN), d = treffer(V3(sd * 0.54, 0.37, 3), VORN);
       if (a && b) K.dunkel.push(stab(a.p.add(V3(0, 0, 0.012)), b.p.add(V3(0, 0, 0.012)), 0.03, 0.02, V3(0, 1, 0)));          // waagrechte Lamelle
       if (c && d) K.dunkel.push(stab(c.p.add(V3(0, 0, 0.012)), d.p.add(V3(0, 0, 0.012)), 0.025, 0.02, V3(0, 0, 1)));       // senkrechter Steg
     });
@@ -338,7 +344,7 @@
     const RUNTER = V3(0, -1, 0), linsen = [];
     const seg = (x1, z1, x2, z2, w, liste) => { const a = oben(x1, z1, 0.012), b = oben(x2, z2, 0.012); liste.push(stab(a.p, b.p, w, 0.006, a.n.clone().add(b.n).normalize())); };
     [-1, 1].forEach(sd => {
-      const I = [0.36, 2.12], O = [0.84, 1.9], H = [0.03, -0.12];     // innen-vorn, außen-vorn, Tiefe nach hinten
+      const I = [0.32, 2.14], O = [0.79, 1.93], H = [0.03, -0.12];     // innen-vorn, außen-vorn, Tiefe nach hinten
       const P = (k, q) => [sd * (I[0] + (O[0] - I[0]) * k + H[0] * q), I[1] + (O[1] - I[1]) * k + H[1] * q];
       const v3 = ([x, z]) => V3(x, 3, z);
       linsen.push([projDreieck(v3(P(0, 0)), v3(P(1, 0)), v3(P(0, 1)), RUNTER, 3), null], [projDreieck(v3(P(1, 1)), v3(P(0, 1)), v3(P(1, 0)), RUNTER, 3), null]);
@@ -354,18 +360,17 @@
     // --- Seite: Lufteinlass hinter der Tür mit waagrechten Lamellen, scharfer schwarzer Schweller, Türgriff, Spiegel ---
     [-1, 1].forEach(sd => {
       const R = V3(-sd, 0, 0), q = (y, z) => V3(sd * 2, y, z);
-      projViereck(q(0.5, -0.57), q(0.62, -1.03), q(0.2, -1.05), q(0.2, -0.72), R, 5).forEach(g => ins(K.innen, g, null, ATLAS.gitterSchmal));
-      [0.27, 0.35, 0.43, 0.51].forEach(y => {
-        const a = seite(sd, y, -0.6 - (0.5 - y) * 0.5, 0.012), b = seite(sd, y + 0.02, -1.0, 0.012);
-        K.dunkel.push(stab(a, b, 0.026, 0.012, V3(0, 1, 0)));
+      [0.3, 0.4, 0.5, 0.6, 0.7].forEach(y => {
+        const a = seite(sd, y, einlassVorn(y) - 0.03, 0.006), b = seite(sd, y, EIN_H + 0.02, 0.006);
+        K.dunkel.push(stab(a, b, 0.022, 0.01, V3(0, 1, 0)));
       });
       const za = ZV - RA - 0.02, zb = ZH + RA + 0.02, a = seite(sd, 0.17, za), b = seite(sd, 0.17, zb);
       K.dunkel.push(stab(a.add(V3(sd * 0.012, 0, 0)), b.add(V3(sd * 0.012, 0, 0)), 0.065, 0.018, V3(sd, 0, 0)));      // Schweller-Blatt
       ins(K.innen, new B(0.008, 0.01, 0.12), M4(b.x + sd * 0.01, 0.19, -0.86), ATLAS.silber);                     // schmale silberne Markierung
       // Türgriff: schmal, waagrecht, eingelassen
-      const tg = seite(sd, 0.72, -0.42, 0.002); TU[sd > 0 ? 1 : 0].dunkel.push([new B(0.008, 0.018, 0.17), M4(tg.x, tg.y, tg.z)]);
+      const tg = seite(sd, 0.66, -0.42, 0.002); TU[sd > 0 ? 1 : 0].dunkel.push([new B(0.008, 0.018, 0.17), M4(tg.x, tg.y, tg.z)]);
       // Spiegel an der Tür
-      const sp = V3(sd * 0.99, 0.93, 0.6), fuss = V3(sd * 0.84, 0.86, 0.66);
+      const sp = V3(sd * 0.98, 0.86, 0.78), fuss = V3(sd * 0.83, 0.79, 0.82);
       const t = TU[sd > 0 ? 1 : 0];
       t.lack.push([new THREE.SphereGeometry(1, 12, 8), M4(sp.x, sp.y, sp.z, 0, sd * 0.15, 0, 0.12, 0.06, 0.08)]);
       t.dunkel.push(stab(fuss, V3(sp.x - sd * 0.07, sp.y - 0.02, sp.z), 0.03, 0.03));
@@ -374,44 +379,44 @@
 
     // --- Heck: Flügel auf zwei Stützen, Lamellen, Mittelfinne, Waben-Gitter, Sechseck-Endrohre, Rückleuchten-Band, Diffusor ---
     {
-      const yF = 1.03, zF = -2.02, tief = 0.32;
-      K.dunkel.push(box(1.62, 0.022, tief, 0, yF, zF, -0.06));                                                    // Flügelblatt
+      const yF = 1.0, zF = -2.025, tief = 0.3;                                                                     // dünnes Blatt über der Heckkante
+      K.dunkel.push(box(1.6, 0.016, tief, 0, yF, zF, -0.05));
       [-1, 1].forEach(sd => {
-        K.dunkel.push([new B(0.1, 0.018, tief), M4(sd * 0.85, yF - 0.014, zF, -0.06, 0, sd * -0.3)]);              // Enden leicht nach unten
-        K.dunkel.push([new B(0.014, 0.06, tief * 0.85), M4(sd * 0.9, yF - 0.05, zF)]);                             // kleine Endplatten
+        K.dunkel.push([new B(0.1, 0.014, tief), M4(sd * 0.84, yF - 0.012, zF, -0.05, 0, sd * -0.3)]);              // Enden leicht nach unten
+        K.dunkel.push([new B(0.012, 0.05, tief * 0.8), M4(sd * 0.89, yF - 0.04, zF)]);                             // kleine Endplatten
         const f = oben(sd * 0.3, zF + 0.02, 0, true);
-        K.dunkel.push(stab(f.p, V3(sd * 0.3, yF - 0.01, zF + 0.02), 0.09, 0.022, V3(1, 0, 0)));                    // schlanke Stütze
+        K.dunkel.push(stab(f.p, V3(sd * 0.3, yF - 0.01, zF + 0.02), 0.07, 0.018, V3(1, 0, 0)));                    // kurze, schlanke Stütze
       });
       if (Q.lamellen) for (let z = -0.82; z > -1.9; z -= Q.lamellen) [-1, 1].forEach(sd => { const a = oben(sd * 0.1, z, 0.005, true), b = oben(sd * 0.46, z, 0.005, true); K.dunkel.push(stab(a.p, b.p, 0.032, 0.014, a.n)); });
       // Mittelfinne: vom Dach in die Motorabdeckung
       let vor = null;
       for (let z = -0.3; z >= -1.78; z -= 0.185) { const p = oben(0, z, 0.018, true).p; if (vor) K.lack.push(stab(vor, p, 0.085, 0.045, V3(0, 1, 0))); vor = p; }
-      // Heckblende: Waben-Gitter über die ganze Breite, schwarze Eck-Rahmen, Kennzeichen-Mulde (leer, weiß)
-      { const g = new THREE.PlaneGeometry(1.3, 0.44); g.rotateY(PI); ins(K.innen, g, M4(0, 0.58, HZ - 0.006), ATLAS.gitter); }
+      // Heckfläche (kurz, oben nach innen geneigt): Teile sitzen auf der schrägen Ebene z = zFl(y)
+      const HF = (x, y, ab) => M4(x, y, zFl(y) - (ab || 0), NEIG);
+      { const g = new THREE.PlaneGeometry(1.3, 0.36); g.rotateY(PI); ins(K.innen, g, HF(0, 0.65, 0.006), ATLAS.gitter); }   // Waben-Gitter über die ganze Breite
       [-1, 1].forEach(sd => {
-        const sh = new THREE.Shape(); [[0.6, 0.8], [0.9, 0.8], [0.9, 0.3], [0.72, 0.28], [0.6, 0.42]].forEach(([x, y], i) => i ? sh.lineTo(sd * x, y) : sh.moveTo(sd * x, y)); sh.closePath();
-        const g = new THREE.ExtrudeGeometry(sh, { depth: 0.05, bevelEnabled: false }); g.translate(0, 0, HZ - 0.05 + 0.002);
-        K.dunkel.push([g, null]);
+        const sh = new THREE.Shape(); [[0.62, 0.21], [0.9, 0.21], [0.9, -0.16], [0.74, -0.18], [0.62, -0.06]].forEach(([x, y], i) => i ? sh.lineTo(sd * x, y) : sh.moveTo(sd * x, y)); sh.closePath();
+        const g = new THREE.ExtrudeGeometry(sh, { depth: 0.05, bevelEnabled: false }); g.translate(0, 0, -0.048);
+        K.dunkel.push([g, HF(0, 0.65)]);                                                                             // schwarze Eck-Rahmen
         // Rückleuchte: dunkelrot, Y/Pfeil nach innen, im schwarzen Band
-        const zl = HZ - 0.034;
-        K.rueck.push(stab([sd * 0.93, 0.845, zl], [sd * 0.68, 0.845, zl], 0.022, 0.016, V3(0, 0, -1)));
-        K.rueck.push(stab([sd * 0.68, 0.845, zl], [sd * 0.58, 0.872, zl], 0.016, 0.016, V3(0, 0, -1)));
-        K.rueck.push(stab([sd * 0.68, 0.845, zl], [sd * 0.58, 0.818, zl], 0.016, 0.016, V3(0, 0, -1)));
-        K.rueck.push(stab([sd * 0.93, 0.845, HZ + 0.03], [sd * 0.945, 0.845, HZ + 0.17], 0.02, 0.016, V3(sd, 0, 0)));   // um die Ecke
-        K.dunkel.push(box(0.03, 0.085, 0.2, sd * 0.925, 0.845, HZ + 0.09));                                              // Band um die Ecke
+        const yl = 0.845, zl = zFl(yl) - 0.03;
+        K.rueck.push(stab([sd * 0.92, yl, zl], [sd * 0.68, yl, zl], 0.022, 0.016, V3(0, 0, -1)));
+        K.rueck.push(stab([sd * 0.68, yl, zl], [sd * 0.58, yl + 0.027, zl], 0.016, 0.016, V3(0, 0, -1)));
+        K.rueck.push(stab([sd * 0.68, yl, zl], [sd * 0.58, yl - 0.027, zl], 0.016, 0.016, V3(0, 0, -1)));
+        K.rueck.push(stab([sd * 0.9, yl, zl + 0.02], [sd * 0.92, yl, zl + 0.2], 0.02, 0.016, V3(sd, 0, 0)));         // um die Ecke
         // Sechseck-Endrohre, hoch und mittig
-        const ex = sd * 0.36, ey = 0.6;
-        { const g = new THREE.CylinderGeometry(0.078, 0.078, 0.14, 6, 1, true); g.rotateX(PI / 2); K.dunkel.push([g, M4(ex, ey, HZ - 0.05, 0, 0, PI / 6)]); }
-        { const g = new THREE.RingGeometry(0.062, 0.08, 6); g.rotateY(PI); ins(K.innen, g, M4(ex, ey, HZ - 0.121, 0, 0, PI / 6), ATLAS.silber); }
-        { const g = new THREE.CircleGeometry(0.063, 6); g.rotateY(PI); ins(K.innen, g, M4(ex, ey, HZ - 0.07, 0, 0, PI / 6), ATLAS.schwarz); }
+        const ex = sd * 0.36, ey = 0.6, ez = zFl(ey);
+        { const g = new THREE.CylinderGeometry(0.078, 0.078, 0.16, 6, 1, true); g.rotateX(PI / 2); K.dunkel.push([g, M4(ex, ey, ez - 0.03, 0, 0, PI / 6)]); }
+        { const g = new THREE.RingGeometry(0.062, 0.08, 6); g.rotateY(PI); ins(K.innen, g, M4(ex, ey, ez - 0.111, 0, 0, PI / 6), ATLAS.silber); }
+        { const g = new THREE.CircleGeometry(0.063, 6); g.rotateY(PI); ins(K.innen, g, M4(ex, ey, ez - 0.06, 0, 0, PI / 6), ATLAS.schwarz); }
       });
-      K.dunkel.push(box(1.82, 0.085, 0.04, 0, 0.845, HZ - 0.012));                                                     // waagrechtes schwarzes Band
-      K.dunkel.push(box(0.58, 0.15, 0.03, 0, 0.535, HZ - 0.015));                                                     // Kennzeichen-Mulde
-      ins(K.innen, new B(0.5, 0.11, 0.01), M4(0, 0.535, HZ - 0.033), ATLAS.weiss);                                     // Kennzeichen leer
-      // Diffusor mit senkrechten Finnen
-      K.dunkel.push(box(1.84, 0.2, 0.05, 0, 0.27, HZ - 0.01));
-      K.dunkel.push(box(1.5, 0.022, 0.42, 0, 0.19, HZ + 0.12, 0.12));
-      for (let i = 0; i < 7; i++) K.dunkel.push(box(0.02, 0.13, 0.3, -0.6 + i * 0.2, 0.24, HZ + 0.06, 0.1));
+      K.dunkel.push([new B(1.8, 0.085, 0.04), HF(0, 0.845, 0.012)]);                                                // waagrechtes schwarzes Band
+      K.dunkel.push([new B(0.58, 0.13, 0.03), HF(0, 0.53, 0.012)]);                                                 // Kennzeichen-Mulde
+      ins(K.innen, new B(0.5, 0.1, 0.01), HF(0, 0.53, 0.03), ATLAS.weiss);                                          // Kennzeichen leer
+      // Diffusor mit senkrechten Finnen (unter der Heckfläche)
+      K.dunkel.push(box(1.7, 0.2, 0.05, 0, 0.32, HZ - 0.01));
+      K.dunkel.push(box(1.5, 0.022, 0.42, 0, 0.2, HZ + 0.12, 0.12));
+      for (let i = 0; i < 7; i++) K.dunkel.push(box(0.02, 0.15, 0.3, -0.6 + i * 0.2, 0.27, HZ + 0.06, 0.1));
     }
     // Unterboden und Radhäuser
     ins(K.innen, new B(1.5, 0.02, 4.2), M4(0, 0.16, 0), ATLAS.schwarz);
@@ -474,24 +479,28 @@
     const unterLicht = new THREE.Mesh(W.merk(new B(1.5, 0.02, 3.2)), M.tuerkis); unterLicht.position.y = 0.13; unterLicht.visible = false; koerper.add(unterLicht);
 
     // --- Räder (instanziert: 1 Draw Call für Reifen + Felgen + Scheiben, 1 für die Bremssättel) ---
-    // 20-Zoll-Schmiedefelge glänzend schwarz, viele dünne Doppelspeichen im Stern, Niederquerschnitt-Reifen, schlichte Nabenkappe
+    // 20-Zoll-Schmiedefelge glänzend schwarz, 5 Y-Doppelspeichen, Niederquerschnitt-Reifen, schlichte Nabenkappe
     const TW = 0.27, AX = TW / 2, RF = 0.256;
     const radGeo = (() => {
       const t = [], ax = V3(1, 0, 0), n = Q.rad;
       const p = Q.einfach ? [V2(RR, -AX), V2(RR, AX), V2(RF + 0.006, AX)] : [V2(RF + 0.006, -AX), V2(RR - 0.014, -AX), V2(RR, -AX + 0.035), V2(RR, AX - 0.035), V2(RR - 0.014, AX), V2(RF + 0.006, AX), V2(RF + 0.006, AX - 0.03)];
-      const reifen = new THREE.LatheGeometry(p, n); reifen.rotateZ(-PI / 2); t.push([reifen, null, "#1c1e23"]);
+      const reifen = new THREE.LatheGeometry(p, n); reifen.rotateZ(-PI / 2); t.push([reifen, null, "#2e3138"]);
       if (!Q.einfach) { const g = new THREE.CylinderGeometry(RF, RF, TW - 0.03, n, 1, true); g.rotateZ(PI / 2); innenSeite(g); t.push([g, M4(-0.01, 0, 0), "#0c0d10"]); }        // Felgenbett
       { const g = new THREE.RingGeometry(RF - 0.016, RF + 0.007, n, 1); g.rotateY(PI / 2); t.push([g, M4(AX - 0.012, 0, 0), "#0b0c0f"]); }                  // Felgenhorn
       { const g = new THREE.CircleGeometry(0.19, n); g.rotateY(PI / 2); t.push([g, M4(AX - 0.135, 0, 0), "#3b3f46"]); }                                   // Bremsscheibe
       { const g = new THREE.CylinderGeometry(0.075, 0.075, 0.05, 12); g.rotateZ(PI / 2); t.push([g, M4(AX - 0.07, 0, 0), "#0b0c0f"]); }                   // Nabe
       { const g = new THREE.CircleGeometry(0.036, 12); g.rotateY(PI / 2); t.push([g, M4(AX - 0.043, 0, 0), "#2b2f36"]); }                                  // schlichte Kappe
       const xs = r => AX - 0.07 + (r / RF) * 0.056;   // konkave Felge: innen tiefer
-      for (let i = 0; i < Q.speichen; i++) {
-        const a = i * TAU / Q.speichen, P = (r, w) => V3(xs(r), Math.cos(a + w) * r, Math.sin(a + w) * r);
-        if (Q.einfach) { t.push(stab(P(0.06, 0), P(RF - 0.004, 0), 0.04, 0.026, ax).concat("#0b0c0f")); continue; }
-        t.push(stab(P(0.06, 0), P(0.135, 0), 0.026, 0.028, ax).concat("#0b0c0f"));
-        t.push(stab(P(0.13, 0), P(RF - 0.004, 0.17), 0.013, 0.024, ax).concat("#0b0c0f"));
-        t.push(stab(P(0.13, 0), P(RF - 0.004, -0.17), 0.013, 0.024, ax).concat("#0b0c0f"));
+      // 5 Paare Y-Doppelspeichen (10 dünne Speichen), viel Luft dazwischen, damit der rote Sattel gut zu sehen ist
+      const paare = 5;
+      for (let i = 0; i < paare; i++) {
+        const a = i * TAU / paare, P = (r, w) => V3(xs(r), Math.cos(a + w) * r, Math.sin(a + w) * r);
+        if (Q.einfach) { t.push(stab(P(0.06, 0), P(RF - 0.004, 0), 0.05, 0.026, ax).concat("#0b0c0f")); continue; }
+        t.push(stab(P(0.065, 0), P(0.105, 0), 0.034, 0.03, ax).concat("#0b0c0f"));
+        [-1, 1].forEach(w => {
+          t.push(stab(P(0.1, 0), P(0.17, w * 0.1), 0.017, 0.026, ax).concat("#0b0c0f"));
+          t.push(stab(P(0.165, w * 0.1), P(RF - 0.004, w * 0.13), 0.015, 0.024, ax).concat("#0b0c0f"));
+        });
       }
       return W.merk(verschmelzenFarbig(t, srgb));
     })();
