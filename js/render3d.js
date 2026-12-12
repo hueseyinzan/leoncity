@@ -3016,7 +3016,7 @@
     const p = leon.pos;
     if (FR.h > 0.08) return null;   // auf dem Dach: nichts zu bauen
     const [fx, fz] = FLAGGE_P();
-    if (!FR.rennen && Math.hypot(p.x - fx, p.y - fz) < 0.35) return { art: "rennen", i: 0, j: 0, label: "Münz-Rennen", icon: "🏁" };
+    if (!FR.rennen && Math.hypot(p.x - fx, p.y - fz) < 0.45) return { art: "rennen", i: 0, j: 0, label: "Münz-Rennen", icon: "🏁" };
     if (FR.rennen) return null;
     if (FA.lamboF && Math.hypot(p.x - FA.lamboF.position.x, p.y - FA.lamboF.position.z) < 0.4) return { art: "lambo", i: 0, j: 0, label: "Einsteigen", icon: "🚗" };
     const ML = window.LC_MONSTER && LC_MONSTER.debug && LC_MONSTER.debug.liste;
