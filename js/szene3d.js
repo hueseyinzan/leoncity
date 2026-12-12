@@ -7,6 +7,7 @@
  *   runden       Anzahl Treffer bis zur Entzauberung (2–3)
  *   bonus        Bonus-Münzen pro sofort richtiger Antwort (mit Joker die Hälfte, wie in spiel.js)
  *   name, acc    Name und Zubehör des neuen Sandfreunds (name = null: nur "Entzaubert!")
+ *   art          "sand" (Standard) oder "spinat": grünes Spinatmonster mit Spinatklecksen statt Sandbällen
  *   belohnung(bonusSumme) -> { muenzen, steine, xp }   nur für die Anzeige im Finale
  *   beiRichtig(ersterVersuch)  wird bei jeder richtigen Antwort aufgerufen (XP, Aufträge …)
  *   dirty()      Spielstand wurde verändert (Joker, Mathe-Statistik)
@@ -862,6 +863,12 @@
     rolle: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12.5a8 8 0 1 1-2.8-6.4" stroke="#fff" stroke-width="3.2" fill="none" stroke-linecap="round"/><path d="M19.6 2.2l.2 6-5.8-1z" fill="#fff"/></svg>',
     drehen: '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="23" y="6" width="18" height="34" rx="4" fill="none" stroke="#fff" stroke-width="3" opacity=".6"/><rect x="12" y="30" width="40" height="22" rx="5" fill="#4fe0d8" stroke="#fff" stroke-width="3"/><path d="M47 12a17 17 0 0 1 7 14" stroke="#ffd75e" stroke-width="3.5" fill="none" stroke-linecap="round"/><path d="M58 23.5l-4 6-4.6-5z" fill="#ffd75e"/></svg>'
   };
+  const TIPPS_SPINAT = {
+    ball: "Siehst du den grünen Kreis? Da platscht gleich ein Spinatklecks hin – lauf schnell raus, mein Schatz!",
+    welle: "Wenn die Spinatwelle kommt, drück auf Springen – dann hüpfst du einfach drüber!",
+    wirbel: "Vor dem Blätterwirbel kannst du weglaufen oder mit der Rolle zur Seite flitzen!",
+    start: "Hol dir zuerst den leuchtenden Kristall und rechne in Ruhe – beim Zaubern bleibt die Zeit stehen!"
+  };
   const TIPPS = {
     ball: "Siehst du den Kreis im Sand? Da landet gleich ein Sandball – lauf schnell raus, mein Schatz!",
     welle: "Wenn die Sandwelle kommt, drück auf Springen – dann hüpfst du einfach drüber!",
@@ -903,7 +910,8 @@
     if (!MA && typeof opts.frage !== "function") throw new Error("LC_MATHE fehlt");
     // Erfahrung = Zahl der schon befreundeten Sandmonster: das erste Monster ist ganz leicht
     const ERF = Math.min(6, S.monster && Array.isArray(S.monster.freunde) ? S.monster.freunde.length : 0);
-    const monster = window.LC_MODELLE.monster({ verzaubert: true }); B.monster = monster; B.scene.add(monster);
+    const SPI = opts.art === "spinat", TX = SPI ? TIPPS_SPINAT : TIPPS;
+    const monster = window.LC_MODELLE.monster({ verzaubert: true, art: SPI ? "spinat" : undefined }); B.monster = monster; B.scene.add(monster);
     monster.scale.setScalar(1.35); B.schattenFuer(monster, 1.3);
     monster.position.set(MON_HEIM.x, 0, MON_HEIM.z); monster.visible = false;
     leon.rotation.order = "YXZ";
@@ -917,7 +925,7 @@
       <div class="ak-vignette"></div><div class="ak-stickzone"></div><div class="ak-stick"><div class="ak-knauf"></div></div>
       <div class="ak-knoepfe"><button type="button" class="ak-k ak-zauber" disabled aria-label="Zaubern">${SVG.zauber}<small>Zaubern</small></button><button type="button" class="ak-k ak-sprung" aria-label="Springen">${SVG.sprung}<small>Springen</small></button><button type="button" class="ak-k ak-rolle" aria-label="Rolle">${SVG.rolle}<small>Rolle</small></button></div>
       <div class="ak-hinweis"></div><div class="ak-gross"></div>
-      <div class="ak-drehen">${SVG.drehen}<b>Dreh dein Handy quer!</b><span>Der Sand-Kampf spielt sich im Querformat.</span><button type="button" class="d3-knopf zweit">So spielen</button></div>`;
+      <div class="ak-drehen">${SVG.drehen}<b>Dreh dein Handy quer!</b><span>Der ${SPI ? "Spinat" : "Sand"}-Kampf spielt sich im Querformat.</span><button type="button" class="d3-knopf zweit">So spielen</button></div>`;
     while (ebene.firstChild) ov.appendChild(ebene.firstChild);
     const herzEls = [...ov.querySelectorAll(".ak-herzen svg")], kristallEl = $(".ak-kristall"), hinweisEl = $(".ak-hinweis"), grossEl = $(".ak-gross");
     const stickEl = $(".ak-stick"), knauf = $(".ak-knauf"), zone = $(".ak-stickzone");
@@ -996,19 +1004,21 @@
     const merk = B.W.merk, farbe = B.W.farbe;
     const ringTex = tex(leinwand(128, 128, g => {
       const r = g.createRadialGradient(64, 64, 10, 64, 64, 62);
-      r.addColorStop(0, "rgba(255,120,90,.18)"); r.addColorStop(0.72, "rgba(255,120,90,.28)"); r.addColorStop(0.82, "rgba(255,90,70,.95)"); r.addColorStop(0.92, "rgba(255,230,120,.9)"); r.addColorStop(1, "rgba(255,200,90,0)");
+      if (SPI) { r.addColorStop(0, "rgba(90,230,110,.2)"); r.addColorStop(0.72, "rgba(90,230,110,.3)"); r.addColorStop(0.82, "rgba(40,200,90,.95)"); r.addColorStop(0.92, "rgba(230,255,140,.9)"); r.addColorStop(1, "rgba(200,255,120,0)"); }
+      else { r.addColorStop(0, "rgba(255,120,90,.18)"); r.addColorStop(0.72, "rgba(255,120,90,.28)"); r.addColorStop(0.82, "rgba(255,90,70,.95)"); r.addColorStop(0.92, "rgba(255,230,120,.9)"); r.addColorStop(1, "rgba(255,200,90,0)"); }
       g.fillStyle = r; g.fillRect(0, 0, 128, 128);
     }));
     const flachGeo = merk(new THREE.PlaneGeometry(1, 1)); flachGeo.rotateX(-Math.PI / 2);
     const wellenTex = tex(leinwand(8, 64, g => {
       const lg = g.createLinearGradient(0, 64, 0, 0);
-      lg.addColorStop(0, "rgba(214,140,60,1)"); lg.addColorStop(0.5, "rgba(245,180,90,1)"); lg.addColorStop(0.78, "rgba(255,236,190,1)"); lg.addColorStop(0.9, "rgba(255,255,255,.95)"); lg.addColorStop(1, "rgba(255,255,255,0)");
+      if (SPI) { lg.addColorStop(0, "rgba(40,190,85,1)"); lg.addColorStop(0.5, "rgba(95,225,110,1)"); lg.addColorStop(0.78, "rgba(210,255,170,1)"); }
+      else { lg.addColorStop(0, "rgba(214,140,60,1)"); lg.addColorStop(0.5, "rgba(245,180,90,1)"); lg.addColorStop(0.78, "rgba(255,236,190,1)"); } lg.addColorStop(0.9, "rgba(255,255,255,.95)"); lg.addColorStop(1, "rgba(255,255,255,0)");
       g.fillStyle = lg; g.fillRect(0, 0, 8, 64);
     }));
     const wellenGeo = merk(new THREE.CylinderGeometry(1, 1.06, 0.5, 72, 1, true)); wellenGeo.translate(0, 0.25, 0);
     const wirbelTex = tex(leinwand(64, 64, g => {
       g.clearRect(0, 0, 64, 64);
-      for (let i = -64; i < 128; i += 16) { g.strokeStyle = "rgba(255,226,170,.85)"; g.lineWidth = 6; g.beginPath(); g.moveTo(i, 64); g.lineTo(i + 40, 0); g.stroke(); g.strokeStyle = "rgba(255,255,255,.5)"; g.lineWidth = 2; g.beginPath(); g.moveTo(i + 6, 64); g.lineTo(i + 46, 0); g.stroke(); }
+      for (let i = -64; i < 128; i += 16) { g.strokeStyle = SPI ? "rgba(120,235,120,.85)" : "rgba(255,226,170,.85)"; g.lineWidth = 6; g.beginPath(); g.moveTo(i, 64); g.lineTo(i + 40, 0); g.stroke(); g.strokeStyle = "rgba(255,255,255,.5)"; g.lineWidth = 2; g.beginPath(); g.moveTo(i + 6, 64); g.lineTo(i + 46, 0); g.stroke(); }
     }));
     wirbelTex.wrapS = wirbelTex.wrapT = THREE.RepeatWrapping;
     const glanzTex = tex(leinwand(64, 64, g => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(0.35, "rgba(150,245,255,.75)"); r.addColorStop(1, "rgba(120,200,255,0)"); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }));
@@ -1126,7 +1136,7 @@
       tmp.subVectors(lp, von); tmp.y = 0; if (tmp.lengthSq() < 1e-4) tmp.set(0, 0, 1); tmp.normalize(); schubs.copy(tmp).multiplyScalar(6);
       B.wackeln = 0.16; B.fovKick(-4); sfx("fehler"); leon.gesicht("ups"); leon.spiele("ducken", { neu: true }); duckBis = 0.4; sprungT = -1;
       sterne(); B.staubWolke(lp.x, lp.z, 8, 1.6);
-      if (Math.random() < 0.6) { monster.spiele("kichern", { neu: true }); sag(monster, zufall(["Hihi! Erwischt!", "Kicher!", "Hihi! Sandig, was?"]), 1.3); monRuhe = 1.2; }
+      if (Math.random() < 0.6) { monster.spiele("kichern", { neu: true }); sag(monster, zufall(["Hihi! Erwischt!", "Kicher!", SPI ? "Hihi! Grün steht dir!" : "Hihi! Sandig, was?"]), 1.3); monRuhe = 1.2; }
       setTimeout(() => { if (!B.zu && phase === "kampf") leon.gesicht("froh"); }, 900);
       if (herzen <= 0) verloren().catch(fehler);
       return true;
@@ -1167,14 +1177,34 @@
 
     // ---------- Gefahren: Sandbälle, Sandwellen, Wirbelstürme ----------
     const gefahren = [];
-    const ballMesh = () => { const m = new THREE.Mesh(B.ball.geometry, B.ball.material); m.castShadow = true; B.scene.add(m); return m; };
+    // Spinatklecks: weicher grüner Klumpen mit zwei Blättchen, hinterlässt einen lustigen Platsch-Fleck
+    const spinatMat = SPI ? merk(new THREE.MeshStandardMaterial({ color: farbe("#3fd062"), roughness: 0.45, emissive: farbe("#2fbf55"), emissiveIntensity: 0.25 })) : null;
+    const spinatBlattMat = SPI ? merk(new THREE.MeshStandardMaterial({ color: farbe("#9af27c"), roughness: 0.5, side: THREE.DoubleSide })) : null;
+    const spinatGeo = SPI ? merk(new THREE.IcosahedronGeometry(0.15, 2)) : null, blattGeo = SPI ? merk(new THREE.SphereGeometry(1, 10, 6)) : null;
+    if (SPI) { const p = spinatGeo.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.16 * Math.sin(x * 40) * Math.sin(y * 33 + z * 21); p.setXYZ(i, x * k, y * k, z * k); } spinatGeo.computeVertexNormals(); }
+    const klecksTex = SPI ? tex(leinwand(128, 128, g => {
+      g.fillStyle = "rgba(70,215,100,.9)"; g.beginPath();
+      for (let k = 0; k <= 24; k++) { const a = k / 24 * TAU, rr = 34 + (k % 2 ? 10 : 0) + Math.sin(k * 2.3) * 6; g.lineTo(64 + Math.cos(a) * rr, 64 + Math.sin(a) * rr); } g.fill();
+      [[18, 30, 8], [108, 40, 7], [100, 104, 9], [24, 98, 6], [64, 12, 6]].forEach(([x, y, r]) => { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); });
+      g.fillStyle = "rgba(220,255,180,.8)"; g.beginPath(); g.ellipse(52, 52, 14, 8, -0.5, 0, TAU); g.fill();
+    })) : null;
+    const ballMesh = () => {
+      if (!SPI) { const m = new THREE.Mesh(B.ball.geometry, B.ball.material); m.castShadow = true; B.scene.add(m); return m; }
+      const g = new THREE.Group(), k = new THREE.Mesh(spinatGeo, spinatMat); k.castShadow = true; g.add(k);
+      [-1, 1].forEach(s => { const b = new THREE.Mesh(blattGeo, spinatBlattMat); b.scale.set(0.05, 0.11, 0.015); b.position.set(s * 0.06, 0.17, 0); b.rotation.z = -s * 0.6; g.add(b); });
+      B.scene.add(g); return g;
+    };
+    function klecksMesh(x, y, z) {
+      const m = new THREE.Mesh(flachGeo, merk(new THREE.MeshBasicMaterial({ map: klecksTex, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2 })));
+      m.position.set(x, y + 0.04, z); m.rotation.y = Math.random() * TAU; m.scale.setScalar(1.4); m.renderOrder = 2; B.scene.add(m); return m;
+    }
     function ringMesh() { const m = new THREE.Mesh(flachGeo, merk(new THREE.MeshBasicMaterial({ map: ringTex, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2 }))); m.renderOrder = 2; B.scene.add(m); return m; }
-    function wellenMesh() { const m = new THREE.Mesh(wellenGeo, merk(new THREE.MeshStandardMaterial({ map: wellenTex, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 1, emissive: farbe("#ffb347"), emissiveIntensity: 0.45 }))); B.scene.add(m); return m; }
+    function wellenMesh() { const m = new THREE.Mesh(wellenGeo, merk(new THREE.MeshStandardMaterial({ map: wellenTex, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 1, emissive: farbe(SPI ? "#4fd365" : "#ffb347"), emissiveIntensity: 0.45 }))); B.scene.add(m); return m; }
     function wirbelMesh() {
       const g = new THREE.Group();
       [[0.16, 0.34, 0.55, 0.28], [0.34, 0.58, 0.6, 0.82], [0.58, 0.86, 0.62, 1.4]].forEach(([r0, r1, h, y], i) => {
         const tx = wirbelTex.clone(); tx.needsUpdate = true; merk(tx); tx.repeat.set(2 + i, 1);
-        const m = new THREE.Mesh(merk(new THREE.CylinderGeometry(r1, r0, h, 28, 1, true)), merk(new THREE.MeshStandardMaterial({ map: tx, color: farbe("#ffcf86"), transparent: true, opacity: 0.88, depthWrite: false, side: THREE.DoubleSide, roughness: 1, emissive: farbe("#ffcf7a"), emissiveIntensity: 0.3 })));
+        const m = new THREE.Mesh(merk(new THREE.CylinderGeometry(r1, r0, h, 28, 1, true)), merk(new THREE.MeshStandardMaterial({ map: tx, color: farbe(SPI ? "#9cf08a" : "#ffcf86"), transparent: true, opacity: 0.88, depthWrite: false, side: THREE.DoubleSide, roughness: 1, emissive: farbe(SPI ? "#6fe07a" : "#ffcf7a"), emissiveIntensity: 0.3 })));
         m.position.y = y; m.userData.tx = tx; m.userData.v = 7 - i * 1.5; g.add(m);
       });
       g.scale.setScalar(0.01); B.scene.add(g); return g;
@@ -1193,29 +1223,34 @@
           const mitte = start.clone().add(ziel).multiplyScalar(0.5); mitte.y = 3.3;
           Object.assign(gf, { art: "ball", t: 0, flug, ziel, kurve: new THREE.QuadraticBezierCurve3(start, mitte, ziel), ball: ballMesh(), ring: ringMesh() });
           gf.ring.position.set(ziel.x, ziel.y + 0.035, ziel.z);
-          hinweis("Achtung, Sandball! Lauf aus dem roten Kreis!", 2.4, "ball");
+          hinweis(SPI ? "Achtung, Spinatklecks! Lauf aus dem grünen Kreis!" : "Achtung, Sandball! Lauf aus dem roten Kreis!", 2.4, "ball");
         }
         if (gf.art === "ball") {
           const k = Math.min(1, gf.t / gf.flug);
           gf.kurve.getPoint(k, gf.ball.position); gf.ball.rotation.x += dt * 9; gf.ball.rotation.z += dt * 6;
           gf.ring.scale.setScalar(1.6 * (0.55 + 0.45 * k) * (1 + Math.sin(gf.t * 18) * 0.04)); gf.ring.material.opacity = 0.55 + 0.45 * k;
-          if (Math.random() < 0.5) B.staub.emit({ x: gf.ball.position.x, y: gf.ball.position.y, z: gf.ball.position.z, vx: 0, vy: -0.3, vz: 0, farbe: "#ffd889", groesse: 0.07, leben: 0.4, typ: 0 });
+          if (Math.random() < 0.5) B.staub.emit({ x: gf.ball.position.x, y: gf.ball.position.y, z: gf.ball.position.z, vx: 0, vy: -0.3, vz: 0, farbe: SPI ? "#8ff07a" : "#ffd889", groesse: 0.07, leben: 0.4, typ: 0 });
           if (k >= 1) {
             for (let j = 0; j < 3; j++) B.staubWolke(gf.ziel.x, gf.ziel.z, 6, 2);
+            if (SPI) {
+              for (let j = 0; j < 16; j++) { const a = Math.random() * TAU, v = 1 + Math.random() * 2; B.staub.emit({ x: gf.ziel.x, y: gf.ziel.y + 0.1, z: gf.ziel.z, vx: Math.cos(a) * v, vy: 1.5 + Math.random() * 2, vz: Math.sin(a) * v, farbe: zufall(["#4fd365", "#8ff07a", "#d4ffb8"]), groesse: 0.08, leben: 0.6, schwerkraft: 7, typ: 0 }); }
+              gefahren.push({ art: "klecks", t: 0, mesh: klecksMesh(gf.ziel.x, gf.ziel.y, gf.ziel.z) });
+            }
             B.wackeln = Math.max(B.wackeln, 0.035);
             if (Math.hypot(lp.x - gf.ziel.x, lp.z - gf.ziel.z) < 0.8 && sprungHoehe() < 0.5) getroffen(gf.ziel, "ball");
             weg(gf.ball); weg(gf.ring); gefahren.splice(i, 1);
           }
         }
+        if (gf.art === "klecks") { gf.mesh.material.opacity = 1 - glatt((gf.t - 1.2) / 1.3); if (gf.t > 2.5) { weg(gf.mesh); gefahren.splice(i, 1); } continue; }
         if (gf.art === "welleStart" && gf.t >= 0) {
           Object.assign(gf, { art: "welle", t: 0, pos: monster.position.clone().setY(0), tempo: 2.3 * sf(), mesh: wellenMesh(), traf: false });
           gf.mesh.position.copy(gf.pos); B.wackeln = Math.max(B.wackeln, 0.07); sfx("bauen_start");
-          hinweis("Sandwelle! Drück auf <b>Springen</b>!", 2.4, "welle");
+          hinweis((SPI ? "Spinatwelle!" : "Sandwelle!") + " Drück auf <b>Springen</b>!", 2.4, "welle");
         }
         if (gf.art === "welle") {
           const r = 0.8 + gf.tempo * gf.t;
           gf.mesh.scale.set(r, 1 + Math.sin(gf.t * 10) * 0.08, r); gf.mesh.material.opacity = 1 - glatt((r - 5.5) / 2);
-          for (let j = 0; j < 3; j++) { const a = Math.random() * TAU; B.staub.emit({ x: gf.pos.x + Math.cos(a) * r, y: 0.25, z: gf.pos.z + Math.sin(a) * r, vx: Math.cos(a) * 1.2, vy: 1.2, vz: Math.sin(a) * 1.2, farbe: zufall(["#ffe2a0", "#ffd27a", "#fff0cc"]), groesse: 0.07, wachsen: 0.8, leben: 0.4, schwerkraft: 3, typ: 0 }); }
+          for (let j = 0; j < 3; j++) { const a = Math.random() * TAU; B.staub.emit({ x: gf.pos.x + Math.cos(a) * r, y: 0.25, z: gf.pos.z + Math.sin(a) * r, vx: Math.cos(a) * 1.2, vy: 1.2, vz: Math.sin(a) * 1.2, farbe: zufall(SPI ? ["#b8f59a", "#7be08a", "#e6ffd0"] : ["#ffe2a0", "#ffd27a", "#fff0cc"]), groesse: 0.07, wachsen: 0.8, leben: 0.4, schwerkraft: 3, typ: 0 }); }
           const d = Math.hypot(lp.x - gf.pos.x, lp.z - gf.pos.z);
           if (!gf.traf && Math.abs(d - r) < 0.3 && sprungHoehe() < 0.3) { if (getroffen(gf.pos, "welle")) gf.traf = true; }
           if (r > 7.5) { weg(gf.mesh); gefahren.splice(i, 1); }
@@ -1224,7 +1259,7 @@
           const M = monster.position, d = tmp.subVectors(lp, M).setY(0).normalize();
           Object.assign(gf, { art: "wirbel", t: 0, pos: new THREE.Vector3(M.x + d.x * 1.3, 0, M.z + d.z * 1.3), leben: 5.5, tempo: 1.0 * sf(), mesh: wirbelMesh() });
           sfx("bauen_start");
-          hinweis("Wirbelsturm! Lauf weg oder mach eine <b>Rolle</b>!", 2.6, "wirbel");
+          hinweis((SPI ? "Blätterwirbel!" : "Wirbelsturm!") + " Lauf weg oder mach eine <b>Rolle</b>!", 2.6, "wirbel");
         }
         if (gf.art === "wirbel") {
           const zielR = tmp.subVectors(lp, gf.pos).setY(0); const dl = zielR.length();
@@ -1350,7 +1385,7 @@
       leon.spiele("stehen", { neu: true }); leon.gesicht("froh"); monster.spiele("sitzen"); monster.gesicht("frech");
       const FIG = window.LC_FIGUREN || {};
       const ende = $(".d3-ende");
-      ende.innerHTML = `<div class="name">Nochmal!</div><div class="ak-mama">${FIG.yagmur ? FIG.yagmur.svg : ""}<p><b>Mama Yagmur:</b> „${esc(TIPPS[letzteGefahr] || TIPPS.start)}“</p></div>` +
+      ende.innerHTML = `<div class="name">Nochmal!</div><div class="ak-mama">${FIG.yagmur ? FIG.yagmur.svg : ""}<p><b>Mama Yagmur:</b> „${esc(TX[letzteGefahr] || TX.start)}“</p></div>` +
         `<div class="ak-zwei"><button class="d3-knopf" type="button" data-w="nochmal">Nochmal!</button><button class="d3-knopf zweit" type="button" data-w="spaeter">Später</button></div>`;
       ende.classList.add("da"); sfx("oeffnen");
       const w = await new Promise(ok => ende.querySelectorAll("button").forEach(b => b.addEventListener("click", () => { sfx("tap"); ok(b.dataset.w); }, { once: true })));
@@ -1421,7 +1456,7 @@
     B.setzeUeberspringbar(false);
     monster.visible = true; leon.rotation.y = Math.PI;
     if (B.camera.aspect < 1) hinweis("Tipp: Dreh dein Handy quer!", 2.5);
-    titel("Sand-Kampf!<small>Kristall holen · rechnen · zaubern</small>", 1.8); sfx("konfetti");
+    titel((SPI ? "Spinat-Kampf!" : "Sand-Kampf!") + "<small>Kristall holen · rechnen · zaubern</small>", 1.8); sfx("konfetti");
     ov.classList.add("balken"); zeigeStand(); zeigeHerzen();
     await B.warteEcht(2.1);
     await countdown();
@@ -1534,8 +1569,9 @@
     dreheZu(B, monster, az - 0.55 * fs, 0.6); dreheZu(B, leon, az + 0.6 * fs, 0.6);
     const lohn = opts.belohnung ? opts.belohnung(o.bonusSumme) : null;
     const ende = $(".d3-ende");
-    ende.innerHTML = (opts.name ? `<div class="klein">Neuer Sandfreund:</div><div class="name">${esc(opts.name)}!</div><p>${esc(opts.name)} wohnt jetzt in deiner Stadt.</p>`
-      : `<div class="name">Entzaubert!</div><p>Das Sandmonster ist wieder fröhlich.</p>`) +
+    const SPF = opts.art === "spinat";
+    ende.innerHTML = (opts.name ? `<div class="klein">Neuer ${SPF ? "Spinatfreund" : "Sandfreund"}:</div><div class="name">${esc(opts.name)}!</div><p>${esc(opts.name)} wohnt jetzt in deiner Stadt.</p>`
+      : `<div class="name">Entzaubert!</div><p>Das ${SPF ? "Spinatmonster" : "Sandmonster"} ist wieder fröhlich.</p>`) +
       (lohn ? `<div class="d3-lohn"><span>🪙 +${fmt(lohn.muenzen || 0)}</span><span>🧱 +${fmt(lohn.steine || 0)}</span>${lohn.xp ? `<span>⭐ +${fmt(lohn.xp)} XP</span>` : ""}</div>` : "") +
       `<button class="d3-knopf" type="button">Super!</button>`;
     ende.classList.add("da"); sfx("levelup");

@@ -1198,7 +1198,9 @@
   // ======================================================================
   // Sandmonster
   // ======================================================================
-  const SAND = { hell: "#ffcf6b", mitte: "#f5b942", schatten: "#e09a2b", glanz: "#ffe7a3", auge: "#2b2550", koerperOben: "#ffc54f", koerperMitte: "#f3a72e", koerperUnten: "#e0891c" };
+  const SAND = { hell: "#ffcf6b", mitte: "#f5b942", schatten: "#e09a2b", glanz: "#ffe7a3", auge: "#2b2550", koerperOben: "#ffc54f", koerperMitte: "#f3a72e", koerperUnten: "#e0891c", glut: "#ff9a1a", rand: "#ffb257" };
+  // Spinatmonster: frisches Blattgrün (hell und saftig, kein Oliv/Braun)
+  const SPINAT = { hell: "#8ff07a", mitte: "#4fd365", schatten: "#2fae52", glanz: "#d4ffb8", auge: "#2b2550", koerperOben: "#7ff06a", koerperMitte: "#3fcf5c", koerperUnten: "#22b357", glut: "#5cff7a", rand: "#c8ff8a" };
 
   function gesichtMonster(g, w, h, aus) {
     // Mund und Bäckchen (unterhalb der 3D-Augen)
@@ -1230,7 +1232,8 @@
     const THREE = window.THREE; opts = opts || {};
     const W = werkzeug(THREE, opts.srgb !== false);
     const { std, mesh, kugel, merk } = W;
-    const root = new THREE.Group(); root.name = "Sandmonster";
+    const spinat = opts.art === "spinat", F = spinat ? SPINAT : SAND;
+    const root = new THREE.Group(); root.name = spinat ? "Spinatmonster" : "Sandmonster";
 
     // Sand-Körnung als Textur
     const kcv = leinwand(256, 256), kg = kcv.getContext("2d");
@@ -1240,8 +1243,8 @@
 
     const R = 0.5;
     // sandig-weiche Oberfläche: Körnung als Farbe und Relief, warmer Schimmer an den Rändern (wie Licht, das durch Sand scheint)
-    const mKoerper = mitRand(std("#ffffff", { map: kTex, bumpMap: kTex, bumpScale: 0.022, vertexColors: true, roughness: 0.92, emissive: W.farbe("#ff9a1a"), emissiveIntensity: 0.06 }), W.farbe("#ffb257"), 0.36);
-    const mHand = mitRand(std(SAND.koerperMitte, { map: kTex, bumpMap: kTex, bumpScale: 0.022, roughness: 0.9, emissive: W.farbe("#ff9a1a"), emissiveIntensity: 0.06 }), W.farbe("#ffb257"), 0.32);
+    const mKoerper = mitRand(std("#ffffff", { map: kTex, bumpMap: kTex, bumpScale: 0.022, vertexColors: true, roughness: 0.92, emissive: W.farbe(F.glut), emissiveIntensity: 0.06 }), W.farbe(F.rand), 0.36);
+    const mHand = mitRand(std(F.koerperMitte, { map: kTex, bumpMap: kTex, bumpScale: 0.022, roughness: 0.9, emissive: W.farbe(F.glut), emissiveIntensity: 0.06 }), W.farbe(F.rand), 0.32);
     const mHuegel = std("#ffffff", { map: kTex, vertexColors: true, roughness: 1 });
 
     const sprung = new THREE.Group(); root.add(sprung);        // für Auftauchen/Hüpfen
@@ -1251,7 +1254,7 @@
     const kGeo = merk(new THREE.SphereGeometry(R, 40, 30));
     {
       const p = kGeo.attributes.position, c = new Float32Array(p.count * 3);
-      const ch = W.farbe(SAND.koerperOben), cm = W.farbe(SAND.koerperMitte), cs = W.farbe(SAND.koerperUnten), tmp = new THREE.Color();
+      const ch = W.farbe(F.koerperOben), cm = W.farbe(F.koerperMitte), cs = W.farbe(F.koerperUnten), tmp = new THREE.Color();
       for (let i = 0; i < p.count; i++) {
         let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
         const vorn = z > R * 0.35 && y > -R * 0.5 ? 0 : 1; // Gesicht glatt lassen
@@ -1265,7 +1268,26 @@
     }
     const bauch = mesh(kGeo, mKoerper); bauch.scale.set(1.04, 0.94, 0.94); koerper.add(bauch);
     // Klümpchen oben (wie im 2D-Spiel)
-    [[-0.2, 0.39, 0.0, 0.15], [0.02, 0.45, -0.03, 0.17], [0.23, 0.38, 0.0, 0.14]].forEach(([x, y, z, r]) => koerper.add(mesh(kugel(r, 16, 12), mHand, x, y, z)));
+    if (!spinat) [[-0.2, 0.39, 0.0, 0.15], [0.02, 0.45, -0.03, 0.17], [0.23, 0.38, 0.0, 0.14]].forEach(([x, y, z, r]) => koerper.add(mesh(kugel(r, 16, 12), mHand, x, y, z)));
+    else {
+      // Spinatblätter: oben ein lustiger Blätterschopf, rundherum eine Blätterkrause
+      const mBlatt = std(F.hell, { roughness: 0.55, side: THREE.DoubleSide, emissive: W.farbe(F.glut), emissiveIntensity: 0.05 });
+      const mAder = std(F.glanz, { roughness: 0.6 });
+      const bGeo = merk(new THREE.SphereGeometry(1, 14, 10)), aGeo = merk(new THREE.CylinderGeometry(0.006, 0.01, 1, 5));
+      const blatt = (laenge, breite, x, y, z, rx, ry, rz, mat) => {
+        const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.set(rx, ry, rz, "YXZ"); koerper.add(g);
+        const b = mesh(bGeo, mat || mBlatt, 0, laenge * 0.5, 0); b.scale.set(breite, laenge * 0.5, breite * 0.22); g.add(b);
+        const a = mesh(aGeo, mAder, 0, laenge * 0.48, breite * 0.2); a.scale.set(1, laenge * 0.9, 1); g.add(a);
+        return g;
+      };
+      const schopf = [];
+      [[-0.5, 0.15, 0.2], [-0.18, 0.21, 0.05], [0.12, 0.23, -0.05], [0.45, 0.17, 0.15], [0, 0.18, -0.35]].forEach(([w, l, z], i) =>
+        schopf.push(blatt(l, 0.075, w * 0.3, 0.4, z * 0.3, -0.15 + z, 0, -w * 1.5, i % 2 ? null : mHand)));
+      root.blattSchopf = schopf;
+      for (let i = 0; i < 10; i++) { const w = i / 10 * TAU + 0.3; if (Math.cos(w) > 0.55) continue; // vorne (Gesicht) frei lassen
+        const x = Math.sin(w) * R * 0.86, z = Math.cos(w) * R * 0.86;
+        blatt(0.17, 0.07, x, -0.08 + (i % 2) * 0.12, z, 1.1, w, 0, i % 2 ? mHand : null); }
+    }
     // Füßchen
     [-1, 1].forEach(s => { const f = mesh(kugel(0.11, 14, 10), mHand, s * 0.2, -R * 0.84, 0.2); f.scale.set(1.1, 0.6, 1.2); koerper.add(f); });
 
@@ -1287,7 +1309,7 @@
       const lid = mesh(merk(new THREE.SphereGeometry(0.198, 20, 10, 0, TAU, 0, Math.PI / 2)), mHand); lid.scale.set(1.0, 1.1, 0.9); lid.rotation.x = 0.5; lid.rotation.z = s * -0.3; ap.add(lid);
       lid.visible = false;
       // hochgezogene Augenbraue
-      const braue = mesh(kugel(1, 12, 8), std(SAND.schatten, { roughness: 0.8 }), 0.01, 0.235, 0.11); braue.scale.set(0.11, 0.03, 0.04); braue.rotation.z = -s * 0.28; braue.visible = false; a.add(braue);
+      const braue = mesh(kugel(1, 12, 8), std(F.schatten, { roughness: 0.8 }), 0.01, 0.235, 0.11); braue.scale.set(0.11, 0.03, 0.04); braue.rotation.z = -s * 0.28; braue.visible = false; a.add(braue);
       augen.push({ a, ap, iris, lid, braue, s });
     });
     // Mund/Bäckchen als Textur
@@ -1392,7 +1414,7 @@
       for (let i = 0; i < n; i++) {
         const a = Math.random() * TAU, v = (0.6 + Math.random()) * staerke;
         sand.emit({ x: Math.cos(a) * 0.5, y: 0.08, z: Math.sin(a) * 0.5, vx: Math.cos(a) * v * 0.8, vy: 1.2 + Math.random() * 2.2 * staerke, vz: Math.sin(a) * v * 0.8,
-          farbe: [SAND.hell, SAND.mitte, SAND.glanz][i % 3], groesse: 0.05 + Math.random() * 0.06, leben: 0.7 + Math.random() * 0.5, schwerkraft: 7, typ: 0 });
+          farbe: [F.hell, F.mitte, F.glanz][i % 3], groesse: 0.05 + Math.random() * 0.06, leben: 0.7 + Math.random() * 0.5, schwerkraft: 7, typ: 0 });
       }
     }
     function glitzerExplosion(n, farben, staerke) {
@@ -1505,11 +1527,12 @@
       const a = root.anim; a.t += dt * a.tempo;
       P[a.name](a.t);
       MUEB.anwenden(dt);
+      if (root.blattSchopf) root.blattSchopf.forEach((b, i) => { if (b.userData.rz === undefined) b.userData.rz = b.rotation.z; b.rotation.z = b.userData.rz + Math.sin(T * 3.1 + i * 1.7) * 0.12; });
       // bei Bewegung rieselt feiner Sand vom Körper
       if (a.name !== "sitzen" && root.visible && Math.random() < dt * 9) {
         const w = Math.random() * TAU, h = 0.2 + Math.random() * 0.5;
         sand.emit({ x: Math.cos(w) * R * 0.95, y: koerper.position.y + sprung.position.y + h - 0.35, z: Math.sin(w) * R * 0.85, vx: Math.cos(w) * 0.2, vy: -0.1, vz: Math.sin(w) * 0.2,
-          farbe: [SAND.hell, SAND.mitte, SAND.glanz][Math.floor(Math.random() * 3)], groesse: 0.025 + Math.random() * 0.025, leben: 0.6 + Math.random() * 0.4, schwerkraft: 4, typ: 0 });
+          farbe: [F.hell, F.mitte, F.glanz][Math.floor(Math.random() * 3)], groesse: 0.025 + Math.random() * 0.025, leben: 0.6 + Math.random() * 0.4, schwerkraft: 4, typ: 0 });
       }
       // Entzaubern: Effekte zeitgesteuert
       if (entzT >= 0) {
@@ -1542,7 +1565,7 @@
       });
       // Farbe: verzaubert etwas matter, entzaubert strahlend hell
       const ziel = verz ? 0.9 : 1.0; helligkeit += ((verz ? 0 : 1) - helligkeit) * Math.min(1, dt * 3);
-      mKoerper.color.setScalar(mix(ziel, 1.0, helligkeit)); mHand.color.copy(W.farbe(SAND.koerperMitte)).multiplyScalar(mix(0.9, 1.04, helligkeit));
+      mKoerper.color.setScalar(mix(ziel, 1.0, helligkeit)); mHand.color.copy(W.farbe(F.koerperMitte)).multiplyScalar(mix(0.9, 1.04, helligkeit));
       // Blinzeln
       blinzT -= dt; if (blinzT <= 0) { zu = 0.14; blinzT = 1.6 + Math.random() * 3; }
       if (zu > 0) zu -= dt;

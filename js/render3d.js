@@ -52,6 +52,12 @@
   let renderer = null, scene = null, camera = null, cv3 = null, cv2 = null, ctx2 = null;
   let fx = null, lagunenMesh = null, schaumMesh = null;   // fx: LC_EFFEKTE (Bloom, Himmel, Wasser, Partikel …), falls geladen
   let W = innerWidth, H = innerHeight, DPR = 1, PR = null, prFest = false;
+  // ---------- MASSSTAB ----------
+  // 1 Welt-Einheit = 1 Feld = 12,5 m, also METER = 0,08 Einheiten. Daran hängt alles, was platziert oder skaliert wird:
+  //   Autos 4,5 m lang / 1,5 m hoch (0,36 / 0,12), Lambo 4,5 m lang / 1,15 m hoch, Etage 3 m (0,24), Tür 2,1 m (0,17),
+  //   Leon (10 Jahre) 1,40 m, Erwachsene 1,75 m, Kinder 1,25 m, Sandmonster 1,65 m, Hoverboard 1,1 m.
+  // FS: Faktor für alles, was früher an der alten (zu großen) 0,72-Leon-Figur hing; VS: Lauftempo-Faktor.
+  const METER = 0.08, LEON_H = 1.40 * METER, FS = LEON_H / 0.72, VS = 0.3;
   let N = 10, frame = 0, tJetzt = 0, tAlt = 0, dtF = 0.016;
   let nacht = 0, gold = 0, licht = null, hemi = null;
   let schattenNeu = true, letzterSchatten = 0;
@@ -195,6 +201,7 @@
         "#endif"].join("\n"));
     };
     m.customProgramCacheKey = () => "lcfass" + du + "_" + dv;
+    m.userData.fass = [du, dv];   // für die Ultra-Fassadentiefe (Lisenen und Gesimse auf den Zellgrenzen)
     nachtMats.push(m);
     return m;
   }
@@ -206,7 +213,7 @@
     let m = glasCache.get(k);
     if (!m) {
       m = fassade(std({ map: T.glas, color: lin(hex), metalness: 0.55, roughness: 0.12, envMapIntensity: 1.35, emissiveMap: T.licht, emissive: lin("#ffd27a"), emissiveIntensity: 0 }), gross ? 0.9 : 2.2, gross ? 1.1 : 2.4);
-      m.userData.nachtStark = 1.15; glasCache.set(k, m);
+      m.userData.nachtStark = 1.15; m.userData.glas = true; glasCache.set(k, m);
     }
     return m;
   }
@@ -339,7 +346,12 @@
       if (!mat) return;
       if (mat.userData.vc && !c && !g.attributes.color) { c = vcFarbe(mat.userData.vc); mat = M.vc; }   // schlichte Farben -> ein Material
       let s = this.slots.get(mat); if (!s) this.slots.set(mat, s = []); s.push({ g, start, count, c }); }
-    box(mat, w, h, d, x, y0, z, ry, hex) { this.top = Math.max(this.top, y0 + h); return this.geo(mat, G.box, mx(x, y0 + h / 2, z, w, h, d, 0, ry || 0), hex); }
+    box(mat, w, h, d, x, y0, z, ry, hex) {
+      this.top = Math.max(this.top, y0 + h);
+      this.geo(mat, G.box, mx(x, y0 + h / 2, z, w, h, d, 0, ry || 0), hex);
+      if (this.ultra && !ry && mat.userData.fass && h > 0.12 && w > 0.15 && d > 0.15) tiefe(this, mat, w, h, d, x, y0, z);
+      return this;
+    }
     zyl(mat, r, h, x, y0, z, seg, rt, hex, offen) { this.top = Math.max(this.top, y0 + h); return this.geo(mat, zylG(seg || 12, rt === undefined ? 1 : rt, offen), mx(x, y0 + h / 2, z, r, h, r), hex); }
     kegel(mat, r, h, x, y0, z, seg, ry, hex) { this.top = Math.max(this.top, y0 + h); return this.geo(mat, kegelG(seg || 8), mx(x, y0 + h / 2, z, r, h, r, 0, ry || 0), hex); }
     kugel(mat, r, x, y, z, sy, hex) { this.top = Math.max(this.top, y + r * (sy || 1)); return this.geo(mat, G.kugel, mx(x, y, z, r, r * (sy || 1), r), hex); }
@@ -515,9 +527,20 @@
     for (let y = y0; y <= y1 + 1e-6; y += dy) for (let q = 0; q < n; q++) {
       const off = (n === 1 ? 0 : (q / (n - 1) - 0.5) * w * 0.55), bw = w * (n === 1 ? 0.5 : 0.3);
       k.box(M.weiss, bw, 0.014, 0.07, cx + off, y, cz + w / 2 + 0.035);
-      k.box(farbeR, bw, 0.045, 0.01, cx + off, y + 0.014, cz + w / 2 + 0.067);
       k.box(M.weiss, 0.07, 0.014, bw, cx + w / 2 + 0.035, y, cz + off);
-      k.box(farbeR, 0.01, 0.045, bw, cx + w / 2 + 0.067, y + 0.014, cz + off);
+      if (k.ultra) {   // Ultra: echtes Geländer aus Handlauf und Stäben statt einer vollen Brüstung
+        const n2 = Math.max(3, Math.round(bw / 0.028));
+        k.box(farbeR, bw, 0.008, 0.012, cx + off, y + 0.052, cz + w / 2 + 0.067);
+        k.box(farbeR, 0.012, 0.008, bw, cx + w / 2 + 0.067, y + 0.052, cz + off);
+        for (let i = 0; i <= n2; i++) {
+          const o = (i / n2 - 0.5) * (bw - 0.008);
+          k.box(farbeR, 0.005, 0.04, 0.005, cx + off + o, y + 0.014, cz + w / 2 + 0.067);
+          k.box(farbeR, 0.005, 0.04, 0.005, cx + w / 2 + 0.067, y + 0.014, cz + off + o);
+        }
+      } else {
+        k.box(farbeR, bw, 0.045, 0.01, cx + off, y + 0.014, cz + w / 2 + 0.067);
+        k.box(farbeR, 0.01, 0.045, bw, cx + w / 2 + 0.067, y + 0.014, cz + off);
+      }
     }
   }
   // gestreifte Markise (Farben als Vertex-Farben im Sammelmaterial)
@@ -528,6 +551,46 @@
       k.geo(M.vc, G.box, mx(x + o * c + sn * t * 0.45, y - t * 0.18, z - o * sn + c * t * 0.45, b / n + 0.002, 0.012, t, 0.38, ry, 0, "YXZ"), i % 2 ? f2 : f1);
     }
     for (let i = 0; i < n; i++) { const o = (i + 0.5) / n * b - b / 2; k.geo(M.vc, G.box, mx(x + o * c + sn * t * 0.9, y - t * 0.38, z - o * sn + c * t * 0.9, b / n + 0.002, 0.03, 0.008, 0, ry), i % 2 ? f2 : f1); }
+  }
+  // ---------- Ultra: Fassaden mit echter Tiefe ----------
+  // Lisenen (senkrecht) und Gesimse (waagerecht) genau auf den Zellgrenzen der Fenster-Textur (die ist an Welt-Koordinaten
+  // ausgerichtet) -> die Fenster wirken eingelassen. Alles im Sammelmaterial (Vertex-Farben), also ohne zusätzliche Draw Calls.
+  function tiefe(k, mat, w, h, d, x, y0, z) {
+    const du = mat.userData.fass[0], dv = mat.userData.fass[1], cw = 1 / (du * 4), rh = 1 / (dv * 4);
+    const wx = k.welt[0], wz = k.welt[1], gl = !!mat.userData.glas;
+    const fin = gl ? "#ffe9a8" : "#ffffff", ges = gl ? "#ffffff" : "#fff6e6", tf = gl ? 0.016 : 0.02, bf = Math.min(gl ? 0.01 : 0.016, cw * 0.16);
+    // Lisenen auf allen vier Seiten
+    for (let ax = 0; ax < 2; ax++) {
+      const lo = ax ? z - d / 2 : x - w / 2, hi = ax ? z + d / 2 : x + w / 2, off = ax ? wz : wx;
+      for (let n = Math.ceil((lo + off) / cw + 0.2); n * cw - off < hi - cw * 0.2; n++) {
+        const p = n * cw - off;
+        for (let s = -1; s <= 1; s += 2) {
+          if (ax) k.geo(M.vc, G.box, mx(x + s * (w / 2 + tf / 2), y0 + h / 2, p, tf, h, bf), fin);
+          else k.geo(M.vc, G.box, mx(p, y0 + h / 2, z + s * (d / 2 + tf / 2), bf, h, tf), fin);
+        }
+      }
+    }
+    // Gesimse: ein umlaufender Rahmen je Fensterreihe
+    for (let n = Math.ceil(y0 / rh + 0.3); n * rh < y0 + h - rh * 0.3; n++) k.geo(M.vc, G.box, mx(x, n * rh, z, w + tf * 1.6, 0.009, d + tf * 1.6), ges);
+  }
+  // Ultra: Dachgarten mit Hecken-Rand, Pool, Liegen, Sonnenschirm und kleiner Palme
+  function dachgarten(k, cx, cz, bw, bd, y, o) {
+    o = o || {};
+    const hk = "#4fd16a", rand = 0.022;
+    // Hecken an den Rändern (o.hinten: nur hinten, damit vorne das Leuchtschild frei bleibt)
+    if (!o.hinten) {
+      k.geo(M.vc, G.box, mx(cx, y + 0.016, cz + bd / 2 - rand, bw - 0.02, 0.032, 0.024), hk);
+      k.geo(M.vc, G.box, mx(cx + bw / 2 - rand, y + 0.016, cz, 0.024, 0.032, bd - 0.02), hk);
+    }
+    k.geo(M.vc, G.box, mx(cx, y + 0.016, cz - bd / 2 + rand, bw - 0.02, 0.032, 0.024), hk);
+    k.geo(M.vc, G.box, mx(cx - bw / 2 + rand, y + 0.016, cz, 0.024, 0.032, bd - 0.02), hk);
+    const bl = ["#ff7fb0", "#ffd84a", "#ffffff", "#c98bff"], bz = o.hinten ? cz - bd / 2 + rand : cz + bd / 2 - rand;
+    for (let i = 0; i < 6; i++) { const t = (i + 0.5) / 6 - 0.5; k.geo(M.vc, G.kugelK, mx(cx + t * (bw - 0.06), y + 0.036, bz, 0.012, 0.01, 0.012), bl[i % 4]); }
+    if (o.pool) { const [px, pz, pb, pt] = o.pool; k.box(M.weiss, pb + 0.03, 0.022, pt + 0.03, px, y, pz); k.box(M.wasser, pb, 0.024, pt, px, y + 0.001, pz); }
+    (o.liegen || []).forEach(([lx, lz, r]) => { k.geo(M.vc, G.box, mx(lx, y + 0.012, lz, 0.035, 0.01, 0.08, 0, r || 0), "#ffffff"); k.geo(M.vc, G.box, mx(lx - Math.sin(r || 0) * 0.04, y + 0.024, lz - Math.cos(r || 0) * 0.04, 0.035, 0.01, 0.03, 0.7, r || 0, 0, "YXZ"), "#16b5b0"); });
+    if (o.schirm) { const [sx, sz, f] = o.schirm; k.geo(M.vc, zylG(5), mx(sx, y + 0.05, sz, 0.004, 0.1, 0.004), "#ffffff"); k.geo(M.vc, kegelG(8), mx(sx, y + 0.12, sz, 0.07, 0.035, 0.07), f || "#ff5d8f"); }
+    (o.palmen || []).forEach(([px, pz, s]) => { k.geo(M.vc, G.box, mx(px, y + 0.02, pz, 0.06, 0.04, 0.06), "#ffffff"); k.palme(px, pz, s, y + 0.04); });
+    k.top = Math.max(k.top, y + 0.14);
   }
   const B = {};
   B.haus = (k, def, lvl) => {
@@ -554,6 +617,7 @@
     if (lvl >= 4) { k.box(M.wand, w * 0.62, 0.3, w * 0.62, x0 - 0.05, top, x0 - 0.05); k.box(dach, w * 0.66, 0.04, w * 0.66, x0 - 0.05, top + 0.3, x0 - 0.05); }
     k.box(M.weiss, 0.2, 0.03, 0.16, x0 + 0.16, top, x0 + 0.16); k.box(M.wasser, 0.17, 0.032, 0.13, x0 + 0.16, top + 0.001, x0 + 0.16);
     k.zyl(M.weiss, 0.006, 0.12, x0 + 0.2, top, x0 - 0.18, 5); k.kegel(farbe("#ff5d8f"), 0.09, 0.05, x0 + 0.2, top + 0.12, x0 - 0.18, 8);
+    if (k.ultra) dachgarten(k, x0, x0, w + 0.06, w + 0.06, top - 0.0, { liegen: [[x0 + 0.165, x0 - 0.03, 0], [x0 + 0.245, x0 - 0.03, 0]], palmen: [[x0 - 0.24, x0 + 0.22, 0.3]], schirm: lvl === 3 ? [x0 - 0.2, x0 - 0.2, "#16b5b0"] : null });
     k.box(M.tuerkis, 0.14, 0.18, 0.02, x0, 0.05, x0 + w / 2 + 0.005);
     markise(k, x0, 0.27, x0 + w / 2 + 0.01, 0.26, 0.12, 0, "#16b5b0", "#ffffff");
     balkone(k, x0, x0, w, 0.3 + 0.05 + 0.24 * 0.5, hh - 0.12, 0.24, farbe(lvl === 5 ? "#ffc531" : "#16b5b0"), 2);
@@ -613,6 +677,7 @@
     const top = 0.07 + hoch;
     schild(k, def.name, def.markise || "#ff5d5d", x0 + 0.26, top + 0.01, z0 + 0.26, 0.5, PI / 4);
     dachDing(k, def, top);
+    if (k.ultra) dachgarten(k, x0, z0, w + 0.04, d + 0.04, top, { hinten: true, pool: [x0 + 0.2, z0 - 0.17, 0.16, 0.11], liegen: [[x0 - 0.04, z0 - 0.21, PI / 2]] });
     if (lvl >= 3) { k.zyl(M.weiss, 0.005, 0.1, x0 - 0.22, top, z0 - 0.2, 5); k.kegel(farbe(def.markise || "#ff5d5d"), 0.08, 0.04, x0 - 0.22, top + 0.1, z0 - 0.2, 8); }
     if (lvl >= 4) { k.box(M.sockel, 0.12, 0.06, 0.1, x0 - 0.2, top, z0 + 0.15); k.palme(0.38, -0.34, 0.45, 0.04); }
     if (lvl >= 5) { k.box(M.gold, w + 0.06, 0.025, d + 0.06, x0, 0.04 + hoch - 0.01, z0); krone(k, k.top + 0.02, 1); }
@@ -626,7 +691,14 @@
     if ((def.hoehe || 2.4) > 3) {
       const teile = [[0.62, 0.5], [0.5, 0.3], [0.36, 0.14]];
       let y = 0.18;
-      teile.forEach(([b, f], i) => { k.box(gm, b, H * f, b, x0, y, x0); y += H * f; k.box(i === 2 || lvl < 3 ? M.weiss : M.goldHell, b + 0.03, 0.03, b + 0.03, x0, y, x0); y += 0.03; });
+      teile.forEach(([b, f], i) => {
+        k.box(gm, b, H * f, b, x0, y, x0); y += H * f; k.box(i === 2 || lvl < 3 ? M.weiss : M.goldHell, b + 0.03, 0.03, b + 0.03, x0, y, x0); y += 0.03;
+        if (k.ultra && i < 2) {   // Ultra: grüne Terrassen-Gärten auf den Rücksprüngen
+          const b2 = teile[i + 1][0], tw = (b - b2) / 2, m = (b + b2) / 4;
+          for (const [sx, sz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) k.geo(M.vc, G.box, mx(x0 + sx * m, y + 0.015, x0 + sz * m, sx ? tw - 0.014 : b - 0.02, 0.03, sz ? tw - 0.014 : b - 0.02), "#4fd16a");
+          k.palme(x0 + m, x0 + m, 0.2, y + 0.03); k.palme(x0 - m, x0 + m, 0.18, y + 0.03); k.palme(x0 + m, x0 - m, 0.18, y + 0.03);
+        }
+      });
       k.zyl(M.goldHell, 0.03, 0.08, x0, y, x0, 8, 0.6); k.kegel(M.gold, 0.02, 0.3 + lvl * 0.04, x0, y + 0.08, x0, 6);
       k.funkel.push([x0, y + 0.4 + lvl * 0.04, x0]);
       if (lvl >= 5) krone(k, y - 0.03, 1.4);
@@ -640,6 +712,7 @@
       k.box(gm, 0.4, 0.16, 0.4, x0 - 0.04, y + 0.04, x0 - 0.04);
       if (lvl >= 3) { k.zyl(M.weiss, 0.12, 0.02, x0 + 0.14, y + 0.04, x0 + 0.14, 16); k.zyl(farbe("#ffd166"), 0.08, 0.022, x0 + 0.14, y + 0.04, x0 + 0.14, 16); }
       k.zyl(M.weiss, 0.008, 0.25, x0 - 0.1, y + 0.2, x0 - 0.1, 5);
+      if (k.ultra) dachgarten(k, x0 - 0.04, x0 - 0.04, 0.4, 0.4, y + 0.2, { pool: [x0 + 0.03, x0 - 0.13, 0.12, 0.1], liegen: [[x0 + 0.06, x0 + 0.06, 0]], palmen: [[x0 - 0.16, x0 + 0.06, 0.26]] });
       if (lvl >= 5) krone(k, y + 0.2, 1.3);
     }
   };
@@ -730,6 +803,7 @@
     k.box(M.goldHell, 0.3, 0.02, 0.12, 0.1, 0.2, 0.39);
     markise(k, -0.25, 0.17, 0.36, 0.22, 0.1, 0, "#ff7fb0", "#ffffff"); markise(k, 0.41, 0.17, -0.2, 0.22, 0.1, PI / 2, "#ffd166", "#ffffff");
     schild(k, def.name, "#16b5b0", 0.26, 0.065 + hoch, 0.26, 0.46, PI / 4);
+    if (k.ultra) dachgarten(k, -0.02, -0.04, 0.9, 0.82, 0.065 + hoch, { hinten: true, pool: [0.3, -0.22, 0.13, 0.24], liegen: [[0.29, 0.0, 0], [0.35, 0.0, 0]], palmen: [[-0.33, 0.27, 0.3]], schirm: [0.02, 0.25, "#ffd166"] });
     k.palme(-0.4, 0.4, 0.42, 0.03); k.palme(0.4, -0.42, 0.42, 0.03);
     if (lvl >= 5) krone(k, y + 0.17, 1.1);
   };
@@ -773,9 +847,9 @@
   // ---------- Gebäude verwalten ----------
   const geb = new Map();   // "x,y" -> Datensatz
   let stadtGruppe = null, funkelPunkte = [], rauchPunkte = [];
-  function modellBauen(def, lvl) {
+  function modellBauen(def, lvl, fx0, fy0) {
     const k = new Kit(), f = B[def.look] || B.haus;
-    k.schilder = [];
+    k.schilder = []; k.ultra = UQ.an; k.welt = [(fx0 || 0) + 0.5, (fy0 || 0) + 0.5];
     try { f(k, def, Math.max(1, Math.min(5, lvl))); } catch (e) { console.warn("LeonCity 3D:", def.look, e); }
     const g = k.bauen(true);
     return { g, top: Math.max(0.2, k.top), funkel: k.funkel, rauch: k.rauch, schilder: k.schilder };
@@ -784,7 +858,7 @@
     const halter = new THREE.Group();
     halter.position.set(x + 0.5, 0, y + 0.5);
     halter.userData.feld = { x, y };
-    const m = modellBauen(def, lvl);
+    const m = modellBauen(def, lvl, x, y);
     halter.add(m.g);
     const rec = { halter, modell: m.g, top: m.top, funkel: m.funkel, rauch: m.rauch, schilder: m.schilder, bau, lvl, start: 0.05, pop: undefined, defId: def.id };
     AT.neu = true;
@@ -806,7 +880,7 @@
   function zeichneGebaeude(g, def, x, y, t, fortschritt) {
     if (!scene) return alt.zeichneGebaeude(g, def, x, y, t, fortschritt);
     const k = fortschritt == null ? 1 : fortschritt, bau = k < 1, lvl = (g && g.lvl) || 1;
-    const id = x + "," + y, sig = def.id + "|" + lvl + "|" + (bau ? "b" : "f");
+    const id = x + "," + y, sig = def.id + "|" + lvl + "|" + (bau ? "b" : "f") + (UQ.an ? "u" : "");
     let rec = geb.get(id);
     if (!rec || rec.sig !== sig) {
       if (rec) entsorgen(rec);
@@ -1043,6 +1117,7 @@
       }
     } catch (e) { f = null; }
     if (!f) f = baueLeonSelbst();
+    f.g.scale.setScalar(FS);   // Figur ist intern 0,72 hoch -> 1,40 m
     f.g.traverse(o => { if (o.isMesh) o.castShadow = true; });
     leon.teile = f; leon.obj = f.g; scene.add(f.g);
   }
@@ -1650,16 +1725,20 @@
     }
     g = k.nurGeo(); autoGeoCache.set(k0, g); return g;
   }
+  let verkehrIM = null;
   function verkehrBauen() {
     const farben = ["#ff5d5d", "#ffffff", "#ffd166", "#5fa8d3", "#16b5b0", "#ff9ec4", "#ffffff", "#7be08a"];
     const autos = [], L = -1.1 - BR_Z;
-    for (let i = 0; i < 18; i++) autos.push({ bahn: i % 4, v: 0.7 + (i % 5) * 0.12, o: i * 1.7, c: new THREE.Color(farben[i % farben.length]).convertSRGBToLinear() });
+    // 18 Autos auf den Brücken, auf Ultra 36 (die zweite Hälfte fährt versetzt dazwischen)
+    for (let i = 0; i < 36; i++) autos.push({ bahn: i % 4, v: 0.7 + (i % 5) * 0.12, o: i < 18 ? i * 1.7 : (i - 18) * 1.7 + 0.85, c: new THREE.Color(farben[(i + (i >= 18 ? 3 : 0)) % farben.length]).convertSRGBToLinear() });
     const im = new THREE.InstancedMesh(autoGeo("#ffffff"), std({ vertexColors: true, roughness: 0.22, metalness: 0.35, envMapIntensity: 1.1 }), autos.length);   // eigenes Material: instanceColor
     autos.forEach((a, i) => im.setColorAt(i, a.c)); im.instanceColor.needsUpdate = true;
+    im.count = 18; verkehrIM = im;
     scene.add(im);
     const m4 = new THREE.Matrix4();
     ups.push((dt, t) => {
       autos.forEach((a, i) => {
+        if (i >= im.count) return;
         const s = ((t * a.v + a.o) % (L + 1.5)) - 0.5, rueck = a.bahn % 2;
         let x, z, r;
         if (a.bahn < 2) { x = 4.5 + (rueck ? 0.17 : -0.17); z = rueck ? -1.2 - L + s : -1.2 - s; r = rueck ? -PI / 2 : PI / 2; }
@@ -1705,7 +1784,7 @@
   let lamboRing = null;
   function inselLeben(extras, dt, t) {
     const autos = extras.autos || [];
-    while (autoPool.length < autos.length) { const m = new THREE.Mesh(autoGeo("#ffffff"), M.vcGlanz); m.castShadow = false; scene.add(m); autoPool.push({ m, key: "", x: 0, z: 0, r: 0 }); }
+    while (autoPool.length < autos.length) { const m = new THREE.Mesh(autoGeo("#ffffff"), M.vcGlanz); m.castShadow = UQ.an; scene.add(m); autoPool.push({ m, key: "", x: 0, z: 0, r: 0 }); }
     autoPool.forEach((p, i) => {
       const a = autos[i];
       if (!a) { p.m.visible = false; return; }
@@ -1715,9 +1794,9 @@
       if (Math.abs(dx) + Math.abs(dz) > 0.0005) p.r = Math.atan2(-dz, dx);
       p.x = a.x; p.z = a.y;
       const raus = Math.max(0, -0.6 - Math.min(a.x, a.y), Math.max(a.x, a.y) - N - 0.6);
-      p.m.visible = raus < 0.5; const s = a.lambo ? 1.25 : 1;
+      p.m.visible = raus < 0.5; const s = a.lambo ? 0.88 : 1;   // Lambo 4,5 m lang wie die anderen Autos, aber flacher
       p.m.position.set(a.x, 0.005, a.y); p.m.rotation.y = p.r; p.m.scale.setScalar(s * (1 - raus * 2));
-      if (a.lambo) { if (!lamboRing) { lamboRing = new THREE.Mesh(new THREE.CircleGeometry(0.42, 28), new THREE.MeshBasicMaterial({ map: T.leucht, color: lin("#ffc531"), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); lamboRing.rotation.x = -PI / 2; scene.add(lamboRing); } lamboRing.visible = p.m.visible; lamboRing.position.set(a.x, 0.02, a.y); lamboRing.material.opacity = 0.6 + 0.4 * Math.sin(t * 6); }
+      if (a.lambo) { if (!lamboRing) { lamboRing = new THREE.Mesh(new THREE.CircleGeometry(0.26, 28), new THREE.MeshBasicMaterial({ map: T.leucht, color: lin("#ffc531"), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); lamboRing.rotation.x = -PI / 2; scene.add(lamboRing); } lamboRing.visible = p.m.visible; lamboRing.position.set(a.x, 0.02, a.y); lamboRing.material.opacity = 0.6 + 0.4 * Math.sin(t * 6); }
     });
     if (lamboRing && !autos.some(a => a.lambo)) lamboRing.visible = false;
     volkUpdate(dt, t);
@@ -1727,11 +1806,11 @@
   // ---------- Menschen: bummeln, stehen vor Läden, spielen, joggen, bauen, winken Leon zu ----------
   // Nutzt LC_MODELLE.person(opts) (falls vorhanden), sonst eigene einfache Figuren. Höchstens VOLK_MAX Personen.
   // Qualitätsstufe nach Pixeldichte (die sinkt automatisch bei wenig fps): hoch 14, mittel 9, niedrig 5
-  const volkMax = () => (PR || 1) >= Math.min(2, DPR) - 0.05 ? 14 : PR >= 1.45 ? 9 : 5;
+  const volkMax = () => UQ.an ? 22 : (PR || 1) >= Math.min(2, DPR) - 0.05 ? 14 : PR >= 1.45 ? 9 : 5;
   const volk = [], volkSlots = new Map();
   const frust = new THREE.Frustum(), frustM = new THREE.Matrix4(), kugelTmp = new THREE.Sphere(new THREE.Vector3(), 0.4);
   let volkPersonOk = null; const volkSicht = [];
-  const HOEHE = { kind: 0.3, erwachsener: 0.44, tourist: 0.44, einkaeufer: 0.44, koch: 0.44, bauarbeiter: 0.45, jogger: 0.44 };
+  const HOEHE = { kind: 1.25 * METER, erwachsener: 1.75 * METER, tourist: 1.72 * METER, einkaeufer: 1.72 * METER, koch: 1.78 * METER, bauarbeiter: 1.8 * METER, jogger: 1.76 * METER };   // echte Größen
   const T_FARBEN = ["ff5d8f", "16b5b0", "ffd166", "5fa8d3", "7be08a", "ff8a5c", "c98bff"];
   // Einfache, aber bunte Figur (4 Teile: Körper, 2 Beine, Winke-Arm) – für alle nicht ganz nahen Personen
   const F_SHIRT = ["#ff5d8f", "#16b5b0", "#ffd166", "#3d7bff", "#3ccf91", "#ff8a3d", "#c98bff", "#18c6e0", "#ff6fb5"];
@@ -1774,7 +1853,7 @@
     const koerper = new THREE.Mesh(geo.koerper, M.vc), b1 = new THREE.Mesh(geo.bein, M.vc), b2 = new THREE.Mesh(geo.bein, M.vc), arm = new THREE.Mesh(geo.arm, M.vc);
     b1.position.set(-0.07, 0.41, 0); b2.position.set(0.07, 0.41, 0); arm.position.set(0.17, 0.7, 0);
     innen.add(koerper, b1, b2, arm);
-    const h = HOEHE[typ] * (kind ? 1.12 : 1.05); innen.scale.set(h, h, h);
+    const h = HOEHE[typ] / (typ === "koch" ? 1.14 : 1.03); innen.scale.set(h, h, h);   // Figur-Geometrie ist ca. 1,03 hoch (Koch mit Mütze 1,14)
     let t = rz() * 5;
     const tempo = typ === "jogger" ? 15 : kind ? 11 : 8;
     g.update = (dt, modus) => {
@@ -1795,7 +1874,7 @@
           const box = new THREE.Box3().setFromObject(o), h = box.max.y - box.min.y;
           const halter = new THREE.Group(); halter.add(o);
           if (h > 0.001 && isFinite(h)) { o.scale.multiplyScalar(HOEHE[typ] / h); o.position.y -= box.min.y * HOEHE[typ] / h; }
-          o.traverse(q => { if (q.isMesh) { q.castShadow = false; q.receiveShadow = false; } });
+          o.traverse(q => { if (q.isMesh) { q.castShadow = UQ.an; q.receiveShadow = false; } });
           halter.update = (dt, modus) => { if (o.update) o.update(dt, modus); };
           halter.entsorgen = () => { if (o.dispose) o.dispose(); };
           volkPersonOk = true; return halter;
@@ -1812,10 +1891,13 @@
   function volkAufbau() {
     const plan = [];
     const gw = (i, typ) => ({ rolle: "gehweg", typ, quer: i % 2 === 0, seite: i % 4 < 2 ? 0.12 : 0.88, s: (i * 1.37 + 0.6) % N, v: (0.2 + (i % 3) * 0.05) * (i % 3 ? 1 : -1) });
-    const pr = (i, typ) => ({ rolle: "promenade", typ, s: i / 6 + 0.05, v: (0.006 + (i % 3) * 0.002) * (i % 2 ? 1 : -1), off: 0.2 + (i % 2) * 0.07 });
+    const pr = (i, typ) => ({ rolle: "promenade", typ, s: i / 6 + 0.05 + (i >= 5 ? 0.09 : 0), v: (0.006 + (i % 3) * 0.002) * (i % 2 ? 1 : -1), off: 0.2 + (i % 2) * 0.07 });
     plan.push(gw(0, "kind"), gw(1, "erwachsener"), pr(0, "tourist"), gw(2, "einkaeufer"), pr(1, "kind"),
       { rolle: "jogger", typ: "jogger", s: 0.1, v: 0.02, off: 0.8 }, gw(3, "erwachsener"), pr(2, "erwachsener"), gw(4, "kind"), pr(3, "tourist"),
-      { rolle: "jogger", typ: "jogger", s: 0.6, v: -0.022, off: 0.9 }, gw(5, "tourist"), pr(4, "einkaeufer"), gw(6, "erwachsener"));
+      { rolle: "jogger", typ: "jogger", s: 0.6, v: -0.022, off: 0.9 }, gw(5, "tourist"), pr(4, "einkaeufer"), gw(6, "erwachsener"),
+      // ab hier nur auf Ultra
+      pr(5, "tourist"), gw(7, "kind"), pr(6, "erwachsener"), gw(8, "einkaeufer"), pr(7, "kind"), gw(9, "tourist"),
+      { rolle: "jogger", typ: "jogger", s: 0.35, v: 0.018, off: 0.85 }, pr(8, "einkaeufer"), gw(10, "erwachsener"), pr(9, "tourist"), gw(11, "kind"), pr(10, "erwachsener"));
     plan.forEach((p, i) => { p.id = "w" + i; });
     return plan;
   }
@@ -1838,7 +1920,7 @@
     if (!volkPlan) volkPlan = volkAufbau();
     // gewünschte Personen: feste Slots (Läden, Park, Baustellen) zuerst, dann Spaziergänger
     const max = volkMax(), feste = slotsFuerStadt();
-    const soll = feste.slice(0, 8).concat(volkPlan).slice(0, 22);   // einfache Figuren sind billig; volle Figuren nur für die nächsten `max`
+    const soll = UQ.an ? feste.slice(0, 10).concat(volkPlan).slice(0, 36) : feste.slice(0, 8).concat(volkPlan.slice(0, 14)).slice(0, 22);   // Ultra: mehr Leute   // einfache Figuren sind billig; volle Figuren nur für die nächsten `max`
     const ids = new Set(soll.map(p => p.id));
     for (const [id, v] of volkSlots) if (!ids.has(id)) { scene.remove(v.obj); if (v.detail && v.detail.entsorgen) v.detail.entsorgen(); volkSlots.delete(id); }
     frustM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frust.setFromProjectionMatrix(frustM);
@@ -1866,13 +1948,13 @@
       } else { x = p.x; z = p.z; rich = p.r; modus = p.rolle === "bau" ? (Math.sin(t * 0.8 + x) > 0.3 ? "winken" : "stehen") : "stehen"; }
       // Leon kommt vorbei: kurz stehen bleiben und winken
       const ld = Math.hypot(leon.pos.x - x, leon.pos.y - z);
-      if (ld < 0.75 && t > v.winkPause) { v.winkBis = t + 1.8; v.winkPause = t + 9; }
+      if (ld < 0.35 && t > v.winkPause) { v.winkBis = t + 1.8; v.winkPause = t + 9; }
       if (t < v.winkBis) {
         modus = "winken"; rich = Math.atan2(leon.pos.x - x, leon.pos.y - z);
         if (p.rolle === "promenade" || p.rolle === "jogger" || p.rolle === "gehweg") p.s -= p.v * dt;   // stehen bleiben
         if (p.rolle === "promenade" || p.rolle === "jogger") { const a = promenadePunkt(p.s, p.off); x = a[0]; z = a[1]; }
       }
-      if (freiAktiv()) { const ax = x - leon.pos.x, az = z - leon.pos.y, ad = Math.hypot(ax, az); if (ad < 0.5 && ad > 1e-4) { const k = (0.5 - ad) / ad; x += ax * k; z += az * k; } }   // Leon ausweichen
+      if (freiAktiv()) { const ax = x - leon.pos.x, az = z - leon.pos.y, ad = Math.hypot(ax, az); if (ad < 0.07 && ad > 1e-4) { const k = (0.07 - ad) / ad; x += ax * k; z += az * k; } }   // Leon ausweichen
       v.rich = rich;
       const o = v.obj;
       o.position.set(x, 0, z);
@@ -1967,8 +2049,11 @@
     hemi.groundColor.setRGB(1, 0.86, 0.68).lerp(new THREE.Color(0.52, 0.48, 0.82), nacht);   // Nacht bleibt hell-lila statt grau
     hemi.intensity = 0.42 + gold * 0.16 - nacht * 0.02;
     const neuR = tmpV.copy(lr).multiplyScalar(30);
-    if (licht.position.distanceToSquared(tmpV2.set(N / 2, 0, N / 2).add(neuR)) > 0.01) { licht.position.copy(tmpV2); if (tJetzt - letzterSchatten > 0.5) schattenNeu = true; }
-    licht.target.position.set(N / 2, 0, N / 2);
+    // Ultra im Lauf-Modus: Schatten-Ausschnitt folgt Leon (schärfer); sonst die ganze Insel
+    const sMitte = UQ.an && freiAktiv(), scx = sMitte ? Math.round(leon.pos.x * 8) / 8 : N / 2, scz = sMitte ? Math.round(leon.pos.y * 8) / 8 : N / 2;
+    schattenBox(sMitte ? 8 : 11);
+    if (licht.position.distanceToSquared(tmpV2.set(scx, 0, scz).add(neuR)) > 0.01) { licht.position.copy(tmpV2); if (tJetzt - letzterSchatten > 0.5) schattenNeu = true; }
+    licht.target.position.set(scx, 0, scz);
     if (Math.abs(nacht - letzteNacht) > 0.01) {
       letzteNacht = nacht;
       nachtMats.forEach(m => { m.emissiveIntensity = (m.userData.nachtBasis || 0) + nacht * (m.userData.nachtStark || 1); });
@@ -2054,6 +2139,7 @@
       } catch (e) { fx = null; }
     }
     aufgebaut = true;
+    try { if (ultraFaehig()) ultraSetzen(true); } catch (e) { console.warn("LeonCity Ultra:", e && e.message); }
   }
 
   function groesse(canvas) {
@@ -2075,6 +2161,100 @@
   let prStart = true;
   function setzePR(v, fest) { PR = clamp(v, 0.75, 2); prFest = !!fest; if (renderer) { renderer.setPixelRatio(PR); renderer.setSize(W, H, false); } }
 
+  // ---------- Ultra-Stufe (z. B. iPhone 15 Pro / 17 Pro, starke Desktop-Grafik) ----------
+  // Automatisch an bei WebGL2 + starker GPU / iOS mit hoher Pixeldichte / Desktop-Browser. Niedrig/Mittel/Hoch bleiben wie sie sind.
+  // Ultra: Fassaden mit Tiefe (Lisenen, Gesimse, Geländer), Dachgärten mit Pools, goldene Env-Map, weiche Sonnen-Schatten
+  // (2048, PCFSoft, jedes Bild neu, auch für Figuren und Autos), mehr Verkehr und Leute, Pixeldichte bis 2.
+  // Fällt die Bildrate unter 45 fps, geht es von selbst eine Stufe zurück. Effekte laufen über die LC_EFFEKTE-Qualitäts-API.
+  const UQ = { an: false, init: false, faehig: null, fest: false, langsam: 0, fenster: 0, fxUltra: false, envNormal: null, envGold: null, gpu: "", grund: "", zurueck: 0 };
+  function ultraFaehig() {
+    if (UQ.faehig !== null) return UQ.faehig;
+    let f = false;
+    try {
+      const q = new URLSearchParams(location.search).get("ultra");
+      if (q === "1" || q === "0") { UQ.grund = "url"; return UQ.faehig = q === "1"; }
+      if (!renderer || !renderer.capabilities.isWebGL2) { UQ.grund = "kein WebGL2"; return UQ.faehig = false; }
+      const gl = renderer.getContext(), ext = gl.getExtension("WEBGL_debug_renderer_info");
+      UQ.gpu = String((ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) || "");
+      if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(UQ.gpu)) { UQ.grund = "Software-GPU"; return UQ.faehig = false; }
+      const ua = navigator.userAgent || "", dpr = window.devicePixelRatio || 1;
+      const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+      const mobil = ios || /Android|Mobile/i.test(ua);
+      const stark = /Apple (M\d|GPU)|RTX|GeForce|Radeon|Intel.*Arc|Adreno[^0-9]*(7[3-9]\d|[89]\d\d)|Mali-G(7[1-9]|[89]\d)|Immortalis/i.test(UQ.gpu);
+      const desktop = !mobil && (!window.matchMedia || matchMedia("(pointer: fine)").matches);
+      f = (ios && dpr >= 3) || stark || desktop;
+      UQ.grund = f ? (ios && dpr >= 3 ? "iOS hohe Pixeldichte" : stark ? "starke GPU" : "Desktop") : "zu schwach";
+    } catch (e) { f = false; UQ.grund = "Fehler"; }
+    return UQ.faehig = f;
+  }
+  function schattenBox(h) {
+    const sc = licht.shadow.camera;
+    if (sc.right === h) return;
+    sc.left = -h; sc.right = h; sc.top = h; sc.bottom = -h; sc.updateProjectionMatrix(); schattenNeu = true;
+  }
+  function envGoldBauen() {   // goldener Himmel über türkisem Meer: Glas-Türme spiegeln Gold und Türkis
+    try {
+      const envS = new THREE.Scene(), dome = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), himmelMat.clone());
+      const u = dome.material.uniforms;
+      u.uOben.value = lin("#ffd38a"); u.uMitte.value = lin("#ffbf7a"); u.uHor.value = lin("#fff0c2");
+      u.uSonne.value = sonneGold.clone(); u.uSonneF.value = new THREE.Color(1.4, 1.0, 0.55);
+      envS.add(dome);
+      const boden = new THREE.Mesh(new THREE.CircleGeometry(90, 32), new THREE.MeshBasicMaterial({ color: lin("#3fd9e0") })); boden.rotation.x = -PI / 2; boden.position.y = -4; envS.add(boden);
+      const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromScene(envS, 0.01, 0.1, 300); pm.dispose();
+      dome.geometry.dispose(); dome.material.dispose(); boden.geometry.dispose(); boden.material.dispose();
+      return rt.texture;
+    } catch (e) { return null; }
+  }
+  const istSpiegel = m => m.userData.glas || m.metalness >= 0.5;
+  function ultraSetzen(an, fest) {
+    an = !!an; if (fest !== undefined) UQ.fest = !!fest;
+    if (!renderer || !aufgebaut) { UQ.an = an; return an; }
+    if (UQ.init && an === UQ.an) return an;
+    UQ.an = an; UQ.init = true; UQ.langsam = 0; UQ.fenster = 0;
+    // Effekte (SSAO, Sonnenstrahlen, Wasser-Spiegelung, Env-Map) über die Qualitäts-API
+    UQ.fxUltra = false;
+    if (fx && fx.qualitaet) {
+      try {
+        if (an) { UQ.fxUltra = fx.qualitaet("ultra") === "ultra"; }
+        else if (fx.qualitaet() === "ultra") fx.qualitaet("hoch");
+        if (!UQ.fest) fx.qualitaet("auto");
+      } catch (e) { UQ.fxUltra = false; }
+    }
+    // Pixeldichte bis 2
+    if (an && !prFest) setzePR(Math.min(2, DPR));
+    // Schatten: 2048, PCFSoft, jedes Bild neu (Figuren und Autos werfen echte Schatten)
+    const sz = an || (PR || 1) > 1.4 ? 2048 : 1024;
+    if (licht.shadow.mapSize.x !== sz) { licht.shadow.mapSize.set(sz, sz); if (licht.shadow.map) { licht.shadow.map.dispose(); licht.shadow.map = null; } }
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = an; schattenNeu = true;
+    licht.shadow.radius = an ? 2 : 1;
+    autoPool.forEach(p => { p.m.castShadow = an; });
+    for (const v of volkSlots.values()) if (v.detail) v.detail.traverse(q => { if (q.isMesh) q.castShadow = an; });
+    // Env-Map: macht LC_EFFEKTE auf Ultra selbst (folgt dem Himmel); sonst eine eigene goldene
+    if (envDa) {
+      if (!UQ.envNormal) UQ.envNormal = scene.environment;
+      if (an && !UQ.fxUltra) { if (!UQ.envGold) UQ.envGold = envGoldBauen(); if (UQ.envGold) scene.environment = UQ.envGold; }
+      else if (!an && UQ.envGold && scene.environment === UQ.envGold) scene.environment = UQ.envNormal;
+    }
+    // Glas und Gold spiegeln stärker (LC_EFFEKTE verstärkt auf Ultra selbst schon)
+    alleMats.forEach(m => {
+      if (m.userData.envU0 === undefined) m.userData.envU0 = m.userData.env;
+      m.userData.env = m.userData.envU0 * (an && istSpiegel(m) ? (UQ.fxUltra ? 1.15 : 1.5) : 1);
+    });
+    letzteNacht = -1;
+    // mehr Verkehr; Häuser bauen sich mit Fassadentiefe und Dachgärten neu (Signatur enthält "u")
+    if (verkehrIM) verkehrIM.count = an ? 36 : 18;
+    return an;
+  }
+  function ultraWache(fps) {   // aus leistung(): unter 45 fps zwei Messfenster lang -> zurück auf die normale Stufe
+    if (!UQ.an) return;
+    UQ.fenster++;
+    if (UQ.fest) return;   // von Hand fest eingestellt: keine Automatik
+    if (UQ.fxUltra && fx && fx.qualitaet && fx.qualitaet() !== "ultra") { UQ.zurueck++; ultraSetzen(false); return; }   // LC_EFFEKTE hat schon zurückgeschaltet
+    if (UQ.fenster < 2) return;
+    if (fps < 45) { if (++UQ.langsam >= 2) { UQ.zurueck++; ultraSetzen(false); } } else UQ.langsam = 0;
+  }
+
   // Leistungs-Messung: bei Ruckeln Pixeldichte senken
   const fpsLog = []; let messStart = 0, messFrames = 0, fpsJetzt = 60, renderZaehler = 0;
   function leistung(jetzt) {
@@ -2083,6 +2263,7 @@
     if (jetzt - messStart > 2000) {
       fpsJetzt = messFrames * 1000 / (jetzt - messStart); fpsLog.push(Math.round(fpsJetzt)); if (fpsLog.length > 30) fpsLog.shift();
       messStart = jetzt; messFrames = 0;
+      if (UQ.an) { ultraWache(fpsJetzt); return; }
       if (!prFest && fpsJetzt < 40 && PR > 1) { setzePR(PR > 1.5 ? 1.5 : 1); }
       else if (!prFest && fpsJetzt > 57 && PR < Math.min(2, DPR) && prStart) { /* hoch nur einmal zu Beginn */ }
     }
@@ -2094,7 +2275,7 @@
   // spiel.js gibt über R.frei.setzeApi({...}) die Spiel-Logik herein (Bauen, Einsammeln, Monster, Tippen).
   const FR = {
     an: false, modus: "folgen", api: null, ein: { x: 0, y: 0 }, rein: { x: 0, y: 0 }, tasten: {}, vel: new THREE.Vector2(),
-    yaw: PI / 4, pitch: 0.42, distSoll: 3.4, distIst: 3.4, letzteDreh: -9, sprungT: -1,
+    yaw: PI / 4, pitch: 0.38, distSoll: 0.85, distIst: 0.85, letzteDreh: -9, sprungT: -1,
     camPos: new THREE.Vector3(), camZiel: new THREE.Vector3(), camNeu: true, ray: new THREE.Raycaster(), ray2: new THREE.Raycaster(),
     aktion: null, aktionKey: "", aktionT: 0, dom: null, items: [], spawnT: 0, start: false, weg: 0, gelernt: false,
     pinch: null, staub: null, marker: null, sichtbar: null, welt: null,
@@ -2106,8 +2287,11 @@
     kombo: 0, komboT: -9, spur: null, spurWeg: 0, spurSeite: 1, pads: [], padSig: "", padT2: 0, dach: new Map(), dachT: 0,
     flagge: null, rennen: null, fremd: null, folgeObj: null
   };
-  const DMIN = 1.7, DMAX = 8, L_R = 0.17, RAND = 1.0;
-  const GRAV = 13, SPRUNG_V = 3.0, DOPPEL_V = 2.9, PAD_V = 7.6, DASH_V = 5.4;   // Sprunghöhe ca. 0,35 (die Sprung-Animation der Figur hebt den Körper zusätzlich an)
+  // Lauf-Modus im echten Maßstab (siehe MASSSTAB oben): Kamera, Sprung, Tempo und Kollision passen zu einem 1,40-m-Leon
+  const DMIN = 0.3, DMAX = 3.5, L_R = 0.035, RAND = 1.0;
+  // Sprung: gleiche Flugzeit wie früher, Höhe ca. 0,7 m (die Sprung-Animation hebt den Körper zusätzlich an).
+  // Sprungpilze nutzen die alte Wurfparabel (PAD_G), damit Leon weiterhin aufs Dach fliegt.
+  const GRAV = 13 * FS, SPRUNG_V = 3.0 * FS, DOPPEL_V = 2.9 * FS, PAD_V = 7.6, PAD_G = 13, DASH_V = 5.4 * VS;
   const FLAGGE_P = () => [N / 2 + 1.6, N + 0.5];
   const TASTEN = { w: [0, -1], arrowup: [0, -1], s: [0, 1], arrowdown: [0, 1], a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0] };
   const freiAktiv = () => FR.an && FR.modus === "folgen" && !!camera && !!leon.obj;
@@ -2237,8 +2421,8 @@
   function hindernisse(ohneFahrzeug) {
     const h = [];
     if (!ohneFahrzeug && FA.lamboF && !(FA.aktiv && FA.aktiv.art === "lambo")) {   // geparkter Lambo (man kann draufspringen)
-      const p = FA.lamboF.position, y = FA.lamboF.yaw, ax = Math.abs(Math.sin(y)) * 0.5 + Math.abs(Math.cos(y)) * 0.22, az = Math.abs(Math.cos(y)) * 0.5 + Math.abs(Math.sin(y)) * 0.22;
-      h.push([p.x - ax, p.z - az, p.x + ax, p.z + az, 0.3]);
+      const p = FA.lamboF.position, y = FA.lamboF.yaw, ax = Math.abs(Math.sin(y)) * 0.18 + Math.abs(Math.cos(y)) * 0.08, az = Math.abs(Math.cos(y)) * 0.18 + Math.abs(Math.sin(y)) * 0.08;
+      h.push([p.x - ax, p.z - az, p.x + ax, p.z + az, 0.095]);
     }
     for (const [id, rec] of geb) { const [x, y] = id.split(",").map(Number); h.push([x + 0.06, y + 0.06, x + 0.94, y + 0.94, dachH(rec)]); }
     if (turmRec) h.push([TURM_F[0] + 0.08, TURM_F[1] + 0.08, TURM_F[0] + 0.92, TURM_F[1] + 0.92, 99]);
@@ -2247,7 +2431,7 @@
   function kollision(p, hoehe) {
     const hs = hindernisse(), hh = hoehe === undefined ? FR.h : hoehe;
     for (let it = 0; it < 3; it++) for (const b of hs) {
-      if (hh >= b[4] - 0.12) continue;   // drüber: auf dem Dach ist kein Hindernis
+      if (hh >= b[4] - 0.03) continue;   // drüber: auf dem Dach ist kein Hindernis
       const cx = clamp(p.x, b[0], b[2]), cz = clamp(p.y, b[1], b[3]);
       const dx = p.x - cx, dz = p.y - cz, d2 = dx * dx + dz * dz;
       if (d2 >= L_R * L_R) continue;
@@ -2266,8 +2450,8 @@
   function bodenUnter(x, z, von) {
     const i = Math.floor(x), j = Math.floor(z), rec = geb.get(i + "," + j);
     if (!rec || x < i + 0.04 || x > i + 0.96 || z < j + 0.04 || z > j + 0.96) return 0;
-    if (von < 0.08) return 0;
-    try { return flaecheBei(rec, x, z, von + 0.25); } catch (e) { return 0; }
+    if (von < 0.02) return 0;
+    try { return flaecheBei(rec, x, z, von + 0.08); } catch (e) { return 0; }
   }
 
   // ---------- Springen, Doppelsprung, Sprint-Stoß ----------
@@ -2300,15 +2484,18 @@
     const s = staubQuelle(); if (!s) return;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * TAU, v = 0.5 + Math.random() * 0.6;
-      s.emit({ x: leon.pos.x + Math.cos(a) * 0.12, y: (y === undefined ? FR.unten : y) + 0.05, z: leon.pos.y + Math.sin(a) * 0.12, vx: Math.cos(a) * v, vy: 0.25 + Math.random() * 0.3, vz: Math.sin(a) * v, farbe: i % 2 ? "#fff3d1" : "#ffe1a1", leben: 0.55 + Math.random() * 0.3, groesse: 0.12 + Math.random() * 0.08 });
+      const q = FS * 1.6;
+      s.emit({ x: leon.pos.x + Math.cos(a) * 0.12 * q, y: (y === undefined ? FR.unten : y) + 0.05 * q, z: leon.pos.y + Math.sin(a) * 0.12 * q, vx: Math.cos(a) * v * q, vy: (0.25 + Math.random() * 0.3) * q, vz: Math.sin(a) * v * q, farbe: i % 2 ? "#fff3d1" : "#ffe1a1", leben: 0.55 + Math.random() * 0.3, groesse: (0.12 + Math.random() * 0.08) * q });
     }
   }
   function funkenRing(x, y, z, farben, n) {
     const s = staubQuelle(); if (!s) return;
     n = n || 12;
-    for (let q = 0; q < n; q++) { const a = q / n * TAU; s.emit({ x, y, z, vx: Math.cos(a) * 1.1, vy: 0.3 + Math.random() * 0.6, vz: Math.sin(a) * 1.1, farbe: farben[q % farben.length], leben: 0.5, groesse: 0.08, typ: 1 }); }
+    const k = FS * 2;
+    for (let q = 0; q < n; q++) { const a = q / n * TAU; s.emit({ x, y, z, vx: Math.cos(a) * 1.1 * k, vy: (0.3 + Math.random() * 0.6) * k, vz: Math.sin(a) * 1.1 * k, farbe: farben[q % farben.length], leben: 0.5, groesse: 0.08 * k, typ: 1 }); }
   }
   function landen(b, vyVorher) {
+    if (FR.padFlug) { FR.padFlug = false; vyVorher = Math.min(vyVorher, -7); } else vyVorher /= FS;   // Schwelle wie früher (in alter Größe gerechnet)
     FR.h = b; FR.boden = true; FR.vy = 0; FR.sprungZahl = 0; FR.sprungT = -1; FR.dreh = -1; FR.unten = b;
     if (leon.teile) leon.teile.zustand = null;
     if (vyVorher < -6.5) {
@@ -2323,7 +2510,7 @@
   function freiSchritt(dt, t, welt) {
     FR.welt = welt;
     if (FR.camNeu) {   // Übergang aus der Übersicht: dort weiterfliegen, wo die Kamera gerade ist
-      FR.camPos.copy(camera.position); FR.camZiel.set(blick.x, 0.4, blick.z); FR.camNeu = false; FR.hKam = FR.h;
+      FR.camPos.copy(camera.position); FR.camZiel.set(blick.x, LEON_H * 0.8, blick.z); FR.camNeu = false; FR.hKam = FR.h;
     }
     // Rechter Stick: umsehen
     const rx = FR.rein.x, ry = FR.rein.y;
@@ -2345,7 +2532,7 @@
     if (m < 0.12) { ix = 0; iy = 0; m = 0; } else if (m > 1) { ix /= m; iy /= m; m = 1; }
     const sy = Math.sin(FR.yaw), cy = Math.cos(FR.yaw);
     const wx = cy * ix - sy * -iy, wz = -sy * ix - cy * -iy;   // rechts = (cos, -sin), vorwärts (von der Kamera weg) = (-sin, -cos)
-    const tempo = m === 0 ? 0 : m < 0.7 ? lerp(0.6, 1.5, (m - 0.12) / 0.58) : lerp(1.6, 3.0, (m - 0.7) / 0.3);
+    const tempo = VS * (m === 0 ? 0 : m < 0.7 ? lerp(0.6, 1.5, (m - 0.12) / 0.58) : lerp(1.6, 3.0, (m - 0.7) / 0.3));
     const wl = Math.hypot(wx, wz) || 1;
     let k = 1 - Math.exp(-dt * (m ? 9 : 14));
     FR.dashCd = Math.max(0, FR.dashCd - dt); FR.padT = Math.max(0, FR.padT - dt); FR.padCd = Math.max(0, FR.padCd - dt);
@@ -2356,29 +2543,29 @@
     } else if (m || FR.boden) {
       FR.vel.x += (wx / wl * tempo - FR.vel.x) * k; FR.vel.y += (wz / wl * tempo - FR.vel.y) * k;
     }
-    if (!m && FR.boden && FR.dashT <= 0 && FR.vel.lengthSq() < 0.003) FR.vel.set(0, 0);
+    if (!m && FR.boden && FR.dashT <= 0 && FR.vel.lengthSq() < 0.003 * VS * VS) FR.vel.set(0, 0);
     const vorher = tmpV2.set(leon.pos.x, 0, leon.pos.y);
     leon.pos.x += FR.vel.x * dt; leon.pos.y += FR.vel.y * dt;
     kollision(leon.pos, FR.h);
     const schritt = Math.hypot(leon.pos.x - vorher.x, leon.pos.y - vorher.z);
     if (dt > 0 && FR.dashT <= 0 && FR.padT <= 0) FR.vel.set((leon.pos.x - vorher.x) / dt * 0.5 + FR.vel.x * 0.5, (leon.pos.y - vorher.z) / dt * 0.5 + FR.vel.y * 0.5);   // an Wänden entlang gleiten
-    if (schritt > 0) { FR.weg += schritt; if (!FR.gelernt && FR.weg > 2.5) { FR.gelernt = true; if (FR.api && FR.api.gelernt) FR.api.gelernt(); } }
+    if (schritt > 0) { FR.weg += schritt; if (!FR.gelernt && FR.weg > 1.0) { FR.gelernt = true; if (FR.api && FR.api.gelernt) FR.api.gelernt(); } }
     // Höhe: Schwerkraft, Dächer, Landung
     const b = bodenUnter(leon.pos.x, leon.pos.y, FR.h);
     if (FR.boden) {
-      if (FR.h - b > 0.14) { FR.boden = false; FR.vy = 0; FR.luftT = 0; }   // über die Dachkante gelaufen
+      if (FR.h - b > 0.03) { FR.boden = false; FR.vy = 0; FR.luftT = 0; }   // über die Dachkante gelaufen
       else { FR.h += (b - FR.h) * Math.min(1, dt * 18); FR.unten = b; }
     }
     if (!FR.boden) {
       FR.luftT += dt; if (FR.sprungT >= 0) FR.sprungT += dt;
-      const vy0 = FR.vy; FR.vy -= GRAV * dt; FR.h += FR.vy * dt; FR.unten = b;
+      const vy0 = FR.vy; FR.vy -= (FR.padFlug ? PAD_G : GRAV) * dt; FR.h += FR.vy * dt; FR.unten = b;
       if (FR.vy <= 0 && FR.h <= b) landen(b, vy0);
       else if (FR.h < -0.5) landen(0, vy0);
     }
     if (FR.dreh >= 0) { FR.dreh += dt; if (FR.dreh > 0.5) FR.dreh = -1; }
     // Kamera dreht sich sanft hinter Leon, wenn er nach vorne läuft
     const sp = FR.vel.length();
-    if (sp > 0.4 && iy < -0.2 && tJetzt - FR.letzteDreh > 1.0) {
+    if (sp > 0.4 * VS && iy < -0.2 && tJetzt - FR.letzteDreh > 1.0) {
       const hinten = Math.atan2(-FR.vel.x, -FR.vel.y);
       let d = hinten - FR.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
       FR.yaw += d * Math.min(1, dt * 1.1 * -iy);
@@ -2403,14 +2590,14 @@
     const fo = FR.folgeObj;
     const zx = fo ? fo.position.x : leon.pos.x, zz = fo ? fo.position.z : leon.pos.y, zh = fo ? fo.position.y : FR.h;
     FR.hKam += (zh - FR.hKam) * (1 - Math.exp(-dt * (FR.boden ? 6 : 2.5)));
-    kamTmp.set(zx, 0.5 + FR.hKam, zz);
+    kamTmp.set(zx, LEON_H * 0.8 + FR.hKam, zz);
     FR.camZiel.lerp(kamTmp, 1 - Math.exp(-dt * 10));
     const cp = Math.cos(FR.pitch);
     kamDir.set(cp * Math.sin(FR.yaw), Math.sin(FR.pitch), cp * Math.cos(FR.yaw));
     let d = FR.distIst;
-    const unterRec = FR.h > 0.2 ? geb.get(Math.floor(leon.pos.x) + "," + Math.floor(leon.pos.y)) : null, unterLeon = unterRec ? unterRec.halter : null;
+    const unterRec = FR.h > 0.04 ? geb.get(Math.floor(leon.pos.x) + "," + Math.floor(leon.pos.y)) : null, unterLeon = unterRec ? unterRec.halter : null;
     // nicht in Häuser eintauchen: Kamera rückt vor das Hindernis
-    FR.ray.set(FR.camZiel, kamDir); FR.ray.near = 0.05; FR.ray.far = d + 0.3; FR.ray.camera = camera;
+    FR.ray.set(FR.camZiel, kamDir); FR.ray.near = 0.01; FR.ray.far = d + 0.08; FR.ray.camera = camera;
     const hits = pickListe.length ? FR.ray.intersectObjects(pickListe, true) : [];
     let eng = false;
     for (const h of hits) {
@@ -2419,25 +2606,25 @@
       let o = h.object; while (o && pickListe.indexOf(o) < 0) o = o.parent;
       if (o && o === unterLeon) continue;   // das Haus, auf dessen Dach Leon steht, versperrt nichts
       const haus = !!o && !(turmRec && o === turmRec.halter);
-      d = Math.max(haus ? Math.min(d, 1.8) : 0.6, h.distance - 0.3); eng = true; break;
+      d = Math.max(haus ? Math.min(d, 0.45) : 0.12, h.distance - 0.06); eng = true; break;
     }
     // zusätzlich: Häuser auf der Sichtlinie (bis zur Wunsch-Entfernung) halbdurchsichtig
-    blendeUpdate(dt, hits.filter(h => h.object.visible !== false && h.distance < FR.distIst + 0.2), unterLeon);
+    blendeUpdate(dt, hits.filter(h => h.object.visible !== false && h.distance < FR.distIst + 0.05), unterLeon);
     kamTmp.copy(FR.camZiel).addScaledVector(kamDir, d);
-    if (kamTmp.y < 0.3) kamTmp.y = 0.3;
+    if (kamTmp.y < 0.04) kamTmp.y = 0.04;
     const kk = eng && FR.camPos.distanceTo(FR.camZiel) > d ? 1 - Math.exp(-dt * 25) : 1 - Math.exp(-dt * 8);
     FR.camPos.lerp(kamTmp, kk);
     camera.position.copy(FR.camPos);
     // Saft: Kopfwippen beim Rennen, Wackeln bei harter Landung
-    if (FR.boden && sp > 1.75 && !fo) { FR.bob += dt * sp * 4.2; camera.position.y += (Math.abs(Math.sin(FR.bob)) - 0.5) * 0.045; }
-    if (FR.shake > 0.01) { FR.shake *= Math.exp(-dt * 7); const s = FR.shake * 0.09; camera.position.x += (Math.random() - 0.5) * s; camera.position.y += (Math.random() - 0.5) * s; camera.position.z += (Math.random() - 0.5) * s; }
-    camera.lookAt(FR.camZiel.x, FR.camZiel.y + 0.1, FR.camZiel.z);
+    if (FR.boden && sp > 1.75 * VS && !fo) { FR.bob += dt * sp / VS * 4.2; camera.position.y += (Math.abs(Math.sin(FR.bob)) - 0.5) * 0.045 * FS * 1.6; }
+    if (FR.shake > 0.01) { FR.shake *= Math.exp(-dt * 7); const s = FR.shake * 0.09 * FS * 1.6; camera.position.x += (Math.random() - 0.5) * s; camera.position.y += (Math.random() - 0.5) * s; camera.position.z += (Math.random() - 0.5) * s; }
+    camera.lookAt(FR.camZiel.x, FR.camZiel.y + 0.02, FR.camZiel.z);
     // sanftes Nachschwingen: Kamera neigt sich leicht in die Kurve
     const lat = FR.vel.x * Math.cos(FR.yaw) - FR.vel.y * Math.sin(FR.yaw);
-    FR.roll += (clamp(-lat * 0.022, -0.07, 0.07) - FR.roll) * Math.min(1, dt * 4);
+    FR.roll += (clamp(-lat / VS * 0.022, -0.07, 0.07) - FR.roll) * Math.min(1, dt * 4);
     camera.rotateZ(FR.roll);
     // Blickwinkel wird beim Rennen und beim Sprint-Stoß weiter
-    const fovSoll = FR.dashT > 0 && !fx ? 15 : sp > 1.75 ? clamp((sp - 1.75) / 1.25, 0, 1) * 5 : 0;
+    const fovSoll = FR.dashT > 0 && !fx ? 15 : sp > 1.75 * VS ? clamp((sp / VS - 1.75) / 1.25, 0, 1) * 5 : 0;
     FR.fovIst += (fovSoll - FR.fovIst) * Math.min(1, dt * (fovSoll > FR.fovIst ? 12 : 4));
     fovSetzen(FR.fovIst);
     camera.updateMatrixWorld();
@@ -2449,15 +2636,15 @@
   }
   function laufStaub(dt, sp) {
     FR.staubT -= dt;
-    if (!FR.boden || sp < 1.7 || FR.staubT > 0) return;
+    if (!FR.boden || sp < 1.7 * VS || FR.staubT > 0) return;
     FR.staubT = FR.dashT > 0 ? 0.03 : 0.08;
     const s = staubQuelle(); if (!s) return;
     const nx = FR.vel.x / sp, nz = FR.vel.y / sp;
-    for (let i = 0; i < (FR.dashT > 0 ? 3 : 1); i++) s.emit({ x: leon.pos.x - nx * 0.12 + (Math.random() - 0.5) * 0.08, y: FR.unten + 0.04, z: leon.pos.y - nz * 0.12 + (Math.random() - 0.5) * 0.08, vx: -nx * 0.4 + (Math.random() - 0.5) * 0.3, vy: 0.2 + Math.random() * 0.25, vz: -nz * 0.4 + (Math.random() - 0.5) * 0.3, farbe: Math.random() < 0.5 ? "#fff3d1" : "#ffe1a1", leben: 0.45 + Math.random() * 0.2, groesse: 0.08 + Math.random() * 0.06 });
+    for (let i = 0; i < (FR.dashT > 0 ? 3 : 1); i++) s.emit({ x: leon.pos.x - nx * 0.02 + (Math.random() - 0.5) * 0.015, y: FR.unten + 0.008, z: leon.pos.y - nz * 0.02 + (Math.random() - 0.5) * 0.015, vx: -nx * 0.07 + (Math.random() - 0.5) * 0.05, vy: 0.035 + Math.random() * 0.04, vz: -nz * 0.07 + (Math.random() - 0.5) * 0.05, farbe: Math.random() < 0.5 ? "#fff3d1" : "#ffe1a1", leben: 0.45 + Math.random() * 0.2, groesse: 0.016 + Math.random() * 0.012 });
   }
   function effekteDom(dt, sp) {
     const d = freiDom();
-    const an = FR.dashT > 0 || sp > 3.2;
+    const an = FR.dashT > 0 || sp > 3.2 * VS;
     if (d.speed.classList.contains("an") !== an) d.speed.classList.toggle("an", an);
     d.dash.classList.toggle("laedt", FR.dashCd > 0);
   }
@@ -2478,13 +2665,13 @@
       im.setColorAt(0, FR.spur.farbe.set(lin("#e9a93c")));
     }
     const S = FR.spur;
-    if (FR.boden && FR.h < 0.02 && schritt > 0) {
+    if (FR.boden && FR.h < 0.005 && schritt > 0) {
       const i = Math.floor(leon.pos.x), j = Math.floor(leon.pos.y);
       const sand = !(welt && welt.strasse && i >= 0 && j >= 0 && i < N && j < N && welt.strasse(i, j));
       FR.spurWeg += schritt;
-      if (sand && FR.spurWeg > 0.2) {
+      if (sand && FR.spurWeg > 0.055) {
         FR.spurWeg = 0; FR.spurSeite = -FR.spurSeite;
-        const a = Math.atan2(FR.vel.x, FR.vel.y), ox = Math.cos(a) * 0.05 * FR.spurSeite, oz = -Math.sin(a) * 0.05 * FR.spurSeite;
+        const a = Math.atan2(FR.vel.x, FR.vel.y), ox = Math.cos(a) * 0.009 * FR.spurSeite, oz = -Math.sin(a) * 0.009 * FR.spurSeite;
         if (S.liste.length >= SPUR_MAX) S.liste.shift();
         S.liste.push({ x: leon.pos.x + ox, z: leon.pos.y + oz, a, t: 0 });
       }
@@ -2494,7 +2681,7 @@
     for (const f of S.liste) {
       const k = f.t / 6, sk = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
       S.e.set(-PI / 2, f.a + PI, 0, "YXZ"); S.q.setFromEuler(S.e);
-      S.p.set(f.x, 0.012, f.z); S.s.set(0.06 * sk, 0.09 * sk, 1);
+      S.p.set(f.x, 0.006, f.z); S.s.set(0.014 * sk, 0.022 * sk, 1);
       S.m.compose(S.p, S.q, S.s); S.im.setMatrixAt(n, S.m);
       S.farbe.set(lin("#e9a93c")).lerp(lin("#fff0c8"), k); S.im.setColorAt(n, S.farbe);
       n++;
@@ -2534,11 +2721,11 @@
       u.glow.material.opacity = 0.5 + 0.3 * Math.sin(t * 3 + p.z);
       u.pfeil.position.z = 0.34 + 0.04 * Math.sin(t * 5);
       // auslösen: Leon steht drauf (oder landet drauf)
-      if (FR.padCd <= 0 && FR.h < 0.15 && FR.vy <= 0.1 && !FR.fremd && Math.hypot(leon.pos.x - p.x, leon.pos.y - p.z) < 0.27) {
-        FR.vy = PAD_V; FR.boden = false; FR.luftT = 0.2; FR.sprungZahl = 1; FR.sprungT = 0; FR.padT = 0.55; FR.padCd = 0.8; FR.dashT = 0;
+      if (FR.padCd <= 0 && FR.h < 0.05 && FR.vy <= 0.1 && !FR.fremd && Math.hypot(leon.pos.x - p.x, leon.pos.y - p.z) < 0.12) {
+        FR.vy = PAD_V; FR.padFlug = true; FR.boden = false; FR.luftT = 0.2; FR.sprungZahl = 1; FR.sprungT = 0; FR.padT = 0.55; FR.padCd = 0.8; FR.dashT = 0;
         FR.vel.set(p.dx * 1.0, p.dz * 1.0); leon.blick = Math.atan2(p.dx, p.dz); p.squash = 1;
         if (leon.teile) leon.teile.zustand = null;
-        funkenRing(p.x, 0.15, p.z, ["#ff9ec4", "#ffffff", "#ffd84a"], 16); sfx("boing");
+        funkenRing(p.x, 0.04, p.z, ["#ff9ec4", "#ffffff", "#ffd84a"], 16); sfx("boing");
       }
     }
   }
@@ -2565,7 +2752,7 @@
       if (FR.pads.length >= 4) break;
       if (FR.pads.some(p => Math.abs(p.i - c.i) + Math.abs(p.j - c.j) < 3)) continue;
       const obj = padModell(), x = c.i + 0.5 + c.di * 0.12, z = c.j + 0.5 + c.dj * 0.12;
-      obj.position.set(x, 0, z); obj.rotation.y = Math.atan2(c.di, c.dj); scene.add(obj);
+      obj.position.set(x, 0, z); obj.rotation.y = Math.atan2(c.di, c.dj); obj.scale.setScalar(0.4); scene.add(obj);   // Pilz ca. 2,5 m breit
       FR.pads.push({ i: c.i, j: c.j, x, z, dx: c.di, dz: c.dj, obj, squash: 0 });
     }
   }
@@ -2575,22 +2762,22 @@
     const L = leon.teile; if (!L) return;
     if (FA.aktiv) { leon.obj.visible = false; leon.obj.position.set(leon.pos.x, 0, leon.pos.y); if (FR.staub) FR.staub.update(dt); return; }
     const sp = FR.vel.length();
-    if (sp > 0.08 && FR.padT <= 0) { const soll = Math.atan2(FR.vel.x, FR.vel.y); let dd = soll - leon.blick; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); leon.blick += dd * Math.min(1, dt * 12); }
+    if (sp > 0.08 * VS && FR.padT <= 0) { const soll = Math.atan2(FR.vel.x, FR.vel.y); let dd = soll - leon.blick; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); leon.blick += dd * Math.min(1, dt * 12); }
     const fig = L.fremdObj || L.fig;
     fig.rotation.y = leon.blick + (FR.dreh >= 0 ? glatt(clamp(FR.dreh / 0.45, 0, 1)) * TAU : 0);
     const luft = !FR.boden;
     let y = 0;
     if (L.fremd) {
-      const zust = luft ? "springen" : FR.dashT > 0 || sp > 1.75 ? "rennen" : sp > 0.1 ? "laufen" : leon.winken > 0 ? "winken" : "stehen";
-      if (!(sp > 0.1) && leon.winken > 0) leon.winken -= dt;
+      const zust = luft ? "springen" : FR.dashT > 0 || sp > 1.75 * VS ? "rennen" : sp > 0.1 * VS ? "laufen" : leon.winken > 0 ? "winken" : "stehen";
+      if (!(sp > 0.1 * VS) && leon.winken > 0) leon.winken -= dt;
       try {
         if (L.zustand !== zust && typeof L.fremd.spiele === "function") { L.fremd.spiele(zust, { neu: zust === "springen" }); L.zustand = zust; }
-        const a = L.fremd.anim, gs = L.fremd.geschwindigkeit, sk = (L.fremdObj && L.fremdObj.scale.x) || 1;
+        const a = L.fremd.anim, gs = L.fremd.geschwindigkeit, sk = ((L.fremdObj && L.fremdObj.scale.x) || 1) * FS;
         if (a) a.tempo = zust === "springen" ? 1.4 : zust === "laufen" && gs && gs.laufen ? clamp(sp / (gs.laufen * sk), 0.6, 1.9) : zust === "rennen" && gs && gs.rennen ? clamp(sp / (gs.rennen * sk), 0.7, 1.9) : 1;
         if (typeof L.fremd.update === "function") L.fremd.update(dt);
       } catch (e) {}
     } else {
-      const ph = t * (sp > 1.75 ? 14 : 9), lauf = sp > 0.1 && !luft;
+      const ph = t * (sp > 1.75 * VS ? 14 : 9), lauf = sp > 0.1 * VS && !luft;
       L.beine[0].rotation.x = lauf ? Math.sin(ph) * 0.7 : L.beine[0].rotation.x * 0.8; L.beine[1].rotation.x = lauf ? -Math.sin(ph) * 0.7 : L.beine[1].rotation.x * 0.8;
       L.arme[0].rotation.x = lauf ? -Math.sin(ph) * 0.6 : luft ? -2.4 : L.arme[0].rotation.x * 0.8; L.arme[1].rotation.x = lauf ? Math.sin(ph) * 0.6 : luft ? -2.4 : L.arme[1].rotation.x * 0.8;
       L.fig.position.y = lauf ? Math.abs(Math.sin(ph)) * 0.025 : 0;
@@ -2599,7 +2786,7 @@
     leon.obj.visible = !(FR.fremd && FR.fremd.leonWeg);
     leon.obj.position.set(leon.pos.x, y, leon.pos.y);
     // Leuchtring bleibt am Boden (auch auf dem Dach)
-    const ring = L.puls.parent; if (ring) ring.position.y = -(y - FR.unten);
+    const ring = L.puls.parent; if (ring) ring.position.y = -(y - FR.unten) / FS;
     L.puls.scale.setScalar(1 + ((t * 0.8) % 1) * 0.8); L.puls.material.opacity = 0.6 * (1 - ((t * 0.8) % 1));
     L.glow.material.opacity = 0.6 + 0.3 * (0.5 + 0.5 * Math.sin(t * 3));
     if (FR.staub) FR.staub.update(dt);
@@ -2616,17 +2803,17 @@
     if (!FR.start) { FR.start = true; muenzReihe(welt); for (let i = 0; i < 4; i++) muenzeNeu(welt, i === 3); FR.spawnT = 16; }
     FR.spawnT -= dt;
     if (FR.spawnT <= 0) { FR.spawnT = 16; if (FR.items.length < 13) { if (Math.random() < 0.5) muenzReihe(welt); else muenzeNeu(welt, Math.random() < 0.3); } }
-    const lx = leon.pos.x, lz = leon.pos.y, ly = FR.h + 0.32;
+    const lx = leon.pos.x, lz = leon.pos.y, ly = FR.h + LEON_H * 0.5;
     for (let i = FR.items.length - 1; i >= 0; i--) {
       const it = FR.items[i], o = it.obj;
       const dx = lx - it.x, dz = lz - it.z, dy = ly - it.y, d = Math.hypot(dx, dz);
-      if (!it.zieht && d < 1.0 && Math.abs(dy) < 0.8 && !FR.fremd) it.zieht = true;   // Magnet
+      if (!it.zieht && d < 0.35 && Math.abs(dy) < 0.3 && !FR.fremd) it.zieht = true;   // Magnet
       if (it.zieht) { const k = Math.min(1, dt * (6 + it.zt * 14)); it.zt += dt; it.x += dx * k; it.z += dz * k; it.y += dy * k; }
       o.rotation.y = t * (it.zieht ? 9 : 2.6) + i;
-      o.position.set(it.x, it.y + (it.zieht ? 0 : Math.sin(t * 3 + i) * 0.04), it.z);
+      o.position.set(it.x, it.y + (it.zieht ? 0 : Math.sin(t * 3 + i) * 0.012), it.z);
       it.neu = Math.min(1, it.neu + dt * 2.5); o.scale.setScalar(glatt(Math.max(0, it.neu)) * (it.zieht ? Math.max(0.5, 1 - it.zt) : 1));
-      if (Math.random() < dt * 1.2 && FR.staub) FR.staub.emit({ x: it.x + (Math.random() - 0.5) * 0.15, y: it.y + 0.1, z: it.z + (Math.random() - 0.5) * 0.15, vx: 0, vy: 0.25, vz: 0, farbe: "#ffffff", leben: 0.5, groesse: 0.07, typ: 1 });
-      if (Math.hypot(dx, dz) < 0.22 && Math.abs(dy) < 0.4) { FR.items.splice(i, 1); scene.remove(o); einsammeln(it.stern ? "stern" : "muenze", it.x, it.y, it.z); }
+      if (Math.random() < dt * 1.2 && FR.staub) FR.staub.emit({ x: it.x + (Math.random() - 0.5) * 0.05, y: it.y + 0.03, z: it.z + (Math.random() - 0.5) * 0.05, vx: 0, vy: 0.08, vz: 0, farbe: "#ffffff", leben: 0.5, groesse: 0.025, typ: 1 });
+      if (Math.hypot(dx, dz) < 0.07 && Math.abs(dy) < 0.12) { FR.items.splice(i, 1); scene.remove(o); einsammeln(it.stern ? "stern" : "muenze", it.x, it.y, it.z); }
     }
   }
   function einsammeln(art, x, y, z) {
@@ -2645,7 +2832,8 @@
   }
   function itemNeu(x, z, y, stern, extra) {
     const o = new THREE.Mesh(stern ? sternGeo : muenzGeo, muenzMat), g = new THREE.Group();
-    if (stern) o.scale.setScalar(0.13); else { o.scale.set(0.13, 0.035, 0.13); o.rotation.x = PI / 2; }
+    // Münzen/Sterne: etwa 0,5 m groß (gut sichtbar neben dem 1,40-m-Leon)
+    if (stern) o.scale.setScalar(0.04); else { o.scale.set(0.035, 0.01, 0.035); o.rotation.x = PI / 2; }
     g.add(o); g.position.set(x, y, z); scene.add(g);
     const it = Object.assign({ obj: g, x, z, y, stern, neu: 0, zieht: false, zt: 0 }, extra || {});
     FR.items.push(it); return it;
@@ -2658,7 +2846,7 @@
       const [x, z] = kand[Math.floor(Math.random() * kand.length)];
       if (Math.hypot(x - leon.pos.x, z - leon.pos.y) < 1.5) continue;
       if (FR.items.some(it => Math.hypot(it.x - x, it.z - z) < 1.2)) continue;
-      itemNeu(x, z, 0.28, stern); return;
+      itemNeu(x, z, 0.065, stern); return;
     }
   }
   // Münz-Spur: 5 Münzen hintereinander auf einer Straße (für Kombos)
@@ -2670,7 +2858,7 @@
       const [x0, z0, ux, uz] = kand[Math.floor(Math.random() * kand.length)];
       const pts = [0, 1, 2, 3, 4].map(q => [x0 + ux * q * 0.5, z0 + uz * q * 0.5]);
       if (pts.some(([x, z]) => Math.hypot(x - leon.pos.x, z - leon.pos.y) < 1.2 || FR.items.some(it => Math.hypot(it.x - x, it.z - z) < 0.4))) continue;
-      pts.forEach(([x, z], q) => { const it = itemNeu(x, z, 0.28, false); it.neu = -q * 0.12; });
+      pts.forEach(([x, z], q) => { const it = itemNeu(x, z, 0.065, false); it.neu = -q * 0.12; });
       return;
     }
   }
@@ -2684,20 +2872,20 @@
       let n = [...FR.dach.values()].filter(s => s.obj).length;
       for (const [id, rec] of geb) {
         const s = FR.dach.get(id);
-        if (s && s.obj) { const h = dachH(rec); s.y = h + 0.32; continue; }
+        if (s && s.obj) { const h = dachH(rec); s.y = h + 0.08; continue; }
         if (s && s.wieder > t) continue;
         if (n >= 5) break;
         const h = dachH(rec); if (h < 0.3) continue;
         const [x, y] = id.split(",").map(Number);
-        const o = new THREE.Mesh(sternGeo, muenzMat), g = new THREE.Group(); o.scale.setScalar(0.17); g.add(o); g.position.set(x + 0.5, h + 0.32, y + 0.5); scene.add(g);
-        FR.dach.set(id, { obj: g, x: x + 0.5, z: y + 0.5, y: h + 0.32, wieder: 0 }); n++;
+        const o = new THREE.Mesh(sternGeo, muenzMat), g = new THREE.Group(); o.scale.setScalar(0.055); g.add(o); g.position.set(x + 0.5, h + 0.08, y + 0.5); scene.add(g);
+        FR.dach.set(id, { obj: g, x: x + 0.5, z: y + 0.5, y: h + 0.08, wieder: 0 }); n++;
       }
     }
     for (const [id, s] of FR.dach) {
       if (!s.obj) continue;
-      s.obj.rotation.y = t * 2 + s.x; s.obj.position.y = s.y + Math.sin(t * 2.5 + s.z) * 0.05;
-      if (Math.random() < dt * 2 && FR.staub) FR.staub.emit({ x: s.x + (Math.random() - 0.5) * 0.3, y: s.y + 0.1, z: s.z + (Math.random() - 0.5) * 0.3, vx: 0, vy: 0.3, vz: 0, farbe: "#fff4a8", leben: 0.6, groesse: 0.08, typ: 1 });
-      if (!FR.fremd && Math.hypot(leon.pos.x - s.x, leon.pos.y - s.z) < 0.4 && Math.abs(FR.h + 0.32 - s.y) < 0.45) {
+      s.obj.rotation.y = t * 2 + s.x; s.obj.position.y = s.y + Math.sin(t * 2.5 + s.z) * 0.015;
+      if (Math.random() < dt * 2 && FR.staub) FR.staub.emit({ x: s.x + (Math.random() - 0.5) * 0.1, y: s.y + 0.03, z: s.z + (Math.random() - 0.5) * 0.1, vx: 0, vy: 0.1, vz: 0, farbe: "#fff4a8", leben: 0.6, groesse: 0.03, typ: 1 });
+      if (!FR.fremd && Math.hypot(leon.pos.x - s.x, leon.pos.y - s.z) < 0.14 && Math.abs(FR.h + LEON_H * 0.5 - s.y) < 0.12) {
         scene.remove(s.obj); s.obj = null; s.wieder = t + 90;
         einsammeln("stern", s.x, s.y, s.z);
       }
@@ -2746,11 +2934,11 @@
     let ringe = route.filter((c, i) => i % 2 === 1).slice(0, 10);
     // zu wenige Straßen: über die Promenade ergänzen
     for (let q = 0; ringe.length < 8; q++) ringe.push(promenadePunkt(0.08 * q + 0.03, 0.3));
-    return ringe.map((c, i) => ({ x: c[0], z: c[1], y: i % 3 === 2 ? 0.95 : 0.5 }));
+    return ringe.map((c, i) => ({ x: c[0], z: c[1], y: i % 3 === 2 ? 0.14 : 0.075, hoch: i % 3 === 2 }));
   }
   function rennenUpdate(dt, t, welt) {
     // Startfahne
-    if (!FR.flagge) { FR.flagge = flaggeModell(); const [fx, fz] = FLAGGE_P(); FR.flagge.position.set(fx, 0, fz); FR.flagge.rotation.y = -0.4; scene.add(FR.flagge); }
+    if (!FR.flagge) { FR.flagge = flaggeModell(); const [fx, fz] = FLAGGE_P(); FR.flagge.position.set(fx, 0, fz); FR.flagge.rotation.y = -0.4; FR.flagge.scale.setScalar(0.3); scene.add(FR.flagge); }
     const fu = FR.flagge.userData, pa = fu.tuch.geometry.attributes.position;
     for (let i = 0; i < pa.count; i++) { const bx = fu.basis[i * 3]; pa.array[i * 3 + 2] = Math.sin(t * 6 - bx * 9) * 0.05 * (bx + 0.25) * 2; }
     pa.needsUpdate = true; fu.glow.material.opacity = 0.5 + 0.3 * Math.sin(t * 3);
@@ -2765,8 +2953,8 @@
       R0.zeit += dt;
       const r = R0.ringe[R0.idx];
       if (r) {
-        const dd = Math.hypot(leon.pos.x - r.x, leon.pos.y - r.z, (FR.h + 0.4) - r.y);
-        if (dd < 0.45) {
+        const dd = Math.hypot(leon.pos.x - r.x, leon.pos.y - r.z, (FR.h + LEON_H * 0.55) - r.y);
+        if (dd < 0.13) {
           r.obj.visible = false; funkenRing(r.x, r.y, r.z, ["#ffd84a", "#ffffff", "#7ff3ff"], 18); sfx("muenze");
           R0.idx++;
           if (R0.idx >= R0.ringe.length) return rennenEnde(true);
@@ -2777,8 +2965,8 @@
     R0.ringe.forEach((r, i) => {
       if (!r.obj.visible) return;
       const aktiv = i === R0.idx, naechst = i === R0.idx + 1;
-      r.obj.position.set(r.x, r.y + (aktiv ? Math.sin(t * 4) * 0.03 : 0), r.z);
-      const s = aktiv ? 1 + 0.08 * Math.sin(t * 8) : naechst ? 0.8 : 0.6; r.obj.scale.setScalar(s);
+      r.obj.position.set(r.x, r.y + (aktiv ? Math.sin(t * 4) * 0.008 : 0), r.z);
+      const s = (aktiv ? 1 + 0.08 * Math.sin(t * 8) : naechst ? 0.8 : 0.6) * 0.3; r.obj.scale.setScalar(s);   // Ring ca. 2 m Durchmesser
       r.obj.userData.glow.visible = aktiv;
       r.obj.userData.glow.quaternion.copy(camera.quaternion);
     });
@@ -2795,7 +2983,7 @@
     if (FR.rennen || !FR.welt) return;
     const ringe = rennRoute(FR.welt);
     ringe.forEach((r, i) => {
-      r.obj = ringModell(r.y > 0.7); scene.add(r.obj);
+      r.obj = ringModell(r.hoch); scene.add(r.obj);
       const n = ringe[i + 1] || ringe[i - 1] || r; r.obj.rotation.y = Math.atan2(n.x - r.x, n.z - r.z);
       r.obj.position.set(r.x, r.y, r.z);
     });
@@ -2815,21 +3003,21 @@
     rennenAufraeumen();
     let antw = null; try { antw = FR.api && FR.api.rennenEnde ? FR.api.rennenEnde(erg) : null; } catch (e) { }
     grossText(geschafft ? (antw && antw.neu ? "Bestzeit! " : "Geschafft! ") + erg.zeit.toFixed(1).replace(".", ",") + " s" : "Zeit um!", 2200);
-    if (geschafft) { funkenRing(leon.pos.x, FR.h + 0.6, leon.pos.y, ["#ff5d8f", "#ffd84a", "#7ff3ff", "#ffffff"], 30); feiern(); }
+    if (geschafft) { funkenRing(leon.pos.x, FR.h + LEON_H, leon.pos.y, ["#ff5d8f", "#ffd84a", "#7ff3ff", "#ffffff"], 30); feiern(); }
   }
 
   // ---- Aktionsknopf: was ist in Leons Nähe? ----
   function aktionSuchen() {
     const A = FR.api; if (!A || !A.ziel) return null;
     const p = leon.pos;
-    if (FR.h > 0.25) return null;   // auf dem Dach: nichts zu bauen
+    if (FR.h > 0.08) return null;   // auf dem Dach: nichts zu bauen
     const [fx, fz] = FLAGGE_P();
-    if (!FR.rennen && Math.hypot(p.x - fx, p.y - fz) < 0.75) return { art: "rennen", i: 0, j: 0, label: "Münz-Rennen", icon: "🏁" };
+    if (!FR.rennen && Math.hypot(p.x - fx, p.y - fz) < 0.35) return { art: "rennen", i: 0, j: 0, label: "Münz-Rennen", icon: "🏁" };
     if (FR.rennen) return null;
-    if (FA.lamboF && Math.hypot(p.x - FA.lamboF.position.x, p.y - FA.lamboF.position.z) < 0.95) return { art: "lambo", i: 0, j: 0, label: "Einsteigen", icon: "🚗" };
+    if (FA.lamboF && Math.hypot(p.x - FA.lamboF.position.x, p.y - FA.lamboF.position.z) < 0.4) return { art: "lambo", i: 0, j: 0, label: "Einsteigen", icon: "🚗" };
     const ML = window.LC_MONSTER && LC_MONSTER.debug && LC_MONSTER.debug.liste;
     if (ML) for (const m of ML) if (m && typeof m.x === "number" && Math.hypot(m.x + 0.5 - p.x, m.y + 0.5 - p.y) < 1.15) { const z = A.ziel("monster", m.x, m.y, m); if (z) return Object.assign({ art: "monster", i: m.x, j: m.y, m }, z); }
-    let best = null, bd = 0.42;
+    let best = null, bd = 0.3;
     const fi = Math.floor(p.x), fj = Math.floor(p.y);
     for (let i = fi - 1; i <= fi + 1; i++) for (let j = fj - 1; j <= fj + 1; j++) {
       const turm = !!turmRec && i === TURM_F[0] && j === TURM_F[1];
@@ -2946,6 +3134,8 @@
 
   // ---------- Fahrzeuge (js/fahrzeug3d.js): Hüseyins Lambo parkt an der Promenade, Leons Hoverboard ab Stufe 3 ----------
   const LAMBO_P = () => [N / 2 - 2.3, N + 0.55];
+  const LAMBO_L = 4.5 * METER, BOARD_L = 1.1 * METER;   // Lambo 4,5 m, Hoverboard 1,1 m
+  let LAMBO_HY = 1;   // Höhen-Korrektur, falls das Modell höher als 1,15 m ist (wird beim Anlegen gemessen)
   const FA = { lambo: null, lamboF: null, schild: null, board: null, boardF: null, aktiv: null, gas: false, boost: false, weg: 0, dom: null, fig: null, hind: null, fehler: false };
   const fahrzeugeOk = () => !!window.LC_FAHRZEUG && !FA.fehler && !!scene;
   // Fahrzeug stößt an Häuser, Turm und den Inselrand (Wasser)
@@ -2972,10 +3162,12 @@
     if (FA.lambo || !fahrzeugeOk()) return;
     try {
       const [lx, lz] = LAMBO_P();
-      FA.lambo = LC_FAHRZEUG.lambo({ laenge: 1.1 }); scene.add(FA.lambo);
-      FA.lamboF = LC_FAHRZEUG.fahrer({ fahrzeug: FA.lambo, effekte: fx, boden: () => 0, kollisionTest: kollisionFahrzeug, scene });
+      FA.lambo = LC_FAHRZEUG.lambo({ laenge: LAMBO_L }); scene.add(FA.lambo);
+      // flach halten: höchstens 1,15 m hoch (gemessen, nur die Höhe wird angepasst)
+      { const bx = new THREE.Box3().setFromObject(FA.lambo), hh = bx.max.y - Math.max(0, bx.min.y); if (hh > 1.2 * METER && hh < 1) { LAMBO_HY = 1.15 * METER / hh; FA.lambo.scale.y *= LAMBO_HY; } }
+      FA.lamboF = LC_FAHRZEUG.fahrer({ fahrzeug: FA.lambo, effekte: fx, boden: () => 0, kollisionTest: kollisionFahrzeug, scene, physik: { vMax: 1.5, vBoost: 2.3, beschl: 1.0, bremse: 2.0, vRueck: 0.4 } });
       FA.lamboF.setze(lx, lz, PI / 2); FA.lambo.licht(false);
-      FA.schild = schildModell("Hüseyins Lambo"); FA.schild.position.set(lx - 0.1, 0, lz + 0.42); scene.add(FA.schild);
+      FA.schild = schildModell("Hüseyins Lambo"); FA.schild.position.set(lx - 0.05, 0, lz + 0.2); FA.schild.scale.setScalar(0.4); scene.add(FA.schild);
     } catch (e) { FA.fehler = true; FA.lambo = null; }
   }
   function fahrtDom() {
@@ -3004,13 +3196,13 @@
         sfx("lambo");
       } else {
         if (!FA.board) {
-          FA.board = LC_FAHRZEUG.hoverboard({ laenge: 0.62 }); scene.add(FA.board);
-          FA.boardF = LC_FAHRZEUG.fahrer({ fahrzeug: FA.board, effekte: fx, boden: () => 0, kollisionTest: kollisionFahrzeug, scene });
+          FA.board = LC_FAHRZEUG.hoverboard({ laenge: BOARD_L }); scene.add(FA.board);
+          FA.boardF = LC_FAHRZEUG.fahrer({ fahrzeug: FA.board, effekte: fx, boden: () => 0, kollisionTest: kollisionFahrzeug, scene, physik: { vMax: 0.85, vBoost: 1.3, beschl: 0.9, bremse: 1.6, vRueck: 0.3 } });
         }
         FA.board.visible = true; FA.boardF.setze(leon.pos.x, leon.pos.y, leon.blick);
         // Leon steigt aufs Board (die Figur wandert kurz in das Board und kommt beim Absteigen zurück)
         const fig = leon.teile && (leon.teile.fremdObj || leon.teile.fig);
-        if (fig) { FA.fig = { fig, parent: fig.parent, pos: fig.position.clone(), rot: fig.rotation.clone(), scale: fig.scale.clone() }; FA.board.aufsteigen(fig); }
+        if (fig) { FA.fig = { fig, parent: fig.parent, pos: fig.position.clone(), rot: fig.rotation.clone(), scale: fig.scale.clone() }; fig.scale.multiplyScalar(FS); FA.board.aufsteigen(fig); }
         if (leon.teile && leon.teile.fremd && leon.teile.fremd.spiele) { leon.teile.fremd.spiele("stehen"); leon.teile.zustand = "stehen"; }
         FA.aktiv = { art, fz: FA.board, f: FA.boardF };
         sfx("sprung2");
@@ -3030,7 +3222,7 @@
       // Leon steigt seitlich aus (wo Platz ist)
       const lx = Math.cos(yaw), lz = -Math.sin(yaw);
       let gesetzt = false;
-      for (const s of [0.5, -0.5, 0.75, -0.75]) { const x = f.position.x + lx * s, z = f.position.z + lz * s; if (!kollisionFahrzeug(x, z)) { leon.pos.set(x, z); gesetzt = true; break; } }
+      for (const s of [0.16, -0.16, 0.24, -0.24]) { const x = f.position.x + lx * s, z = f.position.z + lz * s; if (!kollisionFahrzeug(x, z)) { leon.pos.set(x, z); gesetzt = true; break; } }
       if (!gesetzt) leon.pos.set(f.position.x, f.position.z);
     } else {
       if (FA.fig) { const q = FA.fig; FA.board.aufsteigen(null); q.parent.add(q.fig); q.fig.position.copy(q.pos); q.fig.rotation.copy(q.rot); q.fig.scale.copy(q.scale); FA.fig = null; }
@@ -3040,7 +3232,7 @@
     kollision(leon.pos, 0);
     FA.aktiv = null; FA.gas = FA.boost = false;
     FR.h = 0; FR.boden = true; FR.vy = 0; FR.unten = 0; FR.hKam = 0; leon.blick = yaw;
-    FR.yaw = yaw + PI; FR.letzteDreh = tJetzt; FR.camPos.copy(camera.position); FR.camZiel.set(leon.pos.x, 0.5, leon.pos.y);
+    FR.yaw = yaw + PI; FR.letzteDreh = tJetzt; FR.camPos.copy(camera.position); FR.camZiel.set(leon.pos.x, LEON_H * 0.8, leon.pos.y);
     FR.fovIst = 0; fovSetzen(0);
     if (leon.obj) leon.obj.visible = true;
     if (leon.teile) leon.teile.zustand = null;
@@ -3061,7 +3253,7 @@
     leon.pos.set(f.position.x, f.position.z); FR.h = 0; FR.unten = 0;
     FA.weg += f.tempo * dt;
     if (A0.art === "lambo" && !FA.gemeldet && FA.weg > 4) { FA.gemeldet = true; if (FR.api && FR.api.fahrt) FR.api.fahrt("lambo"); }
-    f.kamera(camera, dt);
+    f.kamera(camera, dt, A0.art === "board" ? { abstand: 8, hoehe: 2.8 } : {});
     camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
     ziel.set(clamp(leon.pos.x, -0.4, N + 0.4), 0, clamp(leon.pos.y, -0.4, N + 0.4)); blick.copy(ziel);
     blendeUpdate(dt, [], null);
@@ -3080,7 +3272,7 @@
 
   // ---------- Sandmonster und Sandfreunde als echte 3D-Figuren (LC_MODELLE.monster) ----------
   // Es gibt höchstens so viele Figuren, wie es gerade Monster gibt (Sandfreunde: die nächsten MON_FREUNDE_MAX).
-  const MON_HOEHE = 0.72 * 1.3, MON_FREUNDE_MAX = 6;
+  const MON_HOEHE = 1.65 * METER, MON_FREUNDE_MAX = 6;   // Sandmonster: etwas größer als Leon
   const monRecs = new Map();   // Monster- oder Freund-Objekt -> { obj, s, x, z, zeit, ... }
   let monHoeheEinheit = 0, monFehler = false;
   const monsterModelleOk = () => !!(window.LC_MODELLE && LC_MODELLE.monster) && !monFehler;
@@ -3209,7 +3401,7 @@
     if (INTRO.gespielt || !leon.obj || !apiOffen()) return;
     INTRO.gespielt = true;
     try { if (sessionStorage.getItem("lcIntro")) return; sessionStorage.setItem("lcIntro", "1"); } catch (e) { }
-    INTRO.aktiv = true; INTRO.t0 = t; FR.ein.x = 0; FR.ein.y = 0; FR.rein.x = 0; FR.rein.y = 0;
+    INTRO.aktiv = true; INTRO.t0 = jetztS(); FR.ein.x = 0; FR.ein.y = 0; FR.rein.x = 0; FR.rein.y = 0;
     try {
       if (!document.getElementById("lc-intro-stil")) {
         const st = document.createElement("style"); st.id = "lc-intro-stil";
@@ -3235,8 +3427,10 @@
     INTRO.aEnd = Math.atan2(ex - C.x, ez - C.z); INTRO.a0 = INTRO.aEnd - 2.3;
   }
   function turmMitte() { return iTurm.set(TURM_F[0] + 0.5, 1.4, TURM_F[1] + 0.5); }
-  function introKamera(t) {
-    const k = clamp((t - INTRO.t0) / INTRO.dauer, 0, 1);
+  // Intro läuft in echter Zeit (die Spielzeit wird bei Rucklern gebremst)
+  const jetztS = () => (window.performance ? performance.now() : Date.now()) / 1000;
+  function introKamera() {
+    const k = clamp((jetztS() - INTRO.t0) / INTRO.dauer, 0, 1);
     if (k >= 1) { introEnde(); return; }
     const e = k * k * (3 - 2 * k), C = turmMitte();
     const a = INTRO.a0 + (INTRO.aEnd - INTRO.a0) * e, r = lerp(14, 6, e), y = lerp(9.5, 3.2, e);
@@ -3246,10 +3440,13 @@
     iBlick.copy(C).lerp(tmpV.set(FR.camZiel.x, FR.camZiel.y + 0.1, FR.camZiel.z), glatt(clamp((k - 0.4) / 0.6, 0, 1)));
     camera.position.copy(iPos); camera.up.set(0, 1, 0); camera.lookAt(iBlick);
     camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+    // Ultra: leichte Tiefenschärfe auf Leon während des Flugs (LC_EFFEKTE macht das nur auf Ultra)
+    if (UQ.an && fx && fx.tiefenschaerfe) { try { fx.tiefenschaerfe(0.55 * (1 - w), iPos.distanceTo(tmpV.set(leon.pos.x, 0.4, leon.pos.y)), 6); } catch (e) { } }
   }
   function introEnde() {
     if (!INTRO.aktiv) return;
     INTRO.aktiv = false; FR.ein.x = 0; FR.ein.y = 0; FR.rein.x = 0; FR.rein.y = 0;
+    if (fx && fx.tiefenschaerfe) { try { fx.tiefenschaerfe(0); } catch (e) { } }
     const d = INTRO.dom; INTRO.dom = null;
     if (d) { d.classList.add("weg"); d.style.pointerEvents = "none"; setTimeout(() => { try { d.remove(); } catch (e) { } }, 400); }
   }
@@ -3265,6 +3462,7 @@
     // Overlay leeren
     ctx2.save(); ctx2.setTransform(1, 0, 0, 1, 0, 0); ctx2.clearRect(0, 0, cv2.width, cv2.height); ctx2.restore();
     FR.hinweisFeld = extras.hinweisFeld ? extras.hinweisFeld.join(",") : "";
+    { const ns = freiAktiv() ? 0.02 : 0.1; if (camera.near !== ns) { camera.near = ns; camera.updateProjectionMatrix(); } }   // Lauf-Modus: Kamera ganz nah an Leon
     if (freiAktiv()) { introPruefen(t); freiSchritt(dt, t, welt); if (INTRO.aktiv) introKamera(t); } else { FR.camNeu = true; if (blendeRecs.size) blendeAlleZurueck(); if (FR.fovIst) { FR.fovIst = 0; fovSetzen(0); } kameraUpdate(dt); }
     massNeu();
     // Boden (nur bei Änderung neu malen)
@@ -3315,7 +3513,7 @@
   Object.assign(R, {
     init, groesse, szene, iso, feldAn, zentriere, cam, zeichneGebaeude, zeichneTurm, kran, th, tw,
     pick, pan: (dx, dy) => schiebe(dx, dy), panEnde, flugZu: (x, y, z) => { if (freiAktiv()) umschalten("stadt"); flugZu(x + 0.5, y + 0.5, z); }, ist3d: true, frei,
-    setzePR, info: () => ({ fps: Math.round(fpsJetzt), fpsLog: fpsLog.slice(), pr: PR, drawCalls: renderer ? renderer.info.render.calls : 0, dreiecke: renderer ? renderer.info.render.triangles : 0, geometrien: renderer ? renderer.info.memory.geometries : 0, texturen: renderer ? renderer.info.memory.textures : 0, effekte: fx ? (() => { try { return fx.info(); } catch (e) { return null; } })() : null, deko: { q: dekoQ, palmen: palmenIM ? palmenIM.count + "/" + palmenPos.length : 0, extras: extraIM.map(([m, v]) => m.count + "/" + v).join(" "), schilder: AT.slots.size } }),
+    setzePR, info: () => ({ ultra: { an: UQ.an, faehig: UQ.faehig, grund: UQ.grund, gpu: UQ.gpu, fest: UQ.fest, fxUltra: UQ.fxUltra, zurueck: UQ.zurueck }, fps: Math.round(fpsJetzt), fpsLog: fpsLog.slice(), pr: PR, drawCalls: renderer ? renderer.info.render.calls : 0, dreiecke: renderer ? renderer.info.render.triangles : 0, geometrien: renderer ? renderer.info.memory.geometries : 0, texturen: renderer ? renderer.info.memory.textures : 0, effekte: fx ? (() => { try { return fx.info(); } catch (e) { return null; } })() : null, deko: { q: dekoQ, palmen: palmenIM ? palmenIM.count + "/" + palmenPos.length : 0, extras: extraIM.map(([m, v]) => m.count + "/" + v).join(" "), schilder: AT.slots.size } }),
     debugZeit: null, leon, _szene: () => scene, _renderZaehler: () => renderZaehler
   });
   // Sandmonster zeichnet die 3D-Szene selbst (dann malt monster.js keine 2D-Bilder darüber)
@@ -3328,6 +3526,18 @@
   Object.defineProperty(R, "fx", { get() { return fx; }, configurable: true });
   R.three = { get renderer() { return renderer; }, get scene() { return scene; }, get camera() { return camera; }, get leon() { return leon.obj; }, get THREE() { return window.THREE; } };
   R.haken = hakenApi;
+  // Maßstab-Prüfung (nur zum Testen): stellt eine Person und ein normales Auto neben den geparkten Lambo, Leon davor
+  R.debugAufstellung = () => {
+    if (!scene || !FA.lamboF) return null;
+    const p = FA.lamboF.position, g = new THREE.Group(); g.name = "LC_Aufstellung";
+    const auto = new THREE.Mesh(autoGeo("#16b5b0"), M.vcGlanz); auto.position.set(p.x + 0.62, 0.005, p.z); auto.rotation.y = -PI / 2; g.add(auto);
+    const pers = detailNeu("erwachsener", 3) || eigeneFigur("erwachsener", 3); pers.position.set(p.x + 0.36, 0, p.z + 0.02); g.add(pers);
+    scene.add(g); FA.lamboF.setze(p.x, p.z, PI / 2);
+    leon.pos.set(p.x + 0.26, p.z + 0.02); FR.h = 0; leon.blick = PI;
+    const box = o => { const b = new THREE.Box3().setFromObject(o); return { lang: +((Math.max(b.max.x - b.min.x, b.max.z - b.min.z)) / METER).toFixed(2), hoch: +((b.max.y - Math.max(0, b.min.y)) / METER).toFixed(2) }; };
+    return { meterProEinheit: 1 / METER, leon: box(leon.teile.fremdObj || leon.teile.fig), person: box(pers), auto: box(auto), lambo: box(FA.lambo) };
+  };
+  R.ultra = { get an() { return UQ.an; }, faehig: () => ultraFaehig(), setzen: (an, fest) => ultraSetzen(an, fest === undefined ? true : fest), auto() { UQ.fest = false; UQ.faehig = null; return ultraSetzen(ultraFaehig(), false); } };
   R.intro = { get aktiv() { return INTRO.aktiv; }, ende: introEnde, neu() { INTRO.gespielt = false; try { sessionStorage.removeItem("lcIntro"); } catch (e) { } } };
   Object.defineProperty(R, "monster3d", { get() { return !!renderer && !!scene && monsterModelleOk(); }, configurable: true });
   Object.defineProperty(R, "ctx", { get() { return ctx2 || (alt.ctx); }, configurable: true });

@@ -450,7 +450,7 @@
   function rundeEuro() {
     const ct = r(101, 4999); if (ct % 100 === 50 || ct % 100 === 0) return rundeEuro();
     const a = Math.round(ct / 100) * 100, an = a === Math.floor(ct / 100) * 100 ? a + 100 : a - 100;
-    const was = pick(["Eine Pizza bei Pizza Leonardo", "Ein Burger bei Stempel-Burger", "Ein Sonnenhut in der Leon-Mall", "Eine Portion Garnelen bei Fischer-Fritz"]);
+    const was = pick(["Eine Pizza bei Pizza Leonardo", "Ein Burger bei Stamped Burger", "Ein Sonnenhut in der Leon-Mall", "Eine Portion Garnelen bei Fischer-Fritz", "Ein Sushi-Teller im Sushi-Restaurant"]);
     return { frage: `${was} kostet ${eur(ct)}. Runde auf ganze Euro.`, antwort: a, form: v => eur(v), rechnung: `Math.round(${ct}/100)`, re: "€", falsch: [an, Math.round(ct / 10) * 10 === a ? an + 100 : Math.round(ct / 10) * 10, Math.min(a, an) - 100 > 0 ? Math.min(a, an) - 100 : Math.max(a, an) + 100],
       tipp: `Schau auf die Ziffer direkt nach dem Komma. Ab 50 Cent rundest du auf.` };
   }
@@ -550,7 +550,7 @@
   // -----------------------------------------------------------------------------------
   // Geld (€ und ct) → Kl. 5: Kommazahlen rechnen
   // -----------------------------------------------------------------------------------
-  const WAREN = [["ein Eis am Strand", "Eis"], ["ein Saft in der Leon-Mall", "Säfte"], ["ein Burger bei Stempel-Burger", "Burger"], ["ein Stück Pizza bei Pizza Leonardo", "Pizzastücke"], ["ein Fischbrötchen bei Fischer-Fritz", "Fischbrötchen"]];
+  const WAREN = [["ein Eis am Strand", "Eis"], ["ein Saft in der Leon-Mall", "Säfte"], ["ein Burger bei Stamped Burger", "Burger"], ["ein Stück Pizza bei Pizza Leonardo", "Pizzastücke"], ["ein Fischbrötchen bei Fischer-Fritz", "Fischbrötchen"], ["eine Sushi-Rolle im Sushi-Restaurant", "Sushi-Rollen"]];
   const gr = s => s.charAt(0).toUpperCase() + s.slice(1);
   function geldEuroCent() {
     const e = r(1, 19), c = pick([r(1, 9), r(10, 99)]);
@@ -1019,7 +1019,7 @@
     const n = 3 + (lvl >= 3 ? 1 : 0); const tage = TAGE.slice(0, n); let v; do { v = tage.map(() => r(lvl >= 3 ? 40 : 12, lvl >= 3 ? 250 : 60)); } while (new Set(v).size < n);
     const i = r(0, n - 1); let j; do { j = r(0, n - 1); } while (j === i); const [a, b] = v[i] > v[j] ? [i, j] : [j, i];
     const tab = tage.map((t, k) => `${t} ${v[k]}`).join(", ");
-    const ort = pick(["Stempel-Burger verkauft Burger", "Pizza Leonardo verkauft Pizzen", "Fischer-Fritz verkauft Fischbrötchen"]);
+    const ort = pick(["Stamped Burger verkauft Burger", "Pizza Leonardo verkauft Pizzen", "Fischer-Fritz verkauft Fischbrötchen"]);
     return { frage: `${ort}: ${tab}. Wie viele waren es am ${tage[a]} mehr als am ${tage[b]}?`, antwort: v[a] - v[b], rechnung: `${v[a]}-${v[b]}`, falsch: [v[a] + v[b], v[a] - v[b] + 10, v[a] - v[b] - 1, v[a] - v[b] + 1], tipp: `Suche die beiden Zahlen in der Liste. Dann rechne die größere minus die kleinere.` };
   }
   function strichliste() {
@@ -1048,7 +1048,7 @@
   }
   function saeulenVergleich() {
     const s = pick([50, 100, 200, 25]); const a = r(5, 12), b = r(2, a - 2);
-    return { frage: `Im Diagramm ist ein Kästchen ${fmt(s)} Fische. Die Säule für Fischer-Fritz ist ${a} Kästchen hoch, die Säule für Stempel-Burger ${b} Kästchen. Wie viele Fische sind das bei Fischer-Fritz mehr?`, antwort: (a - b) * s, rechnung: `(${a}-${b})*${s}`,
+    return { frage: `Im Diagramm ist ein Kästchen ${fmt(s)} Fische. Die Säule für Fischer-Fritz ist ${a} Kästchen hoch, die Säule für Stamped Burger ${b} Kästchen. Wie viele Fische sind das bei Fischer-Fritz mehr?`, antwort: (a - b) * s, rechnung: `(${a}-${b})*${s}`,
       falsch: [a - b, (a + b) * s, a * s, (a - b + 1) * s], tipp: `Zähle erst den Unterschied in Kästchen. Dann rechne mal ${fmt(s)}.` };
   }
   function wkAnteil() {
@@ -1187,7 +1187,7 @@
       antwort: s, rechnung: `${n}*${b[0].k}+${m}*${b[1].k}`, falsch: [b[0].k + b[1].k, n * b[0].k + b[1].k, (n + m) * b[0].k, s + 10, s - 10], tipp: `Rechne erst die Kosten für jede Gebäudeart aus. Dann addiere.` };
   }
   function wocheVerkauf() {
-    const x = r(23, 89); const was = pick([["Stempel-Burger verkauft jeden Tag", "Burger"], ["Pizza Leonardo backt jeden Tag", "Pizzen"], ["Fischer-Fritz fängt jeden Tag", "Fische"]]);
+    const x = r(23, 89); const was = pick([["Stamped Burger verkauft jeden Tag", "Burger"], ["Pizza Leonardo backt jeden Tag", "Pizzen"], ["Fischer-Fritz fängt jeden Tag", "Fische"]]);
     const t = pick([7, 14]);
     return { frage: `${was[0]} ${x} ${was[1]}. Wie viele ${was[1]} sind das in ${t === 7 ? "einer Woche" : "zwei Wochen"}?`, antwort: x * t, rechnung: `${x}*${t}`, falsch: [x * (t - 1), x + t, x * t + x, x * (t === 7 ? 5 : 10)], tipp: `Eine Woche hat 7 Tage. Rechne ${x} · ${t}.` };
   }
