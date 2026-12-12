@@ -1352,7 +1352,7 @@
     const pf = []; const a = r, b = N - r;
     for (let s = a; s <= b + 1e-6; s += 0.5) pf.push([s, a], [s, b], [a, s], [b, s]);
     zaun = new THREE.InstancedMesh(zylG(6), farbe("#ff8a5c"), pf.length);
-    pf.forEach(([x, z], i) => zaun.setMatrixAt(i, mx(x, 0.08, z, 0.025, 0.16, 0.025)));
+    pf.forEach(([x, z], i) => zaun.setMatrixAt(i, mx(x, 0.045, z, 0.014, 0.09, 0.014)));   // Absperr-Poller ca. 1,1 m
     zaun.castShadow = true; scene.add(zaun);
     const k = new Kit(), rz = rng(31);
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (welt.gesperrt(i, j) && !welt.strasse(i, j)) for (let q = 0; q < 2; q++) if (rz() < 0.6) k.geo(M.vc, G.halb, mx(i + 0.25 + rz() * 0.5, -0.01, j + 0.25 + rz() * 0.5, 0.35 + rz() * 0.2, 0.07 + rz() * 0.06, 0.18 + rz() * 0.1, 0, rz() * 3), q ? "#ffdb8a" : "#ffd27a");
@@ -1667,7 +1667,7 @@
     { const [bx, bz] = BRUNNEN2(); baenke.push([bx - 0.05, bz - 0.5, 0], [bx - 0.05, bz + 0.5, PI]); }
     baenke.push([4.5 - 0.75, N + 0.75, PI / 2], [4.5 + 0.75, N + 0.75, -PI / 2]);
     const bIM = new THREE.InstancedMesh(bankG, M.vc, baenke.length);
-    baenke.forEach(([x, z, r], i) => bIM.setMatrixAt(i, mx(x, 0, z, 1, 1, 1, 0, r)));
+    baenke.forEach(([x, z, r], i) => bIM.setMatrixAt(i, mx(x, 0, z, 0.65, 0.65, 0.65, 0, r)));   // Sitzhöhe ca. 0,45 m
     bIM.castShadow = false; bIM.receiveShadow = true; scene.add(bIM);
     extraIM.push([bIM, baenke.length]);
     // Blumenbeet: weißer Rand, grüne Erde, bunte Blüten

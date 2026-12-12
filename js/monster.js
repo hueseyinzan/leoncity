@@ -2,7 +2,9 @@
  * Sie buddeln sich aus dem Sand (gerne in den abgesperrten Randgebieten), naschen an Münzlagern
  * und werden mit 2–3 Rechenrätseln entzaubert. Danach wohnen sie als Sandfreunde in der Stadt.
  * Schnittstelle: LC_MONSTER.init(api), update(dt), zeichne(ctx), tippe(sx, sy) -> bool, menuHtml(), svg(opts).
- * Gespeichert wird in S.monster = { liste, freunde, timer, gesehen, entzaubert } und S.bausteine.
+ * Ab und zu taucht statt eines Sandmonsters ein grünes Spinatmonster auf (m.art = "spinat"): gleiches Rechen-Duell,
+ * eigene Angriffe (Spinatkleckse), danach wird es ein Spinatfreund (eigene Namensliste FREUNDE_SPINAT).
+ * Gespeichert wird in S.monster = { liste, freunde, timer, gesehen, entzaubert, spinatGesehen } und S.bausteine.
  */
 (function () {
   const R = () => window.LC_RENDER;
@@ -21,7 +23,18 @@
     { name: "Wuschel", acc: "" }, { name: "Kiesel", acc: "muetze" }, { name: "Knubbel", acc: "schleife2" },
     { name: "Brösel", acc: "blume2" }, { name: "Pünktchen", acc: "punkte" }, { name: "Muschelchen", acc: "muschel" }
   ];
-  const accVon = name => (FREUNDE.find(f => f.name === name) || {}).acc || "";
+  const FREUNDE_SPINAT = [
+    { name: "Spinatino", acc: "krone" }, { name: "Blattine", acc: "blume" }, { name: "Grünchen", acc: "" }, { name: "Knackblatt", acc: "kappe" },
+    { name: "Spinni", acc: "schleife" }, { name: "Kleeblatt", acc: "stern" }, { name: "Brokkolina", acc: "blume2" }, { name: "Minzi", acc: "muetze" }
+  ];
+  // Spinatmonster: frisches, helles Blattgrün (kein Oliv, nichts Dunkles)
+  const C_SPINAT = Object.assign({}, C, { hell: "#8ff07a", mitte: "#4fd365", schatten: "#2fae52", glanz: "#d4ffb8" });
+  const pal = art => art === "spinat" ? C_SPINAT : C;
+  const ALLE_FREUNDE = FREUNDE.concat(FREUNDE_SPINAT);
+  const accVon = name => (ALLE_FREUNDE.find(f => f.name === name) || {}).acc || "";
+  const artVon = name => FREUNDE_SPINAT.some(f => f.name === name) ? "spinat" : "";
+  const titelVon = art => art === "spinat" ? "Spinatmonster" : "Sandmonster";
+  const SPRUECHE_SPINAT = ["Hallo Leon! 🥬", "Spinat macht stark – und Rechnen macht schlau!", "Ich bin knackig frisch!", "Magst du auch Sushi? Ich mag Blätter!", "Blätter-Highfive! 🙌"];
   const SPRUECHE = ["Hallo Leon! 👋", "Deine Stadt ist sooo schön!", "Ich hab Sand in den Ohren. Hihi!", "Wollen wir zusammen eine Sandburg bauen?", "Ich passe auf deine Häuser auf!", "Rechnen macht mich ganz glitzerig!", "Der Mega-Turm wird riesig!"];
 
   // ---------- Zustand ----------
@@ -73,10 +86,12 @@
     if (nah.length && r < 0.85) return w(nah);
     return frei.length ? w(frei) : gesp.length ? w(gesp) : null;
   }
-  function spawn() {
+  function spawn(art) {
     const f = spawnFeld(); if (!f) return null;
-    const m = { x: f[0], y: f[1], seit: Date.now() };
-    Z().liste.push(m); api.dirty();
+    const z = Z(), m = { x: f[0], y: f[1], seit: Date.now() };
+    // ab dem ersten Freund kommt ab und zu ein Spinatmonster (etwa jedes dritte)
+    if (art === "spinat" || (art === undefined && (z.entzaubert || 0) >= 1 && Math.random() < 0.35)) m.art = "spinat";
+    z.liste.push(m); api.dirty();
     return m;
   }
 
@@ -104,7 +119,7 @@
       if (r.warte > 0) r.warte -= dt;
       else if (r.auf < 1) {
         r.auf = Math.min(1, r.auf + dt / 1.6);
-        if (Math.random() < dt * 30) { const [px, py] = R().iso(m.x + 0.5, m.y + 0.5); krumen.push({ typ: "sand", x: px + (Math.random() - 0.5) * 16, y: py - 4, vx: (Math.random() - 0.5) * 120, vy: -60 - Math.random() * 110, l: 0.8 }); }
+        if (Math.random() < dt * 30) { const [px, py] = R().iso(m.x + 0.5, m.y + 0.5); krumen.push({ typ: "sand", art: m.art, x: px + (Math.random() - 0.5) * 16, y: py - 4, vx: (Math.random() - 0.5) * 120, vy: -60 - Math.random() * 110, l: 0.8 }); }
         if (r.auf >= 1 && !z.gesehen) r.hinweis = true;
       }
       r.blinz -= dt; if (r.blinz < 0) { r.zu = 0.14; r.blinz = 1.5 + Math.random() * 3.5; }
@@ -126,6 +141,10 @@
     if (!z.gesehen && api.offen() && z.liste.some(m => lauf(m).hinweis)) {
       z.gesehen = true; api.dirty();
       api.sprich("yagmur", "Oh! Ein verzaubertes Sandmonster! Löse seine Rätsel, dann wird es dein Freund.", 7500);
+    }
+    if (!z.spinatGesehen && z.gesehen && api.offen() && z.liste.some(m => m.art === "spinat" && lauf(m).auf >= 1)) {
+      z.spinatGesehen = true; api.dirty();
+      api.sprich("yagmur", "Huch, ein Spinatmonster! Es wirft mit Spinatklecksen – aber mit Rechnen wird es dein Freund.", 7500);
     }
     freundeUpdate(dt);
     krumen = krumen.filter(k => {
@@ -174,7 +193,7 @@
       w.x += dx / d * v; w.y += dy / d * v; w.blick = dx - dy > 0 ? 1 : -1;
     });
   }
-  function neuerWalker(name, i, j) { return { name, acc: accVon(name), i, j, zx: i, zy: j, x: i + 0.5, y: j + 0.5, vi: -1, vj: -1, phase: Math.random() * 10, winken: 0, blick: 1, geschenk: 60 + Math.random() * 90 }; }
+  function neuerWalker(name, i, j) { return { name, acc: accVon(name), art: artVon(name), i, j, zx: i, zy: j, x: i + 0.5, y: j + 0.5, vi: -1, vj: -1, phase: Math.random() * 10, winken: 0, blick: 1, geschenk: 60 + Math.random() * 90 }; }
 
   // ---------- Zeichnen ----------
   function stern(ctx, x, y, s, farbe) {
@@ -187,6 +206,7 @@
   // Ein Sandmonster. (px, py) = Bodenpunkt, r = Körperradius.
   // o: { verzaubert, huegel, auf (0..1), zu (blinzeln), blick (-1..1), winken, acc, kichern, glanz (Entzauberung 0..1), dreh }
   function monster(ctx, px, py, r, o) {
+    const C = pal(o.art);
     const t = T + (o.phase || 0);
     const auf = o.auf ?? 1;
     const hopp = o.hopp || 0;
@@ -280,6 +300,7 @@
       ctx.fillStyle = C.auge; ctx.beginPath(); ctx.moveTo(-r * 0.22, r * 0.34); ctx.quadraticCurveTo(0, r * 0.72, r * 0.22, r * 0.34); ctx.closePath(); ctx.fill();
       ell(ctx, 0, r * 0.5, r * 0.1, r * 0.06, "#ff7aa8");
     }
+    if (o.art === "spinat") blaetter2d(ctx, r, t);
     if (o.acc) zubehoer(ctx, r, o.acc);
     ctx.restore();
 
@@ -303,6 +324,18 @@
     return cy;
   }
 
+  // Spinatblätter-Schopf und Blätterkrause (2D)
+  function blaetter2d(ctx, r, t) {
+    const blatt = (x, y, l, b, a, f) => {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+      ctx.fillStyle = f; ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(b, -l * 0.5, 0, -l); ctx.quadraticCurveTo(-b, -l * 0.5, 0, 0); ctx.fill();
+      ctx.strokeStyle = "#d4ffb8"; ctx.lineWidth = Math.max(1, r * 0.035); ctx.beginPath(); ctx.moveTo(0, -l * 0.1); ctx.lineTo(0, -l * 0.8); ctx.stroke();
+      ctx.restore();
+    };
+    [[-0.32, -0.82, -0.55], [-0.1, -0.92, -0.18], [0.14, -0.92, 0.2], [0.36, -0.8, 0.55]].forEach(([x, y, a], i) =>
+      blatt(x * r, y * r, r * (0.5 + (i % 2) * 0.12), r * 0.2, a + Math.sin(t * 3 + i * 1.7) * 0.08, i % 2 ? "#4fd365" : "#8ff07a"));
+    [[-0.95, 0.15, -1.9], [0.95, 0.15, 1.9], [-0.7, 0.72, -2.5], [0.7, 0.72, 2.5]].forEach(([x, y, a], i) => blatt(x * r, y * r, r * 0.32, r * 0.13, a, i % 2 ? "#8ff07a" : "#4fd365"));
+  }
   function zubehoer(ctx, r, acc) {
     const y = -r * 0.95;
     if (acc === "schleife" || acc === "schleife2") {
@@ -355,7 +388,7 @@
         if (r.nasch) { const [bx, by] = r.nasch.split(",").map(Number); blick = Math.sign((bx - by) - (m.x - m.y)) || 0; }
         const glanz = r.ent !== null ? Math.min(1, r.ent / 1.2) : 0;
         const hopp = r.kichern > 0 ? Math.abs(Math.sin(T * 12)) * rr * 0.3 : r.ent !== null ? Math.abs(Math.sin(r.ent * 9)) * rr * 0.6 : 0;
-        const cy = monster(ctx, px, py, rr, { verzaubert: glanz < 0.55, huegel: true, auf: r.auf, zu: r.zu, blick, kichern: r.kichern, glanz, phase: r.phase, hopp, dreh: r.ent !== null ? Math.sin(r.ent * 12) * 0.25 : 0 });
+        const cy = monster(ctx, px, py, rr, { verzaubert: glanz < 0.55, huegel: true, art: m.art, auf: r.auf, zu: r.zu, blick, kichern: r.kichern, glanz, phase: r.phase, hopp, dreh: r.ent !== null ? Math.sin(r.ent * 12) * 0.25 : 0 });
         // Pfeil-Hinweis, bis das erste Monster entzaubert ist
         if (z.entzaubert === 0 && r.auf >= 1 && m !== aktiv && r.ent === null && z.liste[0] === m) pfeil(ctx, px, cy - rr * 1.9);
       } });
@@ -364,7 +397,7 @@
       const [px, py] = Rr.iso(w.x, w.y), rr = T0 * KLEIN;
       const laeuft = w.winken <= 0;
       const hopp = laeuft ? Math.abs(Math.sin(w.phase * 7)) * rr * 0.35 : 0;
-      const cy = monster(ctx, px, py, rr, { verzaubert: false, auf: 1, zu: (w.phase % 3.3) < 0.13 ? 1 : 0, blick: w.blick * 0.6, winken: !laeuft, acc: w.acc, phase: w.phase, hopp });
+      const cy = monster(ctx, px, py, rr, { verzaubert: false, auf: 1, zu: (w.phase % 3.3) < 0.13 ? 1 : 0, blick: w.blick * 0.6, winken: !laeuft, acc: w.acc, art: w.art, phase: w.phase, hopp });
       if (!laeuft) {
         ctx.font = "700 12px Fredoka, system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.lineWidth = 4; ctx.strokeStyle = "#fff"; ctx.strokeText(w.name, px, cy - rr * 1.75); ctx.fillStyle = "#0b7a76"; ctx.fillText(w.name, px, cy - rr * 1.75);
@@ -375,7 +408,7 @@
     // Krümel
     krumen.forEach(k => {
       ctx.globalAlpha = Math.max(0, Math.min(1, k.l * 2));
-      if (k.typ === "sand") ell(ctx, k.x, k.y, 2.6, 2.6, k.l > 0.4 ? C.hell : C.mitte);
+      if (k.typ === "sand") ell(ctx, k.x, k.y, 2.6, 2.6, k.l > 0.4 ? pal(k.art).hell : pal(k.art).mitte);
       else if (k.typ === "muenze") { const e = k.k, x = k.x0 + (k.x1 - k.x0) * e, y = k.y0 + (k.y1 - k.y0) * e - Math.sin(e * Math.PI) * 26; ell(ctx, x, y, 4.5, 4.5, "#ffc531"); ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke(); }
       else { ctx.font = "700 13px Fredoka, system-ui"; ctx.textAlign = "center"; ctx.lineWidth = 3; ctx.strokeStyle = "#fff"; ctx.strokeText(k.txt, k.x, k.y); ctx.fillStyle = "#9b6bff"; ctx.fillText(k.txt, k.x, k.y); }
       ctx.globalAlpha = 1;
@@ -408,16 +441,16 @@
           const n = 8 + api.S.stufe * 4;
           w.geschenk = 150 + Math.random() * 120;
           api.plusMuenzen(n, px, py - rr * 2.4); api.burst(px, py - rr * 2, 10, ["#ffd166", "#ffffff", "#ff9ec4"]);
-          sag(w.name, w.acc, `Für dich, Leon! ${n} Münzen aus meiner Sandkiste. 💛`);
-        } else { api.sfx("tap"); sag(w.name, w.acc, SPRUECHE[Math.floor(Math.random() * SPRUECHE.length)]); }
+          sag(w.name, w.acc, w.art === "spinat" ? `Für dich, Leon! ${n} knackige Münzen aus meinem Beet. 💚` : `Für dich, Leon! ${n} Münzen aus meiner Sandkiste. 💛`, false, w.art);
+        } else { api.sfx("tap"); const sp = w.art === "spinat" ? SPRUECHE_SPINAT : SPRUECHE; sag(w.name, w.acc, sp[Math.floor(Math.random() * sp.length)], false, w.art); }
         w.winken = 2;
         return true;
       }
     }
     return false;
   }
-  function sag(name, acc, txt, verzaubert) {
-    api.sprich(null, `<span class="mon-sag"><span class="t-bild">${svg({ verzaubert, acc })}</span><span><b>${name}</b>${txt}</span></span>`, 4000);
+  function sag(name, acc, txt, verzaubert, art) {
+    api.sprich(null, `<span class="mon-sag"><span class="t-bild">${svg({ verzaubert, acc, art })}</span><span><b>${name}</b>${txt}</span></span>`, 4000);
   }
 
   // ---------- Rätsel & Entzauberung ----------
@@ -426,9 +459,9 @@
     aktiv = m;
     const S3 = window.LC_SZENE3D;
     if (!S3 || !S3.verfuegbar || !S3.verfuegbar()) { raetsel2d(m); return; }
-    const S = api.S, z = Z(), neu = freundWahl(z);
+    const S = api.S, z = Z(), neu = freundWahl(z, m.art);
     S3.duell({
-      S, runden: S.stufe < 3 ? 2 : 3, bonus: 5, name: neu ? neu.name : null, acc: neu ? neu.acc : "",
+      S, runden: S.stufe < 3 ? 2 : 3, bonus: 5, name: neu ? neu.name : null, acc: neu ? neu.acc : "", art: m.art === "spinat" ? "spinat" : undefined,
       belohnung: b => lohn(b), dirty: api.dirty,
       beiRichtig: erster => { api.plusXP(5); if (erster) api.ereignis("rechnen", 1); api.hud(); }
     }).then(r => {
@@ -440,8 +473,8 @@
   }
   // Wer als nächstes Freund wird: höchstens ein neuer Sandfreund pro Tag (am ersten Tag zwei),
   // damit die Sammlung mehrere Wochen spannend bleibt
-  function freundWahl(z) {
-    const frei = FREUNDE.filter(f => !z.freunde.includes(f.name));
+  function freundWahl(z, art) {
+    const frei = (art === "spinat" ? FREUNDE_SPINAT : FREUNDE).filter(f => !z.freunde.includes(f.name));
     const d = new Date(), tagHeute = d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
     if (z.freundTag !== tagHeute) { z.freundTag = tagHeute; z.freundeHeute = 0; }
     const darf = z.freundeHeute < (z.freunde.length < 2 ? 2 : 1);
@@ -453,10 +486,10 @@
   }
   function raetsel2d(m) {
     aktiv = m;
-    const S = api.S, n = S.stufe < 3 ? 2 : 3, bild = svg({ verzaubert: true });
+    const S = api.S, n = S.stufe < 3 ? 2 : 3, bild = svg({ verzaubert: true, art: m.art });
     let nr = 0, bonusSumme = 0;
     const naechste = () => {
-      api.frage({ titel: `✨ Sandmonster-Rätsel ${nr + 1} von ${n}`, unter: "Löse alle Rätsel, dann ist es entzaubert!", kontext: {}, bonus: 5 }, (bonus, ok) => {
+      api.frage({ titel: `✨ ${titelVon(m.art)}-Rätsel ${nr + 1} von ${n}`, unter: "Löse alle Rätsel, dann ist es entzaubert!", kontext: {}, bonus: 5 }, (bonus, ok) => {
         if (ok === false) { fehlschlag(m); return; }
         bonusSumme += bonus || 0; nr++;
         if (nr < n) setTimeout(naechste, 150); else entzaubern(m, bonusSumme);
@@ -467,7 +500,7 @@
   }
   function fehlschlag(m) {
     aktiv = null; lauf(m).kichern = 2.2;
-    sag("Sandmonster", "", "Hihi! Diesmal nicht! Tipp mich nochmal an – du schaffst das!", true);
+    sag(titelVon(m.art), "", "Hihi! Diesmal nicht! Tipp mich nochmal an – du schaffst das!", true, m.art);
   }
   // vorgabe (aus dem 3D-Duell): { neu: schon gewählter Freund oder null, still: Feier wurde schon in 3D gezeigt }
   function entzaubern(m, bonusSumme, vorgabe) {
@@ -483,8 +516,8 @@
       // Monster wird Freund
       const [x, y] = pos();
       z.liste = z.liste.filter(q => q !== m); aktiv = null; z.entzaubert = (z.entzaubert || 0) + 1;
-      const neu = vorgabe && (vorgabe.neu === null || (vorgabe.neu && !z.freunde.includes(vorgabe.neu.name))) ? vorgabe.neu : freundWahl(z);
-      if (neu) { freundWahl(z); z.freundeHeute++; }
+      const neu = vorgabe && (vorgabe.neu === null || (vorgabe.neu && !z.freunde.includes(vorgabe.neu.name))) ? vorgabe.neu : freundWahl(z, m.art);
+      if (neu) { freundWahl(z, m.art); z.freundeHeute++; }
       if (neu) { z.freunde.push(neu.name); walker.push(neuerWalker(neu.name, m.x, m.y)); walker[walker.length - 1].winken = 2.5; }
       const { muenzen, steine, xp } = lohn(bonusSumme);
       S.bausteine = (S.bausteine || 0) + steine;
@@ -492,17 +525,17 @@
       const ersteSteine = z.entzaubert === 1;
       if (vorgabe && vorgabe.still) {
         r.ent = null;
-        if (neu) sag(neu.name, neu.acc, ersteSteine ? "Ich wohne jetzt bei dir! 🧱 Bausteine brauchst du für den Mega-Turm ab Etage 3." : "Ich wohne jetzt in deiner Stadt! 💛");
+        if (neu) sag(neu.name, neu.acc, ersteSteine ? "Ich wohne jetzt bei dir! 🧱 Bausteine brauchst du für den Mega-Turm ab Etage 3." : "Ich wohne jetzt in deiner Stadt! 💛", false, m.art);
         else if (ersteSteine) api.toast("🧱 Bausteine brauchst du für den Mega-Turm ab Etage 3.", 5000);
         return;
       }
       if (!api.offen()) return;
-      api.blatt(`<div class="feier mon-feier"><span class="mon-portrait">${svg({ acc: neu ? neu.acc : "" })}</span>
-        <h2>${neu ? "Neuer Sandfreund!" : "Entzaubert!"}</h2>
-        <p>${neu ? `Das ist <b>${neu.name}</b>! ${neu.name} ist jetzt dein Freund und wohnt in deiner Stadt.` : "Das Sandmonster ist wieder fröhlich und hüpft zurück in die Dünen."}</p>
+      api.blatt(`<div class="feier mon-feier"><span class="mon-portrait">${svg({ acc: neu ? neu.acc : "", art: m.art })}</span>
+        <h2>${neu ? (m.art === "spinat" ? "Neuer Spinatfreund!" : "Neuer Sandfreund!") : "Entzaubert!"}</h2>
+        <p>${neu ? `Das ist <b>${neu.name}</b>! ${neu.name} ist jetzt dein Freund und wohnt in deiner Stadt.` : (m.art === "spinat" ? "Das Spinatmonster ist wieder fröhlich und hüpft zurück in sein Beet." : "Das Sandmonster ist wieder fröhlich und hüpft zurück in die Dünen.")}</p>
         <div class="mon-lohn"><span>🪙 +${api.fmt(muenzen)}</span><span>🧱 +${steine}</span><span>⭐ +${xp} XP</span></div>
         ${ersteSteine ? `<p class="leise">🧱 Bausteine brauchst du für den Mega-Turm ab Etage 3.</p>` : ""}
-        <p class="leise">Meine Sandfreunde: ${z.freunde.length}/${FREUNDE.length}</p>
+        <p class="leise">${m.art === "spinat" ? `Meine Spinatfreunde: ${FREUNDE_SPINAT.filter(f => z.freunde.includes(f.name)).length}/${FREUNDE_SPINAT.length}` : `Meine Sandfreunde: ${FREUNDE.filter(f => z.freunde.includes(f.name)).length}/${FREUNDE.length}`}</p>
         <button class="knopf gold" id="mon-ok">${neu ? `Hallo ${neu.name}! 👋` : "Super!"}</button></div>`);
       const b = document.querySelector("#mon-ok"); if (b) b.onclick = api.zu;
       r.ent = null;
@@ -513,7 +546,7 @@
   // ---------- SVG-Porträt (Menü, Rechenkarte, Sprechblase) ----------
   let svgNr = 0;
   function svg(o = {}) {
-    const id = "mg" + (svgNr++), v = !!o.verzaubert;
+    const id = "mg" + (svgNr++), v = !!o.verzaubert, C = pal(o.art);
     const augen = [38, 62].map((x, i) => {
       const lid = v && !i ? `<path d="M${x - 13} 36 L${x + 13} 36 L${x + 13} 50.5 L${x - 13} 48 Z" fill="${C.mitte}" clip-path="url(#${id}e${i})"/><path d="M${x - 12} 48 L${x + 12} 50.5" stroke="${C.schatten}" stroke-width="2.4" stroke-linecap="round"/>`
         : v ? `<path d="M${x - 8} 36 Q${x} 30 ${x + 9} 35" fill="none" stroke="${C.schatten}" stroke-width="2.6" stroke-linecap="round"/>` : "";
@@ -540,11 +573,12 @@
       muschel: `<path d="M28 30 A9 9 0 0 1 44 30 Z" fill="#ffd9e8" stroke="#ff9ec4" stroke-width="1.3"/>`
     }[o.acc || ""] || "";
     return `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="40" cy="38" r="52"><stop offset="0" stop-color="${C.glanz}"/><stop offset=".35" stop-color="${C.hell}"/><stop offset=".8" stop-color="${C.mitte}"/><stop offset="1" stop-color="${C.schatten}"/></radialGradient></defs>
-      <circle cx="50" cy="50" r="50" fill="${v ? "#efe6ff" : "#fff6c9"}"/>${wolke}
+      <circle cx="50" cy="50" r="50" fill="${v ? "#efe6ff" : o.art === "spinat" ? "#e6ffd9" : "#fff6c9"}"/>${wolke}
       <ellipse cx="50" cy="92" rx="42" ry="12" fill="${C.mitte}"/>
       <circle cx="17" cy="66" r="7" fill="${C.hell}" stroke="${C.schatten}" stroke-width="2"/><circle cx="83" cy="${v ? 62 : 58}" r="7" fill="${C.hell}" stroke="${C.schatten}" stroke-width="2"/>
       <g fill="url(#${id})" stroke="${C.schatten}" stroke-width="2"><ellipse cx="50" cy="58" rx="33" ry="31"/><circle cx="37" cy="30" r="9"/><circle cx="51" cy="26" r="10"/><circle cx="64" cy="31" r="8.5"/></g>
       <ellipse cx="50" cy="40" rx="22" ry="10" fill="url(#${id})"/><ellipse cx="35" cy="40" rx="6" ry="3.4" fill="#fff" opacity=".6"/>
+      ${o.art === "spinat" ? `<g stroke="#d4ffb8" stroke-width="1.4"><path d="M33 34 Q22 18 30 8 Q40 20 33 34Z" fill="#8ff07a"/><path d="M47 28 Q42 10 52 2 Q58 16 47 28Z" fill="#4fd365"/><path d="M62 31 Q66 14 78 10 Q76 26 62 31Z" fill="#8ff07a"/></g>` : ""}
       ${augen}${mund}${acc}
       <path d="M6 96 Q50 74 94 96Z" fill="${C.mitte}"/><ellipse cx="38" cy="90" rx="12" ry="2.4" fill="${C.hell}"/></svg>`;
   }
@@ -552,16 +586,21 @@
   // ---------- Menü ----------
   function menuHtml() {
     const z = Z(); if (!z) return "";
-    return `<h3>🐾 Meine Sandfreunde: ${z.freunde.length}/${FREUNDE.length}</h3>
+    const sp = FREUNDE_SPINAT.filter(f => z.freunde.includes(f.name)).length;
+    return `<h3>🐾 Meine Sandfreunde: ${FREUNDE.filter(f => z.freunde.includes(f.name)).length}/${FREUNDE.length}</h3>
       <div class="sandfreunde">${FREUNDE.map(f => z.freunde.includes(f.name)
         ? `<div class="sf"><span class="sf-bild">${svg({ acc: f.acc })}</span><b>${f.name}</b></div>`
         : `<div class="sf leer"><span class="sf-bild">?</span><b>???</b></div>`).join("")}</div>
-      <p class="leise">Entzaubere Sandmonster, dann werden sie deine Freunde. Du hast 🧱 ${api.fmt(api.S.bausteine || 0)} Bausteine.</p>`;
+      <h3>🥬 Meine Spinatfreunde: ${sp}/${FREUNDE_SPINAT.length}</h3>
+      <div class="sandfreunde">${FREUNDE_SPINAT.map(f => z.freunde.includes(f.name)
+        ? `<div class="sf"><span class="sf-bild">${svg({ acc: f.acc, art: "spinat" })}</span><b>${f.name}</b></div>`
+        : `<div class="sf leer"><span class="sf-bild">?</span><b>???</b></div>`).join("")}</div>
+      <p class="leise">Entzaubere Sand- und Spinatmonster, dann werden sie deine Freunde. Du hast 🧱 ${api.fmt(api.S.bausteine || 0)} Bausteine.</p>`;
   }
 
   function init(a) { api = a; }
   // Zum Testen: LC_MONSTER.debug.spawn()
-  const debug = { spawn: () => { Z(); return spawn(); }, get liste() { return Z() && Z().liste; }, get walker() { return walker; }, entzaubern: m => entzaubern(m || Z().liste[0], 0) };
+  const debug = { spawn: art => { Z(); return spawn(art); }, get liste() { return Z() && Z().liste; }, get walker() { return walker; }, entzaubern: m => entzaubern(m || Z().liste[0], 0) };
 
-  window.LC_MONSTER = { init, update, zeichne, tippe, menuHtml, svg, debug, FREUNDE };
+  window.LC_MONSTER = { init, update, zeichne, tippe, menuHtml, svg, debug, FREUNDE, FREUNDE_SPINAT };
 })();

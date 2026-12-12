@@ -473,7 +473,7 @@
       cssEinmal();
       const ov = document.createElement("div"); ov.id = "lcd3";
       ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", art === "duell" ? "Zauber-Duell" : "Leon läuft durch die Stadt");
-      const monSvg = window.LC_MONSTER && window.LC_MONSTER.svg ? window.LC_MONSTER.svg({ verzaubert: true }) : "";
+      const monSvg = window.LC_MONSTER && window.LC_MONSTER.svg ? window.LC_MONSTER.svg({ verzaubert: true, art: opts.art }) : "";
       ov.innerHTML = `
         <div class="d3-oben"><div class="d3-balken"><span class="d3-mon">${monSvg}</span><div class="d3-leiste-box"><b>Verzauberung</b><div class="d3-leiste"><i></i></div></div></div><div class="d3-runde"></div></div>
         <button class="d3-zu" type="button" aria-label="Schließen">✕</button>
