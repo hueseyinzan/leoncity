@@ -192,36 +192,6 @@
     const z = Math.sqrt(Math.max(1e-4, 1 - x * x - y * y)), phi = Math.atan2(z, -x), th = Math.acos(klemme(y, -1, 1));
     return [(phi - (Math.PI / 2 - M_PHI / 2)) / M_PHI * LW, (th - M_TH0) / M_TH * LH];
   }
-  // Bartschatten (Hüseyin): 0..1 auf dem Kopf (Einheitsvektor)
-  function bartMenge(x, y, z) {
-    if (z < -0.3) return 0;
-    const ax = Math.abs(x);
-    const linie = mix(-0.255, 0.1, glatt((ax - 0.36) / 0.5));
-    let b = glatt((linie - y) / 0.08);
-    const m = (x / 0.2) * (x / 0.2) + ((y + 0.37) / 0.045) * ((y + 0.37) / 0.045);
-    if (m < 1.6) b *= 0.25 + 0.75 * glatt((m - 0.7) / 0.9);
-    return b * glatt((z + 0.3) / 0.35);
-  }
-
-  // Bartschatten als glatte Alpha-Fläche (Leinwand-Koordinaten LW x LH), einmal gerechnet und weich skaliert
-  const BART_CACHE = {};
-  function bartSchatten(farbe, staerke, k) {
-    const key = farbe + staerke;
-    if (BART_CACHE[key]) return BART_CACHE[key];
-    const w = 160, h = 135, cv = leinwand(w, h), g = cv.getContext("2d"), id = g.createImageData(w, h);
-    const c = parseInt(farbe.slice(1), 16), R = c >> 16 & 255, G = c >> 8 & 255, B = c & 255;
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-      const phi = (i + 0.5) / w * M_PHI + (Math.PI / 2 - M_PHI / 2), th = (j + 0.5) / h * M_TH + M_TH0;
-      const r = Math.sin(th), x = -r * Math.cos(phi), y = Math.cos(th), z = r * Math.sin(phi);
-      // zum Maskenrand hin ausblenden: dort übernimmt der (gleich weiche) Schatten in den Kopf-Vertexfarben
-      const rand = glatt(Math.min(i, w - 1 - i) / (w * 0.12)) * glatt(Math.min(j, h - 1 - j) / (h * 0.1));
-      const b = bartMenge(x, y, z), q = (j * w + i) * 4;
-      id.data[q] = R; id.data[q + 1] = G; id.data[q + 2] = B; id.data[q + 3] = Math.round(255 * klemme(b * staerke * 0.16 * rand, 0, 1));
-    }
-    g.putImageData(id, 0, 0);
-    return (BART_CACHE[key] = cv);
-  }
-
   function maleGesicht(g, o) {
     const V = o.v, aus = o.aus, A = V.augGr || 1, cx = LW / 2, ey = 205 + (V.augY || 0), ex = 104 + (V.augAbst || 0), blick = o.blick || 0;
     const my = 334 + (V.mundY || 0);
@@ -235,25 +205,6 @@
       r.addColorStop(0, "rgba(255,105,115," + V.backen + ")"); r.addColorStop(1, "rgba(255,120,120,0)");
       g.fillStyle = r; g.fillRect(bx - 62, by - 62, 124, 124);
     });
-    // Bartschatten: weich und gleichmäßig (kurz rasiert), als glatter Verlauf statt Punkte; Schnurrbart nur als zarter Schatten
-    if (V.bart) {
-      g.drawImage(bartSchatten(V.bartFarbe, V.bart, o.k), 0, 0, LW, LH);
-      g.save(); g.filter = "blur(" + (4 * (o.k || 1)) + "px)"; g.fillStyle = V.bartFarbe;
-      g.globalAlpha = V.bart * 0.3;
-      g.beginPath(); g.moveTo(cx - 66, my - 8); g.quadraticCurveTo(cx - 36, my - 34, cx, my - 26); g.quadraticCurveTo(cx + 36, my - 34, cx + 66, my - 8);
-      g.quadraticCurveTo(cx + 34, my - 16, cx, my - 13); g.quadraticCurveTo(cx - 34, my - 16, cx - 66, my - 8); g.fill();
-      g.globalAlpha = V.bart * 0.18; g.beginPath(); g.ellipse(cx, my + 36, 26, 14, 0, 0, TAU); g.fill();
-      g.restore();
-      if (o.fein) { // ganz feine, gleichmäßig verteilte Härchen – nur als Struktur, kaum sichtbar
-        const rnd = zufall(31); g.fillStyle = V.bartFarbe;
-        for (let i = 0; i < 2600; i++) {
-          const x = rnd() * 1.8 - 0.9, y = -0.15 - rnd() * 0.85, z2 = 1 - x * x - y * y; if (z2 < 0.05) continue;
-          const b = bartMenge(x, y, Math.sqrt(z2)); if (b < 0.3) continue;
-          const [px, py] = aufMaske(x, y); g.globalAlpha = 0.07 * V.bart; g.fillRect(px, py, 0.9, 1.6);
-        }
-        g.globalAlpha = 1;
-      }
-    }
     // Augenbrauen: als gefüllte Form (innen dick, außen spitz)
     g.fillStyle = V.braue;
     [-1, 1].forEach(s => {
@@ -487,14 +438,12 @@
     rumpf.add(mesh(kap(0.056 * fx, 0.062 * fx, 0.1, 10), mHaut, 0, D.RH * (HALS + 0.02), 0));
     const kopf = new THREE.Group(); kopf.position.set(0, D.RH * HALS, 0.01); rumpf.add(kopf);
     const schaedel = new THREE.Group(); schaedel.position.y = KR * 0.92; schaedel.scale.fromArray(c.kopfSkala || [1, 1.04, 0.97]); kopf.add(schaedel);
-    // Kopf mit Vertexfarben (Haut, optional Bartschatten)
+    // Kopf mit Vertexfarben (gleichmäßige Haut)
     const kgeo = forme(merk(new THREE.SphereGeometry(KR, U ? 48 : 22, U ? 36 : 16)), kf);
     {
-      const p = kgeo.attributes.position, col = new Float32Array(p.count * 3), h = W.farbe(c.haut), b = W.farbe(c.bartFarbe || "#2a2224"), t = new THREE.Color();
+      const p = kgeo.attributes.position, col = new Float32Array(p.count * 3), h = W.farbe(c.haut);
       for (let i = 0; i < p.count; i++) {
-        const x = p.getX(i), y = p.getY(i), z = p.getZ(i), l = Math.hypot(x, y, z);
-        const m = c.bart ? bartMenge(x / l, y / l, z / l) * c.bart * 0.55 : 0;
-        t.copy(h).lerp(b, m); col[i * 3] = t.r; col[i * 3 + 1] = t.g; col[i * 3 + 2] = t.b;
+        col[i * 3] = h.r; col[i * 3 + 1] = h.g; col[i * 3 + 2] = h.b;
       }
       kgeo.setAttribute("color", new THREE.BufferAttribute(col, 3));
     }
@@ -659,24 +608,24 @@
   }
 
   // ======================================================================
-  // Hüseyin: ca. 1,80 m, kurze schwarze Haare (Seiten kurz, oben Volumen nach oben/hinten), gepflegter Dreitagebart,
+  // Hüseyin: ca. 1,80 m, kurze schwarze Haare (Seiten kurz, oben Volumen nach oben/hinten), glatt rasiert,
   // olivfarbene Haut, dunkelbraune Augen, kräftige Brauen, markantes Kinn, selbstbewusstes Schmunzeln.
   // Hellgrauer Blazer, weißes Hemd mit offenem Kragen, cremefarbene Hose, silberne Uhr links.
   // ======================================================================
   const H_VAR = {
-    A: { gesicht: { mund: "schmunzeln", schief: 1, keck: true, braueY: 66, braueBogen: 12, braueDicke: 15, augFlach: 0.82, iris: "#3a2214", backen: 0.12, bart: 1, lid: 1.25 }, bart: 1.0, kiefer: 0.075, kinnV: 0.05 },
-    B: { gesicht: { mund: "schmunzeln", schief: 0.6, keck: false, braueY: 60, braueBogen: 6, braueDicke: 17, augFlach: 0.76, iris: "#2e1b10", backen: 0.1, bart: 1.25, lid: 1.35, augY: 4 }, bart: 1.3, kiefer: 0.11, kinnV: 0.07 },
-    C: { gesicht: { mund: "schmunzeln", schief: 0.4, keck: true, braueY: 70, braueBogen: 13, braueDicke: 13, augGr: 1.1, augFlach: 0.92, iris: "#43281a", backen: 0.18, bart: 0.75, lid: 1.15 }, bart: 0.75, kiefer: 0.045, kinnV: 0.03 }
+    A: { gesicht: { mund: "schmunzeln", schief: 1, keck: true, braueY: 66, braueBogen: 12, braueDicke: 15, augFlach: 0.82, iris: "#3a2214", backen: 0.12, lid: 1.25 }, kiefer: 0.075, kinnV: 0.05 },
+    B: { gesicht: { mund: "schmunzeln", schief: 0.6, keck: false, braueY: 60, braueBogen: 6, braueDicke: 17, augFlach: 0.76, iris: "#2e1b10", backen: 0.1, lid: 1.35, augY: 4 }, kiefer: 0.11, kinnV: 0.07 },
+    C: { gesicht: { mund: "schmunzeln", schief: 0.4, keck: true, braueY: 70, braueBogen: 13, braueDicke: 13, augGr: 1.1, augFlach: 0.92, iris: "#43281a", backen: 0.18, lid: 1.15 }, kiefer: 0.045, kinnV: 0.03 }
   };
   function hueseyin(opts) {
     const THREE = window.THREE; opts = opts || {};
     const VAR = H_VAR[String(opts.gesicht || "A").toUpperCase()] ? String(opts.gesicht || "A").toUpperCase() : "A", HV = H_VAR[VAR];
     const W = werkzeug(THREE, opts.srgb !== false), ULTRA = istUltra(opts);
-    const HAUT = "#c48c62", HAAR = "#0b0a0e", BART = "#221b1e";
+    const HAUT = "#c48c62", HAAR = "#0b0a0e";
     const BLAZER = "#9198a8", HEMD = "#fbfbfd";
-    const gesicht = Object.assign({ braue: "#141217", bartFarbe: BART, lippe: null, wimpern: false, lachZu: false, mundBreite: 58 }, HV.gesicht);
+    const gesicht = Object.assign({ braue: "#141217", lippe: null, wimpern: false, lachZu: false, mundBreite: 58 }, HV.gesicht);
     const F = figur(THREE, W, {
-      ultra: ULTRA, weiblich: false, haut: HAUT, bart: HV.bart, bartFarbe: BART, gesicht, ruheGeste: "uhr", handTasche: false,
+      ultra: ULTRA, weiblich: false, haut: HAUT, gesicht, ruheGeste: "uhr", handTasche: false,
       kopfForm: { wange: 0.035, wangeY: -0.15, kiefer: HV.kiefer, kinnV: HV.kinnV, unten: 0 },
       kopfSkala: [0.98, 1.06, 0.97], nase: [0.11, 0.1, 0.09, 0.975],
       masse: { KR: 0.25, OB: 0.36, UB: 0.35, FH: 0.1, RH: 0.6, BR: 0.24, TZ: 0.7, OA: 0.29, UA: 0.27, beinR: 0.088, armR: 0.068, handGr: 1.12, schuhGr: 1.14 },

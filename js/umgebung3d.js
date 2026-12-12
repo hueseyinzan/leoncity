@@ -459,8 +459,13 @@
     b.geo(new THREE.CylinderGeometry(0.086, 0.078, 0.04, seg, 1, true), mx(0, 0.02, 0), F("#2fd9d2"));
     b.geo(new THREE.CylinderGeometry(0.09, 0.09, 0.008, seg, 1, false), mx(0, 0.042, 0), F("#ffffff"));
     b.geo(new THREE.SphereGeometry(0.075, seg, sel(st, [3, 4, 5]), 0, TAU, 0, PI / 2), mx(0, 0.044, 0, 1, 0.5, 1), F("#3cc457"), null, p => [0, (p[1] - 0.04) * 8]);
-    const nB = sel(st, [5, 8, 12]), pink = ["#ff3f9a", "#ff6fb8", "#ff8fcb", "#e8389a"];
-    for (let i = 0; i < nB; i++) { const a = i / nB * TAU + r() * 0.5, d = 0.025 + r() * 0.035; b.geo(blob(st, i < 1), mx(Math.cos(a) * d, 0.064 + r() * 0.012, Math.sin(a) * d, 0.02 + r() * 0.008, 0.016, 0.02 + r() * 0.008, 0, r() * 3), F(pink[i % 4]), null, () => [0, 1]); }
+    // Bougainvillea: viele kleine, flache Blütenbüschel auf der Kuppel (wirken weich statt wie Edelsteine)
+    const nB = sel(st, [6, 11, 17]), pink = ["#ff3f9a", "#ff6fb8", "#ff8fcb", "#f24ba8", "#ffffff"], rB = sel(st, [0.019, 0.016, 0.0135]);
+    for (let i = 0; i < nB; i++) {
+      const a = i * 2.39996 + r() * 0.3, d = 0.012 + Math.sqrt((i + 0.5) / nB) * 0.056, y = 0.044 + 0.0375 * Math.sqrt(Math.max(0, 1 - (d / 0.075) ** 2)) + 0.002;
+      const s = rB * (0.8 + r() * 0.45);
+      b.geo(new THREE.IcosahedronGeometry(1, 0), mx(Math.cos(a) * d, y, Math.sin(a) * d, s, s * 0.62, s, r() * 0.6, r() * 3), F(pink[i % 5 === 4 && st > 0 ? 4 : i % 4]), null, () => [0, 1]);
+    }
     const nS = sel(st, [3, 6, 9]), bunt = ["#ffd84a", "#ffffff", "#ffe066", "#fff6c8"];
     for (let i = 0; i < nS; i++) { const a = i / nS * TAU + 0.3, d = 0.055 + r() * 0.012; b.geo(new THREE.OctahedronGeometry(1, 0), mx(Math.cos(a) * d, 0.058, Math.sin(a) * d, 0.011), F(bunt[i % 4]), null, () => [0, 1]); }
     g = b.fertig(); geoCache.set(key, g); return g;

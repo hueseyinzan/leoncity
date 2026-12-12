@@ -54,7 +54,7 @@
     },
     hueseyin: {
       name: "Hüseyin",
-      // kurze schwarze Haare (Seiten kurz, oben nach oben/hinten), gepflegter Dreitagebart, olivfarbene Haut,
+      // kurze schwarze Haare (Seiten kurz, oben nach oben/hinten), glatt rasiert, olivfarbene Haut,
       // hellgrauer Blazer, weißes Hemd mit offenem Kragen, selbstbewusstes Schmunzeln
       svg: kopf("#c48c62", `
         <path d="M8 100c2-22 18-32 42-32s40 10 42 32z" fill="#9198a8"/>
@@ -66,9 +66,6 @@
         <rect x="43" y="56" width="14" height="15" rx="6" fill="HAUT"/>
         <ellipse cx="29.5" cy="47" rx="3.6" ry="5.4" fill="HAUT"/><ellipse cx="70.5" cy="47" rx="3.6" ry="5.4" fill="HAUT"/>
         <path d="M30 40c0-14 8-20 20-20s20 6 20 20v9c0 11-8 19-20 19S30 60 30 49z" fill="HAUT"/>
-        <path d="M30.4 46c.6 13 8 21.5 19.6 21.5S69 59 69.6 46c-2 6-5 9-9 10-3-2.4-7-3-10.6-3s-7.6.6-10.6 3c-4-1-7-4-9-10z" fill="#2a2226" opacity=".32"/>
-        <path d="M42.6 56.6q3.6-2.6 7.4-1.4 3.8-1.2 7.4 1.4-3.6-.4-7.4.4-3.8-.8-7.4-.4z" fill="#2a2226" opacity=".7"/>
-        <path d="M46.5 64.6q3.5 1.4 7 0" stroke="#2a2226" stroke-width="2" opacity=".35" stroke-linecap="round"/>
         <path d="M29.6 44c-1.5-9 .5-15 5-19.5C39 18 50 14.5 60 16.5c7 1.2 10.8 6 10.5 13.5-.3 5-.8 10-1.6 14-.8-5-2-9-4.5-11.4-5-1.6-11-2.2-17-2-6 .2-11 1.4-14.6 3.4-2 3-3.4 6-4.2 10z" fill="#141217"/>
         <path d="M30.5 42c.3-3 1-6 2.4-8.4M69.5 42c-.3-3-1-6-2.4-8.4" stroke="#5b4f52" stroke-width="2.4" stroke-linecap="round" opacity=".7"/>
         <path d="M38 25q8-6 19-5.5M41 29q8-4 18-3M49 18q7-1 13 2.5" stroke="#3a3946" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".9"/>
