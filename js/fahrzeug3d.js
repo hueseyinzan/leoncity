@@ -1,7 +1,9 @@
 /* LeonCity – Fahrzeuge (three.js r128): Hüseyins Lambo, Leons Hoverboard und eine Arcade-Fahrphysik.
  * Eigenständiges Modul, window.LC_FAHRZEUG. Alles prozedural (keine Bilder, keine Logos, keine Markennamen).
  *
- *   const auto  = LC_FAHRZEUG.lambo({ laenge: 4.2 })        -> THREE.Group (Front zeigt nach +z, Räder auf y = 0)
+ *   const auto  = LC_FAHRZEUG.lambo({ laenge: 4.55, bremssattel: "#d4202a", detail: "ultra"|"hoch"|"niedrig" })
+ *       -> THREE.Group (Front zeigt nach +z, Räder auf y = 0, Mitte über dem Ursprung; echtes Maß 4,55 x 1,93 x 1,17 m)
+ *       .nachtMats (Scheinwerfer, Rücklicht) .statistik() -> { dreiecke, drawCalls }
  *       .lenken(winkel) .rollen(strecke) .tueren(0..1) .licht(bool) .boost(0..1) .update(dt) .dispose()
  *   const board = LC_FAHRZEUG.hoverboard({ laenge: 1.15 }) -> THREE.Group (schwebt, leuchtet türkis)
  *       .aufsteigen(figur) .neigen(roll, nick) .boost(0..1) .update(dt) .dispose()
@@ -86,7 +88,7 @@
   }
 
   // ======================================================================
-  // Hüseyins Lambo (mattschwarz, schwarze Schmiedefelgen, gelbe Bremssättel, Waben-Innenraum)
+  // Hüseyins Lambo (satiniert schwarz, schwarze Schmiedefelgen, rote Bremssättel, schwarzer Innenraum mit roter Naht)
   // ======================================================================
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
   // Wertetabelle [[z, wert], …] mit absteigendem z, weich interpoliert
@@ -160,253 +162,365 @@
     return t;
   }
 
+  // Geometrien mit Vertex-Farben verschmelzen (für die Räder: Reifen, Felge, Scheibe in einem Draw Call)
+  function verschmelzenFarbig(liste, srgb) {
+    let n = 0; const teile = liste.map(([g, m, hex]) => { const q = g.index ? g.toNonIndexed() : g.clone(); if (m) q.applyMatrix4(m); n += q.attributes.position.count; g.dispose(); return [q, hex]; });
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    let o = 0;
+    teile.forEach(([q, hex]) => {
+      const c = new THREE.Color(hex); if (srgb) c.convertSRGBToLinear();
+      pos.set(q.attributes.position.array, o * 3); nor.set(q.attributes.normal.array, o * 3);
+      for (let i = 0; i < q.attributes.position.count; i++) { col[(o + i) * 3] = c.r; col[(o + i) * 3 + 1] = c.g; col[(o + i) * 3 + 2] = c.b; }
+      o += q.attributes.position.count; q.dispose();
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(nor, 3)); g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    g.computeBoundingSphere(); return g;
+  }
+
+  // Hüseyins Lambo: flacher Mittelmotor-Keil, 4,55 m lang, 1,93 m breit, 1,17 m hoch, Radstand 2,62 m.
+  // Modell in Metern (Front +z, Räder auf y = 0, Mitte zwischen Bug und Heck über dem Ursprung), skaliert auf opts.laenge.
+  // opts: laenge, farbe, bremssattel (Standard Rot #d4202a), detail ("ultra" | "hoch" | "niedrig"), srgb
   function lambo(opts) {
     opts = opts || {};
     const srgb = opts.srgb !== false, W = werkzeug(srgb);
-    const LAENGE = opts.laenge || 4.2, s = LAENGE / 4.44;
+    const LAENGE = opts.laenge || 4.55, s = LAENGE / 4.55;
+    const QS = {
+      ultra: { g: 0.05, bogen: 16, rad: 44, speichen: 10, innen: true, lamellen: 0.075 },
+      hoch: { g: 0.1, bogen: 10, rad: 28, speichen: 10, innen: true, lamellen: 0.13 },
+      niedrig: { g: 0.32, bogen: 5, rad: 14, speichen: 5, innen: false, lamellen: 0 }
+    };
+    const Q = QS[opts.detail] || QS.ultra, V2 = (x, y) => new THREE.Vector2(x, y);
     const root = new THREE.Group(); root.name = "Hüseyins Lambo";
     const modell = new THREE.Group(); modell.scale.setScalar(s); root.add(modell);
     const koerper = new THREE.Group(); modell.add(koerper);        // neigt sich in Kurven
+    const SATTEL = opts.bremssattel || "#d4202a";                     // Bremssattel-Farbe (eine Zeile: z. B. "#ffc21a" für Gelb)
     const M = {
-      lack: W.phys(opts.farbe || "#1c2130", { roughness: 0.74, metalness: 0.05, reflectivity: 0.3, clearcoat: 0.05, clearcoatRoughness: 0.8, name: "lack-matt" }),
-      dunkel: W.std("#0d1119", { roughness: 0.32, metalness: 0.6, name: "schwarz-glanz" }),
-      glas: W.phys("#18303f", { roughness: 0.04, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.5, transparent: true, opacity: 0.55, name: "glas" }),
-      gold: W.std("#ffc531", { roughness: 0.2, metalness: 1, envMapIntensity: 1.4, name: "gold" }),
-      reifen: W.std("#25272e", { roughness: 0.85, name: "reifen" }),
-      felgeInnen: W.std("#3b4049", { roughness: 0.45, metalness: 0.5, name: "bremsscheibe" }),
-      gelb: W.std("#ffc21a", { roughness: 0.38, metalness: 0.05, name: "bremssattel-gelb" }),
-      innen: W.std("#ffffff", { map: atlasTextur(W, srgb), roughness: 0.82, side: THREE.DoubleSide, name: "innenraum-waben" }),
+      lack: W.phys(opts.farbe || "#1e2024", { roughness: 0.55, metalness: 0.15, clearcoat: 0.2, clearcoatRoughness: 0.6, envMapIntensity: 0.8, name: "lack-satin" }),
+      dunkel: W.std("#0a0c10", { roughness: 0.2, metalness: 0.4, envMapIntensity: 1.2, name: "schwarz-glanz" }),
+      glas: W.phys("#0f161d", { roughness: 0.03, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.6, transparent: true, opacity: 0.72, name: "glas-getoent" }),
+      innen: W.std("#ffffff", { map: atlasTextur(W, srgb), roughness: 0.8, side: THREE.DoubleSide, name: "innenraum-waben" }),
+      rad: W.std("#ffffff", { vertexColors: true, roughness: 0.34, metalness: 0.35, envMapIntensity: 1.1, name: "raeder" }),
+      gelb: W.std(SATTEL, { roughness: 0.32, metalness: 0.1, side: THREE.DoubleSide, name: "bremssattel" }),
       front: W.leucht("#e6fbff", 7), rueck: W.leucht("#ff2d5e", 5), tuerkis: W.leucht("#1fe0d0", 3)
     };
+    M.lack.sheen = W.farbe("#46505a");       // satiniert: weicher kühl-grauer Schimmer an Kanten und Rundungen
     M.front.name = "scheinwerfer"; M.rueck.name = "ruecklicht"; M.rueck.color.copy(W.farbe("#3a0610"));
-    M.glas.userData.lcFxSkip = true;          // keine Gebäude-Sprossen auf den Autoscheiben
+    M.glas.userData.lcFxSkip = true;
     [M.front, M.rueck, M.tuerkis].forEach(m => { m.userData.lcFxSkip = false; });
-    const RV = 1.32, RH = -1.36, RY = 0.33, RR = 0.33, SPUR = 0.9, RA = 0.385;   // Radstand, Radhöhe, Radius, Spur, Radhaus
-    const ZT1 = 0.8, ZT2 = -0.36;                                             // Scherentür: Vorder-/Hinterkante
-    const HZ = y => -2.24 + 0.1 * klemme(1 - (y - 0.3) / 0.62, 0, 1), HW = -0.16;   // Heckfläche (leicht geneigt)
+    M.front.userData.nachtStark = 7; M.front.userData.nachtBasis = 0.15; M.rueck.userData.nachtStark = 5; M.rueck.userData.nachtBasis = 0.3;
+
+    const ZE = 2.275, ZV = 1.17, ZH = -1.45, RR = 0.335, RY = 0.335, RA = 0.372;   // halbe Länge, Achsen (Radstand 2,62), Rad- und Radhaus-Radius
+    const ZT1 = 0.76, ZT2 = -0.56, HZ = -ZE;                                       // Tür vorn/hinten, Heckfläche
     const B = THREE.BoxGeometry, box = (w, h, d, x, y, z, rx, ry, rz) => [new B(w, h, d), M4(x, y, z, rx, ry, rz)];
 
-    // --- Karosserie als Loft: Querschnitte von der Nase (z = 2.24) bis zum Heck (z = -2.24) ---
+    // --- Seitenprofil und Querschnitte (z = Nase 2,275 … Heck -2,275) ---
     const T = {
-      yb: [[2.24, 0.27], [2.0, 0.22], [-1.95, 0.22], [-2.24, 0.3]],
-      wS: [[2.24, 0.72], [2.12, 0.86], [1.9, 0.92], [1.32, 0.95], [0.9, 0.94], [0.3, 0.93], [-0.4, 0.95], [-1.0, 0.98], [-1.36, 0.99], [-2.0, 0.97], [-2.24, 0.9]],
-      yS: [[2.24, 0.36], [2.0, 0.5], [1.6, 0.6], [0.9, 0.63], [0.3, 0.64], [-0.4, 0.68], [-1.0, 0.74], [-1.6, 0.79], [-2.24, 0.8]],
-      yT: [[2.24, 0.44], [2.1, 0.53], [1.9, 0.63], [1.6, 0.74], [1.32, 0.79], [1.0, 0.81], [0.8, 0.83], [0.3, 0.85], [-0.4, 0.87], [-1.0, 0.92], [-1.4, 0.96], [-1.9, 0.96], [-2.24, 0.92]],
-      yC: [[2.24, 0.44], [2.1, 0.5], [1.9, 0.57], [1.6, 0.64], [1.32, 0.69], [1.0, 0.76], [0.85, 0.82], [0.3, 0.85], [-0.4, 0.87], [-1.0, 0.92], [-1.4, 0.94], [-1.9, 0.94], [-2.24, 0.92]],
-      wT: [[2.24, 0.6], [2.0, 0.74], [1.6, 0.82], [1.32, 0.84], [0.9, 0.82], [0.3, 0.8], [-0.4, 0.82], [-1.0, 0.86], [-1.4, 0.88], [-2.0, 0.86], [-2.24, 0.8]],
-      yR: [[0.9, 0.0], [0.62, 0.98], [0.3, 1.1], [0.05, 1.17], [-0.2, 1.19], [-0.6, 1.17], [-0.95, 1.1], [-1.3, 1.04], [-1.75, 0.975]],
-      wR: [[0.9, 0.62], [0.6, 0.56], [0.05, 0.5], [-0.6, 0.5], [-1.0, 0.52], [-1.4, 0.58], [-1.75, 0.66]]
+      yb: [[2.275, 0.21], [2.15, 0.17], [1.6, 0.16], [0.7, 0.135], [-1.0, 0.135], [-1.9, 0.17], [-2.15, 0.2], [-2.275, 0.25]],
+      wS: [[2.275, 0.6], [2.22, 0.78], [2.1, 0.88], [1.85, 0.94], [1.5, 0.958], [1.17, 0.962], [0.85, 0.948], [0.4, 0.925], [-0.2, 0.93], [-0.7, 0.95], [-1.1, 0.966], [-1.45, 0.97], [-1.9, 0.962], [-2.15, 0.935], [-2.275, 0.9]],
+      yS: [[2.275, 0.3], [2.1, 0.4], [1.85, 0.5], [1.5, 0.58], [1.17, 0.62], [0.8, 0.64], [0.2, 0.665], [-0.55, 0.71], [-1.0, 0.74], [-1.45, 0.74], [-1.9, 0.7], [-2.275, 0.66]],
+      yT: [[2.275, 0.46], [2.15, 0.52], [1.9, 0.62], [1.6, 0.7], [1.35, 0.75], [1.17, 0.775], [0.95, 0.79], [0.5, 0.82], [0.0, 0.855], [-0.5, 0.895], [-0.9, 0.93], [-1.3, 0.955], [-1.7, 0.95], [-2.0, 0.93], [-2.275, 0.89]],
+      wT: [[2.275, 0.5], [2.15, 0.66], [1.9, 0.8], [1.5, 0.86], [1.17, 0.87], [0.95, 0.86], [0.4, 0.84], [-0.3, 0.85], [-0.8, 0.87], [-1.3, 0.9], [-1.9, 0.88], [-2.275, 0.83]],
+      yC: [[2.275, 0.44], [2.15, 0.49], [1.9, 0.56], [1.6, 0.62], [1.35, 0.67], [1.17, 0.71], [1.0, 0.76]],
+      // Dach und Motorabdeckung: eine durchgehende, nach hinten fallende Linie
+      yR: [[1.0, 0.78], [0.9, 0.86], [0.7, 0.97], [0.5, 1.065], [0.37, 1.12], [0.15, 1.155], [-0.05, 1.165], [-0.37, 1.148], [-0.58, 1.113], [-0.79, 1.079], [-1.0, 1.045], [-1.21, 1.016], [-1.45, 0.984], [-1.67, 0.956], [-1.93, 0.93], [-2.2, 0.905]],
+      wR: [[1.0, 0.74], [0.8, 0.68], [0.6, 0.62], [0.37, 0.57], [-0.05, 0.55], [-0.6, 0.56], [-1.0, 0.6], [-1.45, 0.66], [-2.2, 0.72]]
     };
-    const radZ = [RV, RH];
-    const radD = z => Math.min(Math.abs(z - RV), Math.abs(z - RH));
+    const radD = z => Math.min(Math.abs(z - ZV), Math.abs(z - ZH));
     function param(z) {
-      const d = radD(z), f = Math.max(0, 1 - (d / 0.75) * (d / 0.75));
+      const d = radD(z), f = Math.max(0, 1 - (d / 0.8) * (d / 0.8));
       let yb = tabelle(T.yb, z); if (d <= RA + 1e-6) yb = Math.max(yb, RY + Math.sqrt(Math.max(0, RA * RA - d * d)));
-      const wS = tabelle(T.wS, z) + 0.035 * f;
-      const yS = Math.max(tabelle(T.yS, z), d < 0.7 ? RY + RA + 0.05 - 0.6 * d * d : 0);
-      const yT = Math.max(tabelle(T.yT, z), yS + 0.035), yC = Math.max(tabelle(T.yC, z), yS + 0.02);
-      const wT = Math.min(tabelle(T.wT, z), wS - 0.05);
-      const sk = z < 0.85 && z > -0.95 ? Math.sin((0.85 - z) / 1.8 * PI) : 0;   // leichte Einbuchtung an Tür und Lufteinlass
-      return { yb, wS, yS, yT, yC, wT, sk };
+      const wS = tabelle(T.wS, z) + 0.012 * f;
+      const yS = Math.max(tabelle(T.yS, z), d < 0.75 ? RY + RA + 0.045 - 0.55 * d * d : 0);
+      const yT = Math.max(tabelle(T.yT, z), yS + 0.05), wT = Math.min(tabelle(T.wT, z), wS - 0.05);
+      const yC = z > 1.0 ? Math.min(tabelle(T.yC, z), yT) : yT - 0.02;
+      return { yb, wS, yS, yT, wT, yC };
     }
+    const spitzX = (x, z) => { const w = klemme((z - 1.7) / 0.575, 0, 1); return 0.2 * w * w * (x / 0.95) * (x / 0.95); };   // Bug läuft in der Draufsicht spitz zu
     function schnitt(z) {
-      const q = param(z), y1 = q.yb + Math.min(0.09, (q.yS - q.yb) * 0.35);
-      const r = [[q.wS - 0.05, q.yb], [q.wS, y1], [q.wS - 0.03 * q.sk, (y1 + q.yS) / 2], [q.wS + 0.012, q.yS], [q.wS + 0.012, q.yS], [q.wT, q.yT], [q.wT * 0.5, q.yC + (q.yT - q.yC) * 0.25], [0, q.yC]];
-      const l = r.slice(0, 7).reverse().map(p => [-p[0], p[1]]);
-      const w = klemme((z - 1.55) / 0.69, 0, 1), spitz = 0.16 * w * w;       // Bug läuft in der Draufsicht spitz zu
-      const h = klemme((-2.0 - z) / 0.24, 0, 1) * 0.1;                     // Heck unten eingezogen
-      return r.concat(l).map(p => [p[0], p[1], z - spitz * (p[0] / 0.9) * (p[0] / 0.9) + h * klemme(1 - (p[1] - 0.3) / 0.62, 0, 1)]);
+      const q = param(z), h = q.yS - q.yb;
+      // Schweller mit kleiner Lippe, Flanke, scharfe Bügelfalte (doppelter Punkt), Schulter, Oberkante
+      const r = [[q.wS - 0.07, q.yb], [q.wS - 0.01, q.yb + Math.min(0.035, h * 0.2)], [q.wS - 0.042, q.yb + Math.min(0.085, h * 0.4)], [q.wS - 0.006, q.yb + h * 0.66],
+        [q.wS + 0.006, q.yS], [q.wS + 0.006, q.yS], [q.wS - 0.035, (q.yS + q.yT) / 2], [q.wT, q.yT], [q.wT * 0.6, q.yC + (q.yT - q.yC) * 0.3]];
+      const pts = r.concat([[0, q.yC]], r.slice().reverse().map(p => [-p[0], p[1]]));
+      return pts.map(p => [p[0], p[1], z - spitzX(p[0], z)]);
     }
-    const kz = [2.24, 2.2, 2.12, 2.0, 1.85];
-    [RV, RH].forEach((zw, n) => {
-      const st = [zw + RA + 0.004]; for (let k = 0; k <= 10; k++) st.push(zw + RA * Math.cos(PI * k / 10)); st.push(zw - RA - 0.004);
-      kz.push(...st);
-      if (n === 0) kz.push(0.8, 0.62, 0.4, 0.15, -0.1, -0.36, -0.6, -0.8);
-    });
-    kz.push(-1.9, -2.05, -2.16, -2.24);
+    function stationen(feste, g) {
+      const a = feste.slice().sort((x, y) => y - x), b = [];
+      a.forEach(z => { if (!b.length || b[b.length - 1] - z > 0.004) b.push(z); });
+      const out = [];
+      for (let i = 0; i < b.length; i++) { out.push(b[i]); if (i < b.length - 1) { const gap = b[i] - b[i + 1], n = Math.floor(gap / g); for (let k = 1; k <= n; k++) out.push(b[i] - gap * k / (n + 1)); } }
+      return out;
+    }
+    const fest = [ZE, ZE - 0.015, ZE - 0.045, ZE - 0.1, 2.1, 1.95, 1.8, ZT1, 0.6, 0.37, 0.0, -0.3, ZT2, -0.72, -0.9, -1.9, -2.05, -2.15, -2.22, -ZE + 0.02, -ZE];
+    [ZV, ZH].forEach(zw => { fest.push(zw + RA + 0.004, zw - RA - 0.004); for (let k = 0; k <= Q.bogen; k++) fest.push(zw + RA * Math.cos(PI * k / Q.bogen)); });
+    const kz = stationen(fest, Q.g);
     const KS = kz.map(schnitt);
-    const tuerTeil = (zm, k) => zm < ZT1 && zm > ZT2 ? ([1, 2, 4].includes(k) ? "tuerL" : [9, 11, 12].includes(k) ? "tuerR" : null) : null;
-    // (+x ist von innen gesehen links → "tuerL" = Fahrerseite)
-    const koerperT = loftTeile(KS, (i, k) => { if (k === 3 || k === 10) return null; return tuerTeil((kz[i] + kz[i + 1]) / 2, k) || "lack"; });
-    // Kabine (Glas + Dach + Motorabdeckung)
-    const GZ = [0.9, 0.8, 0.62, 0.45, 0.25, 0.05, -0.15, -0.36, -0.55, -0.75, -0.95, -1.15, -1.35, -1.55, -1.75];
-    const GS = GZ.map(z => {
-      const q = param(z), yB = q.yT - 0.012, wB = q.wT - 0.03, yR = Math.max(yB + 0.004, tabelle(T.yR, z)), wR = Math.min(tabelle(T.wR, z), wB);
-      const r = [[wB, yB], [wR, Math.max(yB, yR - 0.035)], [wR * 0.55, Math.max(yB, yR - 0.006)], [0, yR]];
-      return r.concat(r.slice(0, 3).reverse().map(p => [-p[0], p[1]])).map(p => [p[0], p[1], z]);
+    const seiteK = k => k <= 8 ? [1, k] : [-1, 17 - k];
+    const koerperT = loftTeile(KS, (i, k) => {
+      const [sd, j] = seiteK(k); if (j === 4) return null;
+      const zm = (kz[i] + kz[i + 1]) / 2;
+      if (zm < ZT1 && zm > ZT2 && j >= 2 && j <= 6) return sd > 0 ? "t1" : "t0";
+      return "lack";
     });
+    // Oberbau: Seitenscheiben, Dach, Frontscheibe, Motorabdeckung (sitzt auf der Gürtellinie)
+    const BAND = [0, 0.3, 0.6, 0.86];
+    function oberSchnitt(z) {
+      const q = param(z), yB = q.yT, wB = q.wT, yR = Math.max(yB + 0.006, tabelle(T.yR, z)), wR = Math.min(tabelle(T.wR, z), wB - 0.01), yK = Math.max(yB + 0.004, yR - 0.035);
+      const r = BAND.map(t => [mix(wB, wR, t) + Math.sin(PI * t) * 0.025, mix(yB, yK, t)]);
+      r.push([wR, yK], [wR * 0.88, Math.max(yK, yR - 0.006)], [wR * 0.48, yR]);
+      return r.concat([[0, yR + 0.004]], r.slice().reverse().map(p => [-p[0], p[1]])).map(p => [p[0], p[1], z]);
+    }
+    const GZ = stationen([1.0, 0.95, 0.9, ZT1, 0.5, 0.37, 0.15, -0.05, -0.4, ZT2, -0.74, -0.79, -1.0, -1.22, -1.45, -1.67, -1.93, -2.2], Q.g * 1.4).filter(z => z <= 1.0 && z >= -2.2);
+    const GS = GZ.map(oberSchnitt);
+    const fensterOben = zm => zm > -0.4 ? 0.86 : 0.86 * klemme(1 - (-0.4 - zm) / 0.34, 0, 1);   // Viertelfenster läuft hinten spitz aus
     const kabineT = loftTeile(GS, (i, k) => {
-      const zm = (GZ[i] + GZ[i + 1]) / 2;
-      if (k === 0 || k === 5) { if (zm < ZT1 && zm > ZT2) return k === 0 ? "tuerL" : "tuerR"; return zm < 0.8 && zm > -0.95 ? "glas" : "lack"; }
-      return zm > 0.04 ? "glas" : "lack";
+      const [sd, j] = k <= 6 ? [1, k] : [-1, 13 - k];
+      const zm = (GZ[i] + GZ[i + 1]) / 2, tuer = zm < ZT1 && zm > ZT2, pre = tuer ? (sd > 0 ? "t1_" : "t0_") : "";
+      const fenster = zm < 0.95 && zm > -0.74;
+      if (j <= 2) {
+        if (fenster && BAND[j + 1] <= fensterOben(zm) + 0.01) return pre + "glas";
+        if (fenster) return pre + "dunkel";
+        if (zm <= -0.74 && zm > -1.22) return "dunkel";              // dunkler Lufteinlass an der C-Säule
+        return pre + "lack";
+      }
+      if (j === 3) return fenster ? pre + "dunkel" : "lack";         // schwarze Fensterrahmen
+      if (zm > 0.37 && zm < 0.995) return "glas";                    // Frontscheibe
+      return "lack";
     });
-    // Treffer-Tests auf der Außenhaut (zum exakten Platzieren von Lichtern, Einlässen, Lamellen)
+    // Treffer-Tests auf der Außenhaut (zum Platzieren von Lichtern, Einlässen, Lamellen)
     const ray = new THREE.Raycaster(), haut = new THREE.Mesh(koerperT.alle), hautK = new THREE.Mesh(kabineT.alle);
     function treffer(o, r, kab) { ray.set(o, r); const h = ray.intersectObject(kab ? hautK : haut, false)[0]; return h ? { p: h.point, n: h.face.normal.clone() } : null; }
     const oben = (x, z, ab, kab) => { const h = treffer(V3(x, 3, z), V3(0, -1, 0), kab); return h ? { p: h.p.add(h.n.clone().multiplyScalar(ab || 0)), n: h.n } : { p: V3(x, 0.8, z), n: V3(0, 1, 0) }; };
+    const seite = (sd, y, z, ab) => { const h = treffer(V3(sd * 2, y, z), V3(-sd, 0, 0)); return h ? h.p.add(V3(sd * (ab || 0), 0, 0)) : V3(sd * 0.95, y, z); };
+    const hinten = (x, y, ab) => { const h = treffer(V3(x, y, -3), V3(0, 0, 1)); return h ? h.p.add(V3(0, 0, -(ab || 0))) : V3(x, y, HZ); };
     function projDreieck(A, Bq, C, r, N) {
       const P = (i, j) => { const v = A.clone().add(Bq.clone().sub(A).multiplyScalar(i / N)).add(C.clone().sub(A).multiplyScalar(j / N)); const h = treffer(v, r); return h ? h.p.sub(r.clone().multiplyScalar(0.006)) : null; };
       const pos = [], uv = [], tri = (...ij) => { const q = ij.map(([i, j]) => P(i, j)); if (q.some(p => !p)) return; q.forEach((p, n) => { pos.push(p.x, p.y, p.z); uv.push(ij[n][0] / N, ij[n][1] / N); }); };
-      for (let i = 0; i < N; i++) for (let j = 0; i + j < N; j++) {
-        tri([i, j], [i + 1, j], [i, j + 1]);
-        if (i + j < N - 1) tri([i + 1, j], [i + 1, j + 1], [i, j + 1]);
-      }
+      for (let i = 0; i < N; i++) for (let j = 0; i + j < N; j++) { tri([i, j], [i + 1, j], [i, j + 1]); if (i + j < N - 1) tri([i + 1, j], [i + 1, j + 1], [i, j + 1]); }
       if (!pos.length) { pos.push(0, 0, 0, 0, 0, 0, 0, 0, 0); uv.push(0, 0, 0, 0, 0, 0); }
       const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(uv), 2)); g.computeVertexNormals();
       const n0 = V3(g.attributes.normal.getX(0), g.attributes.normal.getY(0), g.attributes.normal.getZ(0));
       if (n0.dot(r) > 0) { const a = g.attributes.position.array, u = g.attributes.uv.array; for (let t = 0; t < a.length; t += 9) for (let c = 0; c < 3; c++) { const x = a[t + 3 + c]; a[t + 3 + c] = a[t + 6 + c]; a[t + 6 + c] = x; } for (let t = 0; t < u.length; t += 6) for (let c = 0; c < 2; c++) { const x = u[t + 2 + c]; u[t + 2 + c] = u[t + 4 + c]; u[t + 4 + c] = x; } g.computeVertexNormals(); }
       return g;
     }
+    const projViereck = (a, b, c, d, r, N) => [projDreieck(a, b, d, r, N), projDreieck(c, d, b, r, N)];
 
-    // --- Lack: Karosserie, Bug-/Heckdeckel, Dach und Motorabdeckung ---
-    const lackTeile = [[koerperT.lack, null], [kappe(KS[0], true), null], [kappe(KS[KS.length - 1], false), null], [kabineT.lack, null]];
-    const lackM = new THREE.Mesh(W.merk(verschmelzen(lackTeile)), M.lack); lackM.castShadow = true; koerper.add(lackM);
-    
-    // --- Glanzschwarz: Splitter, Schweller, Heckflügel, Diffusor, Auspuff, Lamellen, Scheinwerfer-Gehäuse ---
-    const dunkleTeile = [];
-    [-1, 1].forEach(sd => {
-      const a = treffer(V3(sd * 2, 0.27, 0.86), V3(-sd, 0, 0)), b = treffer(V3(sd * 2, 0.27, -0.92), V3(-sd, 0, 0));
-      if (a && b) dunkleTeile.push(stab(a.p.add(V3(sd * 0.02, 0, 0)), b.p.add(V3(sd * 0.02, 0, 0)), 0.05, 0.03, V3(sd, 0, 0)));   // Schweller-Blatt
+    // Teile-Listen: fest am Körper (K) und an den Türen (TU[0] = rechts, TU[1] = links/Fahrerseite +x)
+    const K = { lack: [], dunkel: [], glas: [], innen: [], front: [], rueck: [] };
+    const TU = [0, 1].map(() => ({ lack: [], dunkel: [], glas: [], innen: [] }));
+    const ins = (liste, g, m, r) => { uvBereich(g, r || ATLAS.innen); liste.push([g, m || null]); };
+    K.lack.push([koerperT.lack, null], [kappe(KS[0], true), null], [kappe(KS[KS.length - 1], false), null], [kappe(GS[GS.length - 1], false), null]);
+    ["lack", "dunkel", "glas"].forEach(n => { if (kabineT[n]) K[n].push([kabineT[n], null]); [0, 1].forEach(t => { if (kabineT["t" + t + "_" + n]) TU[t][n].push([kabineT["t" + t + "_" + n], null]); }); });
+    [0, 1].forEach(t => {
+      TU[t].lack.push([koerperT["t" + t], null]);
+      const iv = koerperT["t" + t].toNonIndexed(); uvKonst(iv, ATLAS.innen); iv.applyMatrix4(new THREE.Matrix4().makeScale(0.96, 1, 1)); TU[t].innen.push([iv, null]);   // Tür-Innenverkleidung
     });
-    dunkleTeile.push(box(1.7, 0.035, 0.3, 0, 1.075, -1.99, -0.1));                     // Heckflügel (fest)
+
+    // --- Front: Splitter-Lippe, große Einlässe mit Lamelle, Scheinwerfer mit Y-Signatur ---
+    {
+      const sh = new THREE.Shape(), xs = []; for (let x = -0.92; x <= 0.921; x += 0.115) xs.push(x);
+      xs.forEach((x, i) => { const z = ZE + 0.045 - spitzX(x, ZE) * 1.05; i ? sh.lineTo(x, z) : sh.moveTo(x, z); });
+      sh.lineTo(0.9, 1.9); sh.lineTo(-0.9, 1.9); sh.closePath();
+      const g = new THREE.ExtrudeGeometry(sh, { depth: 0.024, bevelEnabled: false }); g.rotateX(PI / 2); g.translate(0, 0.195, 0);
+      K.dunkel.push([g, null]);
+    }
+    const VORN = V3(0, 0, -1);
     [-1, 1].forEach(sd => {
-      dunkleTeile.push(box(0.025, 0.15, 0.36, sd * 0.85, 1.06, -2.0));                 // Endplatten
-      dunkleTeile.push(stab([sd * 0.42, 0.9, -1.9], [sd * 0.45, 1.07, -1.98], 0.04, 0.1, V3(1, 0, 0)));   // Stützen
+      projViereck(V3(sd * 0.3, 0.205, 3), V3(sd * 0.8, 0.205, 3), V3(sd * 0.84, 0.43, 3), V3(sd * 0.36, 0.37, 3), VORN, 4).forEach(g => ins(K.innen, g, null, ATLAS.gitterSchmal));
+      const a = treffer(V3(sd * 0.32, 0.31, 3), VORN), b = treffer(V3(sd * 0.82, 0.35, 3), VORN), c = treffer(V3(sd * 0.56, 0.21, 3), VORN), d = treffer(V3(sd * 0.6, 0.39, 3), VORN);
+      if (a && b) K.dunkel.push(stab(a.p.add(V3(0, 0, 0.012)), b.p.add(V3(0, 0, 0.012)), 0.03, 0.02, V3(0, 1, 0)));          // waagrechte Lamelle
+      if (c && d) K.dunkel.push(stab(c.p.add(V3(0, 0, 0.012)), d.p.add(V3(0, 0, 0.012)), 0.025, 0.02, V3(0, 0, 1)));       // senkrechter Steg
     });
-    for (let i = 0; i < 5; i++) dunkleTeile.push(box(0.022, 0.11, 0.3, -0.44 + i * 0.22, 0.28, -2.04));   // Diffusor-Finnen
-    [-0.13, 0.13].forEach(x => { const g = new THREE.CylinderGeometry(0.075, 0.075, 0.12, 6); g.rotateX(PI / 2); dunkleTeile.push([g, M4(x, 0.52, HZ(0.52) - 0.015)]); });   // Auspuff (sechseckig)
-    // Motorabdeckung: Lamellen links und rechts
-    for (let i = 0; i < 6; i++) [-1, 1].forEach(sd => {
-      const z = -1.02 - i * 0.12, a = oben(sd * 0.08, z, 0.006, true), b = oben(sd * 0.44, z, 0.006, true);
-      dunkleTeile.push(stab(a.p, b.p, 0.045, 0.018, a.n));
-    });
-    // Scheinwerfer: flaches, schräges Gehäuse auf der Kotflügelkante mit Y-Tagfahrlicht
-    const licht = [], linsen = [], RUNTER = V3(0, -1, 0);
-    const seg = (x1, z1, x2, z2, w, liste) => { const a = oben(x1, z1, 0.012), b = oben(x2, z2, 0.012); (liste || licht).push(stab(a.p, b.p, w, 0.006, a.n.clone().add(b.n).normalize())); };
+    projViereck(V3(-0.26, 0.205, 3), V3(0.26, 0.205, 3), V3(0.26, 0.33, 3), V3(-0.26, 0.33, 3), VORN, 2).forEach(g => ins(K.innen, g, null, ATLAS.gitterSchmal));
+    const RUNTER = V3(0, -1, 0), linsen = [];
+    const seg = (x1, z1, x2, z2, w, liste) => { const a = oben(x1, z1, 0.012), b = oben(x2, z2, 0.012); liste.push(stab(a.p, b.p, w, 0.006, a.n.clone().add(b.n).normalize())); };
     [-1, 1].forEach(sd => {
-      const I = [0.4, 2.12], O = [0.84, 1.9], H = [0, -0.085];     // innen-vorn, außen-vorn, Tiefe nach hinten
+      const I = [0.36, 2.12], O = [0.84, 1.9], H = [0.03, -0.12];     // innen-vorn, außen-vorn, Tiefe nach hinten
       const P = (k, q) => [sd * (I[0] + (O[0] - I[0]) * k + H[0] * q), I[1] + (O[1] - I[1]) * k + H[1] * q];
       const v3 = ([x, z]) => V3(x, 3, z);
       linsen.push([projDreieck(v3(P(0, 0)), v3(P(1, 0)), v3(P(0, 1)), RUNTER, 3), null], [projDreieck(v3(P(1, 1)), v3(P(0, 1)), v3(P(1, 0)), RUNTER, 3), null]);
-      for (let k = 0; k < 3; k++) seg(...P(0.04 + k * 0.31, 0.82), ...P(0.04 + (k + 1) * 0.31, 0.82), 0.014);   // obere Leiste
-      seg(...P(0.5, 0.45), ...P(0.86, 0.45), 0.016);                                                         // Y-Stiel
-      seg(...P(0.5, 0.45), ...P(0.28, 0.12), 0.016); seg(...P(0.5, 0.45), ...P(0.28, 0.78), 0.016);           // Y-Arme
+      for (let k = 0; k < 3; k++) seg(...P(0.04 + k * 0.31, 0.82), ...P(0.04 + (k + 1) * 0.31, 0.82), 0.013, K.front);   // obere Leiste
+      seg(...P(0.5, 0.45), ...P(0.88, 0.45), 0.015, K.front);                                                              // Y-Stiel
+      seg(...P(0.5, 0.45), ...P(0.26, 0.1), 0.015, K.front); seg(...P(0.5, 0.45), ...P(0.26, 0.8), 0.015, K.front);         // Y-Arme
+      // kleine weiße Seitenmarkierungen vorn und hinten
+      ins(K.innen, new B(0.012, 0.025, 0.09), M4(seite(sd, 0.455, 1.68, 0.004).x, 0.455, 1.68), ATLAS.weiss);
+      ins(K.innen, new B(0.012, 0.025, 0.09), M4(seite(sd, 0.47, -1.93, 0.004).x, 0.47, -1.93), ATLAS.weiss);
     });
-    // Rücklicht: schmale Leiste mit Y-Enden
-    dunkleTeile.push(box(1.78, 0.07, 0.03, 0, 0.855, HZ(0.855) - 0.004, HW));
-    const heck = [];
-    [-1, 1].forEach(sd => {
-      heck.push(box(0.54, 0.026, 0.02, sd * 0.59, 0.855, HZ(0.855) - 0.016, HW));
-      heck.push(stab([sd * 0.7, 0.855, HZ(0.855) - 0.018], [sd * 0.87, 0.82, HZ(0.82) - 0.018], 0.02, 0.02, V3(0, 0, 1)));
-      heck.push(stab([sd * 0.7, 0.855, HZ(0.855) - 0.018], [sd * 0.87, 0.89, HZ(0.89) - 0.018], 0.02, 0.02, V3(0, 0, 1)));
-    });
-    heck.push(box(0.64, 0.012, 0.02, 0, 0.855, HZ(0.855) - 0.016, HW));
-    const glasM = new THREE.Mesh(W.merk(verschmelzen([[kabineT.glas, null]].concat(linsen))), M.glas); koerper.add(glasM);
-    const dunkelM = new THREE.Mesh(W.merk(verschmelzen(dunkleTeile)), M.dunkel); dunkelM.castShadow = true; koerper.add(dunkelM);
-    const frontL = new THREE.Mesh(W.merk(verschmelzen(licht)), M.front); koerper.add(frontL);
-    const heckL = new THREE.Mesh(W.merk(verschmelzen(heck)), M.rueck); koerper.add(heckL);
+    K.glas.push(...linsen);
 
-    // --- Waben-Atlas: Lufteinlässe, Heckgitter, Innenraum, Sitze, Radhäuser ---
-    const innen = [];
-    const ins = (g, m, r) => { uvBereich(g, r || ATLAS.innen); innen.push([g, m || null]); };
+    // --- Seite: Lufteinlass hinter der Tür mit waagrechten Lamellen, scharfer schwarzer Schweller, Türgriff, Spiegel ---
     [-1, 1].forEach(sd => {
-      ins(projDreieck(V3(sd * 0.28, 0.285, 3), V3(sd * 0.72, 0.285, 3), V3(sd * 0.76, 0.425, 3), V3(0, 0, -1), 5), null, ATLAS.gitterSchmal);       // Front-Einlässe
-      ins(projDreieck(V3(sd * 2, 0.58, -0.4), V3(sd * 2, 0.73, -0.93), V3(sd * 2, 0.37, -0.93), V3(-sd, 0, 0), 5), null, ATLAS.gitterSchmal);   // Seiten-Einlass
+      const R = V3(-sd, 0, 0), q = (y, z) => V3(sd * 2, y, z);
+      projViereck(q(0.5, -0.57), q(0.62, -1.03), q(0.2, -1.05), q(0.2, -0.72), R, 5).forEach(g => ins(K.innen, g, null, ATLAS.gitterSchmal));
+      [0.27, 0.35, 0.43, 0.51].forEach(y => {
+        const a = seite(sd, y, -0.6 - (0.5 - y) * 0.5, 0.012), b = seite(sd, y + 0.02, -1.0, 0.012);
+        K.dunkel.push(stab(a, b, 0.026, 0.012, V3(0, 1, 0)));
+      });
+      const za = ZV - RA - 0.02, zb = ZH + RA + 0.02, a = seite(sd, 0.17, za), b = seite(sd, 0.17, zb);
+      K.dunkel.push(stab(a.add(V3(sd * 0.012, 0, 0)), b.add(V3(sd * 0.012, 0, 0)), 0.065, 0.018, V3(sd, 0, 0)));      // Schweller-Blatt
+      ins(K.innen, new B(0.008, 0.01, 0.12), M4(b.x + sd * 0.01, 0.19, -0.86), ATLAS.silber);                     // schmale silberne Markierung
+      // Türgriff: schmal, waagrecht, eingelassen
+      const tg = seite(sd, 0.72, -0.42, 0.002); TU[sd > 0 ? 1 : 0].dunkel.push([new B(0.008, 0.018, 0.17), M4(tg.x, tg.y, tg.z)]);
+      // Spiegel an der Tür
+      const sp = V3(sd * 1.02, 0.9, 0.56), fuss = seite(sd, 0.84, 0.62, -0.01);
+      const t = TU[sd > 0 ? 1 : 0];
+      t.lack.push([new THREE.SphereGeometry(1, 12, 8), M4(sp.x, sp.y, sp.z, 0, sd * 0.15, 0, 0.12, 0.06, 0.08)]);
+      t.dunkel.push(stab(fuss, V3(sp.x - sd * 0.07, sp.y - 0.02, sp.z), 0.03, 0.03));
+      t.dunkel.push([new THREE.CircleGeometry(1, 12), M4(sp.x, sp.y, sp.z - 0.075, 0, PI + sd * 0.15, 0, 0.105, 0.05, 1)]);
     });
-    ins(projDreieck(V3(-0.24, 0.285, 3), V3(0.24, 0.285, 3), V3(-0.24, 0.39, 3), V3(0, 0, -1), 2), null, ATLAS.gitterSchmal);
-    ins(projDreieck(V3(0.24, 0.39, 3), V3(-0.24, 0.39, 3), V3(0.24, 0.285, 3), V3(0, 0, -1), 2), null, ATLAS.gitterSchmal);
-    ins(new B(1.4, 0.02, 4.1), M4(0, 0.2, 0), ATLAS.schwarz);                         // Unterboden
-    ins(new B(1.2, 0.03, 0.2), M4(0, 0.215, 2.13), ATLAS.schwarz);                     // Front-Splitter (Carbon matt)
-    ins(new B(1.3, 0.025, 0.32), M4(0, 0.215, -2.1), ATLAS.schwarz);                   // Diffusor-Platte
-    { const g = new THREE.PlaneGeometry(1.56, 0.44); g.rotateY(PI); ins(g, M4(0, 0.54, HZ(0.54) - 0.007, HW), ATLAS.gitter); }          // Heckgitter
-    [-0.13, 0.13].forEach(x => { const g = new THREE.CircleGeometry(0.052, 6); g.rotateY(PI); ins(g, M4(x, 0.52, HZ(0.52) - 0.077), ATLAS.schwarz); });
-    // Radhäuser
-    radZ.forEach(zw => [-1, 1].forEach(sd => { const g = new THREE.CylinderGeometry(RA - 0.006, RA - 0.006, 0.52, 14, 1, true, 0, PI); g.rotateZ(PI / 2); ins(g, M4(sd * 0.76, RY, zw), ATLAS.schwarz); }));
-    // Innenraum
-    ins(new B(1.84, 0.04, 1.8), M4(0, 0.3, -0.08));
-    [-1, 1].forEach(sd => ins(new B(0.16, 0.12, 1.2), M4(sd * 0.85, 0.36, 0.22)));          // Schweller innen
-    ins(new B(1.6, 0.45, 0.06), M4(0, 0.52, 0.84));
-    ins(new B(1.56, 0.13, 0.34), M4(0, 0.77, 0.66, 0.08));
-    ins(new B(0.42, 0.06, 0.16), M4(0.36, 0.85, 0.6, 0.1));
-    ins(new B(0.22, 0.26, 0.95), M4(0, 0.44, 0.15));
-    ins(new B(1.6, 0.68, 0.05), M4(0, 0.62, -0.95));
-    [-1, 1].forEach(sd => ins(new B(0.04, 0.55, 0.6), M4(sd * 0.84, 0.58, -0.66)));
-    // Lenkrad
-    const lenkM = M4(0.36, 0.78, 0.42, 0.35, PI, 0);
-    { const g = new THREE.TorusGeometry(0.135, 0.022, 6, 18); ins(g, lenkM); }
-    ins(new B(0.07, 0.07, 0.04), lenkM);
-    [0, 2.1, -2.1].forEach(a => ins(new B(0.02, 0.12, 0.015), lenkM.clone().multiply(M4(Math.sin(a) * 0.065, -Math.cos(a) * 0.065, 0, 0, 0, a))));
-    ins(new B(0.05, 0.2, 0.05), M4(0.36, 0.73, 0.55, 0.35 + PI / 2));
-    // Sportsitze mit gelber Wabensteppung, goldenes "H" auf der Kopfstütze
-    const gelb = [], gold = [];
+
+    // --- Heck: Flügel auf zwei Stützen, Lamellen, Mittelfinne, Waben-Gitter, Sechseck-Endrohre, Rückleuchten-Band, Diffusor ---
+    {
+      const yF = 1.03, zF = -2.02, tief = 0.32;
+      K.dunkel.push(box(1.62, 0.022, tief, 0, yF, zF, -0.06));                                                    // Flügelblatt
+      [-1, 1].forEach(sd => {
+        K.dunkel.push([new B(0.16, 0.02, tief), M4(sd * 0.87, yF - 0.025, zF, -0.06, 0, sd * -0.32)]);             // Enden leicht nach unten
+        K.dunkel.push([new B(0.018, 0.11, tief * 0.9), M4(sd * 0.945, yF - 0.07, zF)]);                            // kleine Endplatten
+        const f = oben(sd * 0.3, zF + 0.02, 0, true);
+        K.dunkel.push(stab(f.p, V3(sd * 0.3, yF - 0.01, zF + 0.02), 0.13, 0.03, V3(1, 0, 0)));                    // schlanke Stütze
+      });
+      if (Q.lamellen) for (let z = -0.82; z > -1.9; z -= Q.lamellen) [-1, 1].forEach(sd => { const a = oben(sd * 0.1, z, 0.005, true), b = oben(sd * 0.46, z, 0.005, true); K.dunkel.push(stab(a.p, b.p, 0.032, 0.014, a.n)); });
+      // Mittelfinne: vom Dach in die Motorabdeckung
+      let vor = null;
+      for (let z = -0.3; z >= -1.78; z -= 0.185) { const p = oben(0, z, 0.018, true).p; if (vor) K.lack.push(stab(vor, p, 0.085, 0.045, V3(0, 1, 0))); vor = p; }
+      // Heckblende: Waben-Gitter über die ganze Breite, schwarze Eck-Rahmen, Kennzeichen-Mulde (leer, weiß)
+      { const g = new THREE.PlaneGeometry(1.3, 0.44); g.rotateY(PI); ins(K.innen, g, M4(0, 0.58, HZ - 0.006), ATLAS.gitter); }
+      [-1, 1].forEach(sd => {
+        const sh = new THREE.Shape(); [[0.6, 0.8], [0.9, 0.8], [0.9, 0.3], [0.72, 0.28], [0.6, 0.42]].forEach(([x, y], i) => i ? sh.lineTo(sd * x, y) : sh.moveTo(sd * x, y)); sh.closePath();
+        const g = new THREE.ExtrudeGeometry(sh, { depth: 0.05, bevelEnabled: false }); g.translate(0, 0, HZ - 0.05 + 0.002);
+        K.dunkel.push([g, null]);
+        // Rückleuchte: dunkelrot, Y/Pfeil nach innen, im schwarzen Band
+        const zl = HZ - 0.034;
+        K.rueck.push(stab([sd * 0.93, 0.845, zl], [sd * 0.68, 0.845, zl], 0.022, 0.016, V3(0, 0, -1)));
+        K.rueck.push(stab([sd * 0.68, 0.845, zl], [sd * 0.58, 0.872, zl], 0.016, 0.016, V3(0, 0, -1)));
+        K.rueck.push(stab([sd * 0.68, 0.845, zl], [sd * 0.58, 0.818, zl], 0.016, 0.016, V3(0, 0, -1)));
+        K.rueck.push(stab([sd * 0.93, 0.845, HZ + 0.03], [sd * 0.945, 0.845, HZ + 0.17], 0.02, 0.016, V3(sd, 0, 0)));   // um die Ecke
+        K.dunkel.push(box(0.03, 0.085, 0.2, sd * 0.925, 0.845, HZ + 0.09));                                              // Band um die Ecke
+        // Sechseck-Endrohre, hoch und mittig
+        const ex = sd * 0.36, ey = 0.6;
+        { const g = new THREE.CylinderGeometry(0.078, 0.078, 0.14, 6, 1, true); g.rotateX(PI / 2); K.dunkel.push([g, M4(ex, ey, HZ - 0.05, 0, 0, PI / 6)]); }
+        { const g = new THREE.RingGeometry(0.062, 0.08, 6); g.rotateY(PI); ins(K.innen, g, M4(ex, ey, HZ - 0.121, 0, 0, PI / 6), ATLAS.silber); }
+        { const g = new THREE.CircleGeometry(0.063, 6); g.rotateY(PI); ins(K.innen, g, M4(ex, ey, HZ - 0.07, 0, 0, PI / 6), ATLAS.schwarz); }
+      });
+      K.dunkel.push(box(1.82, 0.085, 0.04, 0, 0.845, HZ - 0.012));                                                     // waagrechtes schwarzes Band
+      K.dunkel.push(box(0.58, 0.15, 0.03, 0, 0.535, HZ - 0.015));                                                     // Kennzeichen-Mulde
+      ins(K.innen, new B(0.5, 0.11, 0.01), M4(0, 0.535, HZ - 0.033), ATLAS.weiss);                                     // Kennzeichen leer
+      // Diffusor mit senkrechten Finnen
+      K.dunkel.push(box(1.84, 0.2, 0.05, 0, 0.27, HZ - 0.01));
+      K.dunkel.push(box(1.5, 0.022, 0.42, 0, 0.19, HZ + 0.12, 0.12));
+      for (let i = 0; i < 7; i++) K.dunkel.push(box(0.02, 0.13, 0.3, -0.6 + i * 0.2, 0.24, HZ + 0.06, 0.1));
+    }
+    // Unterboden und Radhäuser
+    ins(K.innen, new B(1.5, 0.02, 4.2), M4(0, 0.16, 0), ATLAS.schwarz);
+    [ZV, ZH].forEach(zw => [-1, 1].forEach(sd => { const g = new THREE.CylinderGeometry(RA - 0.006, RA - 0.006, 0.5, 16, 1, true, 0, PI); g.rotateZ(PI / 2); ins(K.innen, g, M4(sd * 0.72, RY, zw), ATLAS.schwarz); }));
+
+    // --- Innenraum: schwarze Schalensitze mit roter Naht, rote Gurte, schwarzes Armaturenbrett, Lenkrad unten abgeflacht ---
+    ins(K.innen, new B(1.7, 0.03, 1.9), M4(0, 0.2, -0.05), ATLAS.schwarz);
+    ins(K.innen, new B(1.6, 0.6, 0.05), M4(0, 0.5, -0.74));
     [-1, 1].forEach(sd => {
       const x = sd * 0.36;
-      ins(new B(0.44, 0.1, 0.5), M4(x, 0.36, 0.02), ATLAS.sitz);
-      [-1, 1].forEach(q => ins(new B(0.06, 0.09, 0.48), M4(x + q * 0.22, 0.41, 0.02), ATLAS.sitz));
-      const lehne = M4(x, 0.68, -0.27, -0.26);
-      const L = (lx, ly, lz) => lehne.clone().multiply(M4(lx, ly, lz));
-      ins(new B(0.44, 0.58, 0.12), lehne, ATLAS.sitz);
-      [-1, 1].forEach(q => ins(new B(0.07, 0.5, 0.16), L(q * 0.215, -0.02, 0.03), ATLAS.sitz));
-      ins(new B(0.28, 0.19, 0.11), L(0, 0.38, 0), ATLAS.sitz);
-      [-1, 1].forEach(q => { gelb.push([new B(0.008, 0.5, 0.004), L(q * 0.15, -0.04, 0.062)]); gelb.push([new B(0.008, 0.004, 0.46), M4(x + q * 0.15, 0.412, 0.02)]); });
-      gelb.push([new B(0.3, 0.006, 0.004), L(0, 0.29, 0.062)]);
-      gold.push([new B(0.014, 0.075, 0.006), L(-0.026, 0.38, 0.058)], [new B(0.014, 0.075, 0.006), L(0.026, 0.38, 0.058)], [new B(0.052, 0.014, 0.006), L(0, 0.38, 0.058)]);
+      ins(K.innen, new B(0.46, 0.1, 0.5), M4(x, 0.27, -0.14), ATLAS.sitz);
+      ins(K.innen, new B(0.46, 0.62, 0.12), M4(x, 0.6, -0.45, -0.28), ATLAS.sitz);
     });
-    gelb.push([new B(0.012, 0.006, 0.9), M4(0.1, 0.574, 0.15)], [new B(0.012, 0.006, 0.9), M4(-0.1, 0.574, 0.15)]);
-    gelb.push([new B(0.02, 0.03, 0.012), lenkM.clone().multiply(M4(0, 0.135, 0))]);
-    const innenM = new THREE.Mesh(W.merk(verschmelzen(innen)), M.innen); koerper.add(innenM);
-    const gelbM = new THREE.Mesh(W.merk(verschmelzen(gelb)), M.gelb); koerper.add(gelbM);
-    const goldM = new THREE.Mesh(W.merk(verschmelzen(gold)), M.gold); koerper.add(goldM);
+    if (Q.innen) {
+      ins(K.innen, new B(1.6, 0.4, 0.06), M4(0, 0.44, 0.82));
+      ins(K.innen, new B(1.62, 0.13, 0.36), M4(0, 0.69, 0.62, 0.12));
+      ins(K.innen, new B(0.24, 0.24, 1.0), M4(0, 0.32, 0.12));
+      [-1, 1].forEach(sd => {
+        const x = sd * 0.36, lehne = M4(x, 0.6, -0.45, -0.28), L = (lx, ly, lz) => lehne.clone().multiply(M4(lx, ly, lz));
+        [-1, 1].forEach(q => { ins(K.innen, new B(0.07, 0.1, 0.48), M4(x + q * 0.22, 0.32, -0.14), ATLAS.sitz); ins(K.innen, new B(0.08, 0.52, 0.16), L(q * 0.22, -0.02, 0.03), ATLAS.sitz); });
+        ins(K.innen, new B(0.26, 0.17, 0.1), L(0, 0.38, 0.01), ATLAS.sitz);
+        ins(K.innen, new B(0.012, 0.5, 0.004), L(-0.13, -0.02, 0.066), ATLAS.rot); ins(K.innen, new B(0.012, 0.5, 0.004), L(0.13, -0.02, 0.066), ATLAS.rot);   // rote Akzente
+        { const [g, m] = stab(new THREE.Vector3().setFromMatrixPosition(L(sd * 0.15, 0.24, 0.075)), V3(x - sd * 0.17, 0.34, -0.26), 0.045, 0.006); ins(K.innen, g, m, ATLAS.rot); }   // roter Gurt
+      });
+      const lenkM = M4(0.36, 0.72, 0.36, 0.32, PI, 0);
+      { const g = new THREE.TorusGeometry(0.16, 0.02, 6, 20, PI * 1.62); g.rotateZ(-PI * 0.31 + PI); ins(K.innen, g, lenkM, ATLAS.schwarz); }
+      ins(K.innen, new B(0.2, 0.034, 0.03), lenkM.clone().multiply(M4(0, -0.135, 0)), ATLAS.schwarz);                 // flacher Boden
+      ins(K.innen, new B(0.08, 0.08, 0.045), lenkM, ATLAS.schwarz);
+      [-1, 1].forEach(q => ins(K.innen, new B(0.12, 0.022, 0.015), lenkM.clone().multiply(M4(q * 0.08, -0.01, 0)), ATLAS.schwarz));
+      ins(K.innen, new B(0.018, 0.012, 0.012), lenkM.clone().multiply(M4(0, 0.16, 0.005)), ATLAS.rot);
+    }
 
-    // --- Scherentüren: Türblatt (Außenhaut + Fenster + Innenverkleidung + Spiegel) dreht um das vordere Scharnier nach oben ---
+    // --- Meshes: Körper geschlossen (Türen eingeschmolzen, weniger Draw Calls) und offen (Türen eigenständig) ---
+    const zuGeo = {}, aufGeo = {}, kMesh = {};
+    const MATS = { lack: M.lack, dunkel: M.dunkel, glas: M.glas, innen: M.innen, front: M.front, rueck: M.rueck };
+    Object.keys(K).forEach(n => {
+      const tl = TU[0][n] ? TU[0][n].concat(TU[1][n]) : [];
+      const kopie = l => l.map(([g, m]) => [g.clone(), m]);
+      aufGeo[n] = tl.length ? W.merk(verschmelzen(kopie(K[n]))) : null;
+      zuGeo[n] = W.merk(verschmelzen(K[n].concat(kopie(tl))));
+      const me = new THREE.Mesh(zuGeo[n], MATS[n]); me.castShadow = n !== "glas"; me.name = n; if (n === "glas") me.renderOrder = 2; koerper.add(me); kMesh[n] = me;
+    });
+    // Scherentüren: drehen um das vordere Scharnier nach oben
     const tueren = [-1, 1].map(sd => {
-      const key = sd > 0 ? "tuerL" : "tuerR";
-      const piv = new THREE.Group(); piv.position.set(sd * 0.86, 0.62, ZT1); koerper.add(piv);
+      const tl = TU[sd > 0 ? 1 : 0];
+      const piv = new THREE.Group(); piv.position.set(sd * 0.86, 0.62, ZT1); koerper.add(piv); piv.visible = false;
       const t = new THREE.Group(); t.position.set(-sd * 0.86, -0.62, -ZT1); piv.add(t);
-      const sp = V3(sd * 0.97, 0.94, 0.64);
-      const aussen = new THREE.Mesh(W.merk(verschmelzen([[koerperT[key], null], [new B(0.2, 0.1, 0.13), M4(sp.x, sp.y, sp.z, 0, sd * -0.12, 0)]])), M.lack); aussen.castShadow = true; t.add(aussen);
-      t.add(new THREE.Mesh(W.merk(verschmelzen([[kabineT[key], null]])), M.glas));
-      const iv = koerperT[key].toNonIndexed(); uvKonst(iv, ATLAS.innen); iv.applyMatrix4(new THREE.Matrix4().makeScale(0.965, 1, 1));
-      t.add(new THREE.Mesh(W.merk(verschmelzen([[iv, null]])), M.innen));
-      t.add(new THREE.Mesh(W.merk(verschmelzen([stab([sd * 0.8, 0.86, 0.68], [sp.x - sd * 0.06, sp.y - 0.02, sp.z + 0.01], 0.035, 0.03), [new B(0.17, 0.075, 0.01), M4(sp.x, sp.y, sp.z - 0.068, 0, sd * -0.12, 0)]])), M.dunkel));
+      Object.keys(tl).forEach(n => { if (!tl[n].length) return; const me = new THREE.Mesh(W.merk(verschmelzen(tl[n])), MATS[n]); me.castShadow = n !== "glas"; if (n === "glas") me.renderOrder = 2; t.add(me); });
       return piv;
     });
     [koerperT, kabineT].forEach(o => Object.keys(o).forEach(k => { if (k !== "alle") o[k].dispose(); }));
     koerperT.alle.dispose(); kabineT.alle.dispose();
-    // --- Unterboden-Leuchten (türkis, beim Boost) ---
-    const unterLicht = new THREE.Mesh(W.merk(new B(1.5, 0.02, 3.2)), M.tuerkis); unterLicht.position.y = 0.16; unterLicht.visible = false; koerper.add(unterLicht);
-    // --- Räder: schwarze Y-Speichen-Schmiedefelge, Bremsscheibe, gelber Sattel ---
-    const reifenG = (() => { const a = new THREE.CylinderGeometry(RR, RR, 0.3, 26, 1, true); a.rotateZ(PI / 2); const b = new THREE.TorusGeometry(RR - 0.02, 0.045, 8, 26); b.rotateY(PI / 2); const g = verschmelzen([[a, M4(0, 0, 0)], [b, M4(0.12, 0, 0)], [b, M4(-0.12, 0, 0)]]); a.dispose(); b.dispose(); return W.merk(g); })();
-    function felgeGeo(sd) {
-      const t = [], x = sd * 0.135, ax = V3(1, 0, 0);
-      { const g = new THREE.TorusGeometry(0.245, 0.017, 6, 28); g.rotateY(PI / 2); t.push([g, M4(x + sd * 0.005, 0, 0)]); }
-      { const g = new THREE.CylinderGeometry(0.25, 0.25, 0.2, 24, 1, true); g.rotateZ(PI / 2); innenSeite(g); t.push([g, M4(sd * 0.04, 0, 0)]); }   // Felgenbett (von innen sichtbar)
-      for (let i = 0; i < 5; i++) {
-        const a = i * TAU / 5, p = (r, w) => V3(x, Math.cos(a + w) * r, Math.sin(a + w) * r);
-        t.push(stab(p(0.045, 0), p(0.13, 0), 0.036, 0.03, ax));
-        t.push(stab(p(0.125, 0), p(0.238, 0.2), 0.024, 0.028, ax));
-        t.push(stab(p(0.125, 0), p(0.238, -0.2), 0.024, 0.028, ax));
-      }
-      t.push([new THREE.CylinderGeometry(0.058, 0.058, 0.05, 10), M4(x, 0, 0, 0, 0, PI / 2)]);
-      const g = verschmelzen(t); t.forEach(([q]) => q.dispose()); return W.merk(g);
+    let tuerOffen = false;
+    function tuerZustand(offen) {
+      if (offen === tuerOffen) return; tuerOffen = offen;
+      Object.keys(kMesh).forEach(n => { if (aufGeo[n]) kMesh[n].geometry = offen ? aufGeo[n] : zuGeo[n]; });
+      tueren.forEach(t => { t.visible = offen; });
     }
-    const felgeL = felgeGeo(1), felgeR = felgeGeo(-1);
-    const scheibeG = W.merk(new THREE.CircleGeometry(0.2, 20));
-    const sattelG = W.merk(verschmelzen([[new B(0.06, 0.13, 0.08), M4(0, 0, 0)], [new B(0.06, 0.07, 0.06), M4(0, -0.08, 0.035, 0.5)]]));
-    const raeder = [[SPUR, RV, true], [-SPUR, RV, true], [SPUR, RH, false], [-SPUR, RH, false]].map(([x, z, vorn]) => {
-      const sd = Math.sign(x);
+    // --- Unterboden-Leuchten (türkis, beim Boost) ---
+    const unterLicht = new THREE.Mesh(W.merk(new B(1.5, 0.02, 3.2)), M.tuerkis); unterLicht.position.y = 0.13; unterLicht.visible = false; koerper.add(unterLicht);
+
+    // --- Räder (instanziert: 1 Draw Call für Reifen + Felgen + Scheiben, 1 für die Bremssättel) ---
+    // 20-Zoll-Schmiedefelge glänzend schwarz, viele dünne Doppelspeichen im Stern, Niederquerschnitt-Reifen, schlichte Nabenkappe
+    const TW = 0.27, AX = TW / 2, RF = 0.256;
+    const radGeo = (() => {
+      const t = [], ax = V3(1, 0, 0), n = Q.rad;
+      const p = [V2(RF + 0.006, -AX), V2(RR - 0.014, -AX), V2(RR, -AX + 0.035), V2(RR, AX - 0.035), V2(RR - 0.014, AX), V2(RF + 0.006, AX), V2(RF + 0.006, AX - 0.03)];
+      const reifen = new THREE.LatheGeometry(p, n); reifen.rotateZ(-PI / 2); t.push([reifen, null, "#1c1e23"]);
+      { const g = new THREE.CylinderGeometry(RF, RF, TW - 0.03, n, 1, true); g.rotateZ(PI / 2); innenSeite(g); t.push([g, M4(-0.01, 0, 0), "#16181c"]); }        // Felgenbett
+      { const g = new THREE.RingGeometry(RF - 0.016, RF + 0.007, n, 1); g.rotateY(PI / 2); t.push([g, M4(AX - 0.012, 0, 0), "#0b0c0f"]); }                  // Felgenhorn
+      { const g = new THREE.CircleGeometry(0.19, n); g.rotateY(PI / 2); t.push([g, M4(AX - 0.135, 0, 0), "#646a73"]); }                                   // Bremsscheibe
+      { const g = new THREE.CylinderGeometry(0.075, 0.075, 0.05, 12); g.rotateZ(PI / 2); t.push([g, M4(AX - 0.07, 0, 0), "#0b0c0f"]); }                   // Nabe
+      { const g = new THREE.CircleGeometry(0.036, 12); g.rotateY(PI / 2); t.push([g, M4(AX - 0.043, 0, 0), "#2b2f36"]); }                                  // schlichte Kappe
+      const xs = r => AX - 0.07 + (r / RF) * 0.056;   // konkave Felge: innen tiefer
+      for (let i = 0; i < Q.speichen; i++) {
+        const a = i * TAU / Q.speichen, P = (r, w) => V3(xs(r), Math.cos(a + w) * r, Math.sin(a + w) * r);
+        t.push(stab(P(0.06, 0), P(0.135, 0), 0.026, 0.028, ax).concat("#0b0c0f"));
+        t.push(stab(P(0.13, 0), P(RF - 0.004, 0.17), 0.013, 0.024, ax).concat("#0b0c0f"));
+        t.push(stab(P(0.13, 0), P(RF - 0.004, -0.17), 0.013, 0.024, ax).concat("#0b0c0f"));
+      }
+      return W.merk(verschmelzenFarbig(t, srgb));
+    })();
+    const sattelGeo = (() => {   // Sattel hinter der Achse, zwischen Scheibe und Speichen
+      const t = [], x = AX - 0.105, r = 0.175;
+      for (let k = 0; k < 3; k++) { const a0 = -0.55 + k * 0.37, a1 = a0 + 0.37; t.push(stab(V3(x, Math.sin(a0) * r, -Math.cos(a0) * r), V3(x, Math.sin(a1) * r, -Math.cos(a1) * r), 0.05, 0.075, V3(1, 0, 0))); }
+      return W.merk(verschmelzen(t));
+    })();
+    const radIM = new THREE.InstancedMesh(radGeo, M.rad, 4), sattelIM = new THREE.InstancedMesh(sattelGeo, M.gelb, 4);
+    [radIM, sattelIM].forEach(im => { im.castShadow = true; im.frustumCulled = false; modell.add(im); });
+    const raeder = [[0.825, ZV, true], [-0.825, ZV, true], [0.8, ZH, false], [-0.8, ZH, false]].map(([x, z, vorn]) => {
       const lenk = new THREE.Group(); lenk.position.set(x, RY, z); modell.add(lenk);
       const spin = new THREE.Group(); lenk.add(spin);
-      const reifen = new THREE.Mesh(reifenG, M.reifen); reifen.castShadow = true; spin.add(reifen);
-      spin.add(new THREE.Mesh(sd > 0 ? felgeL : felgeR, M.dunkel));
-      const sch = new THREE.Mesh(scheibeG, M.felgeInnen); sch.position.x = sd * 0.06; sch.rotation.y = sd * PI / 2; spin.add(sch);
-      const sattel = new THREE.Mesh(sattelG, M.gelb); sattel.position.set(sd * 0.09, 0.12, -0.11); sattel.rotation.x = -0.75; lenk.add(sattel);
       return { lenk, spin, vorn, x, z };
     });
+    const mA = new THREE.Matrix4(), mB = new THREE.Matrix4(), mFlip = new THREE.Matrix4().makeRotationY(PI);
+    function raederSync() {
+      raeder.forEach((r, i) => {
+        const sd = Math.sign(r.x), breit = r.vorn ? 0.245 / TW : 0.305 / TW, gr = r.vorn ? 1 : 1.03;
+        r.lenk.updateMatrix(); r.spin.updateMatrix();
+        mA.multiplyMatrices(r.lenk.matrix, r.spin.matrix); if (sd < 0) mA.multiply(mFlip);
+        mA.multiply(mB.makeScale(breit, gr, gr)); radIM.setMatrixAt(i, mA);
+        mA.copy(r.lenk.matrix).multiply(mB.makeScale(sd * breit, gr, r.vorn ? gr : -gr)); sattelIM.setMatrixAt(i, mA);   // vorn hinter, hinten vor der Achse
+      });
+      radIM.instanceMatrix.needsUpdate = true; sattelIM.instanceMatrix.needsUpdate = true;
+    }
+    raederSync();
+
     // --- Boost-Flammen aus den beiden Sechseck-Endrohren ---
-    const AUS = [[-0.13, 0.52, HZ(0.52) - 0.08], [0.13, 0.52, HZ(0.52) - 0.08]];
+    const AUS = [[-0.36, 0.6, HZ - 0.12], [0.36, 0.6, HZ - 0.12]];
     const flMat = flammenMat(W, "#e8ffff", "#ff8a3d"), flKern = flammenMat(W, "#ffffff", "#5ff0ff");
-    const flG = W.merk(new THREE.ConeGeometry(0.1, 0.9, 14, 1, true)); flG.rotateX(-PI / 2); flG.translate(0, 0, -0.45);   // Spitze nach hinten (-z)
+    const flG = W.merk(new THREE.ConeGeometry(0.1, 0.9, 14, 1, true)); flG.rotateX(-PI / 2); flG.translate(0, 0, -0.45);
     const flammen = [];
     AUS.forEach(([x, y, z]) => {
       const a = new THREE.Mesh(flG, flMat); a.position.set(x, y, z); a.visible = false; koerper.add(a);
@@ -417,13 +531,14 @@
     // --- Zustand / API ---
     let tuerK = 0, tuerSoll = 0, boostK = 0, zeit = 0, lichtAn = true;
     root.userData.fahrzeugArt = "lambo";
-    root.userData.laenge = LAENGE; root.userData.breite = 2.0 * s; root.userData.radR = RR * s;
+    root.userData.laenge = LAENGE; root.userData.breite = 1.93 * s; root.userData.radR = RR * s;
     root.userData.raederLokal = raeder.map(r => new THREE.Vector3(r.x * s, 0, r.z * s));
     root.userData.auspuffLokal = AUS.map(([x, y, z]) => new THREE.Vector3(x * s, y * s, (z + 0.03) * s));
-    root.userData.frontLokal = new THREE.Vector3(0, 0.5 * s, 2.25 * s);
-    root.koerper = koerper; root.raeder = raeder; root.materialien = M;
-    root.lenken = w => { raeder.forEach(r => { if (r.vorn) r.lenk.rotation.y = w; }); return root; };
-    root.rollen = strecke => { const a = strecke / (RR * s); raeder.forEach(r => { r.spin.rotation.x += a; }); return root; };
+    root.userData.frontLokal = new THREE.Vector3(0, 0.45 * s, (ZE + 0.02) * s);
+    root.userData.sitzLokal = new THREE.Vector3(0.36 * s, 0.32 * s, -0.14 * s);   // Fahrersitz (links)
+    root.koerper = koerper; root.raeder = raeder; root.materialien = M; root.nachtMats = [M.front, M.rueck];
+    root.lenken = w => { raeder.forEach(r => { if (r.vorn) r.lenk.rotation.y = w; }); raederSync(); return root; };
+    root.rollen = strecke => { const a = strecke / (RR * s); raeder.forEach(r => { r.spin.rotation.x += a; }); raederSync(); return root; };
     root.tueren = k => { tuerSoll = klemme(k, 0, 1); return root; };
     root.licht = an => { lichtAn = !!an; M.front.emissiveIntensity = an ? 7 : 0.15; M.rueck.emissiveIntensity = an ? 5 : 0.3; return root; };
     root.bremslicht = k => { M.rueck.emissiveIntensity = (lichtAn ? 5 : 0.3) + k * 6; return root; };
@@ -432,6 +547,8 @@
     root.update = dt => {
       zeit += dt;
       tuerK += (tuerSoll - tuerK) * Math.min(1, dt * 4);
+      if (tuerSoll === 0 && tuerK < 0.003) tuerK = 0;
+      tuerZustand(tuerK > 0);
       tueren.forEach(t => { t.rotation.x = tuerK * 1.15; t.rotation.y = 0; });
       flammen.forEach((f, i) => {
         f.visible = boostK > 0.02;
@@ -441,6 +558,12 @@
       flMat.uniforms.uZeit.value = flKern.uniforms.uZeit.value = zeit;
       flMat.uniforms.uStaerke.value = boostK; flKern.uniforms.uStaerke.value = boostK;
       unterLicht.visible = boostK > 0.05; M.tuerkis.emissiveIntensity = 3 + boostK * 4;
+    };
+    // sichtbare Dreiecke und Draw Calls (zum Prüfen des Budgets)
+    root.statistik = () => {
+      let dreiecke = 0, drawCalls = 0;
+      root.traverseVisible(o => { if (!o.isMesh) return; const n = (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; dreiecke += o.isInstancedMesh ? n * o.count : n; drawCalls++; });
+      return { dreiecke, drawCalls };
     };
     root.dispose = () => W.entsorgen(root);
     root.traverse(o => { if (o.isMesh) o.receiveShadow = false; });
