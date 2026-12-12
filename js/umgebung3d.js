@@ -345,7 +345,7 @@
     const b = new Bau(), r = rng(seed || 3), H = PALME_H, lean = 0.075;
     const C = t => [lean * t * t, H * t, 0], T = t => { const x = 2 * lean * t, l = Math.hypot(x, H); return [x / l, H / l, 0]; };
     // Stamm: Segmente mit Ring-Wulst
-    const nSeg = sel(st, [5, 7, 9]), sub = sel(st, [1, 1, 2]), rad = sel(st, [5, 6, 8]);
+    const nSeg = sel(st, [4, 7, 9]), sub = sel(st, [1, 1, 2]), rad = sel(st, [5, 6, 8]);
     const fStamm = (vs) => mitTextur ? WEISS : (() => { const c = lin(vs > 0.7 ? "#f9dfa0" : vs > 0.3 ? "#efc271" : "#e2a852"); return [c.r, c.g, c.b]; })();
     for (let k = 0; k < nSeg; k++) {
       const rows = [];
@@ -369,7 +369,7 @@
     const nK = sel(st, [2, 3, 4]), nf = ["#ffb03a", "#9fd04a", "#ffc65a", "#ffa62e"].map(h => { const c = lin(h); return [c.r, c.g, c.b]; });
     for (let i = 0; i < nK; i++) { const a = i / nK * TAU + 0.4; b.geo(nussG, mx(top[0] + Math.cos(a) * 0.022, top[1] - 0.03 - (i % 2) * 0.008, top[2] + Math.sin(a) * 0.022, 0.0165), nf[i % 4], mitTextur ? weissUV : null, () => [1, 0]); }
     // Wedel
-    const nF = sel(st, [8, 10, 12]), L = sel(st, [4, 6, 8]);
+    const nF = sel(st, [8, 10, 12]), L = sel(st, [3, 6, 8]);
     for (let f = 0; f < nF; f++) {
       const jung = st === 2 && f >= nF - 2, a = f / nF * TAU + (f % 2) * 0.3 + (r() - 0.5) * 0.25;
       const e0 = jung ? 1.15 + r() * 0.15 : 0.45 + r() * 0.35, droop = jung ? 0.9 : 1.5 + r() * 0.6, len = (jung ? 0.24 : 0.3) + r() * 0.06;
@@ -477,7 +477,7 @@
   function heckeGeo(st) {   // Segment 0,12 lang (1,5 m), 0,07 hoch, entlang x
     const key = "hecke" + st; let g = geoCache.get(key); if (g) return g;
     const b = new Bau(), r = rng(29);
-    b.geo(new THREE.BoxGeometry(0.12, 0.05, 0.05), mx(0, 0.025, 0), F("#2aab4c"));
+    b.geo(new THREE.BoxGeometry(0.12, 0.05, 0.05), mx(0, 0.025, 0), F("#36bd56"));
     const nb = sel(st, [2, 3, 3]);
     for (let i = 0; i < nb; i++) { const x = -0.06 + (i + 0.5) / nb * 0.12; b.geo(blob(st, false), mx(x, 0.05, 0, 0.12 / nb * 0.62, 0.024, 0.03), F(i % 2 ? "#3fc65c" : "#35bb55"), null, () => [0, 0.6]); }
     const np = sel(st, [1, 2, 3]);
@@ -530,7 +530,7 @@
     mache("buesche", buschGeo(st), liste.buesche, ([x, z, s]) => mx(x, 0, z, s || 1, s || 1, s || 1, 0, (x * 7 + z * 11) % TAU), 0.004, 0.004, true, ["#ffffff", "#fff4f8", "#f4fff0", "#fff8e6"]);
     const segs = [];
     (liste.hecken || []).forEach(([x1, z1, x2, z2]) => {
-      const L = Math.hypot(x2 - x1, z2 - z1), n = Math.max(1, Math.round(L / 0.12)), ry = -Math.atan2(z2 - z1, x2 - x1), sl = L / n / 0.12;
+      const sg = sel(st, [0.27, 0.16, 0.12]), L = Math.hypot(x2 - x1, z2 - z1), n = Math.max(1, Math.round(L / sg)), ry = -Math.atan2(z2 - z1, x2 - x1), sl = L / n / 0.12;
       for (let i = 0; i < n; i++) { const k = (i + 0.5) / n; segs.push([x1 + (x2 - x1) * k, z1 + (z2 - z1) * k, ry, sl]); }
     });
     mache("hecken", heckeGeo(st), segs, ([x, z, ry, sl]) => mx(x, 0, z, sl, 1, 1, 0, ry), 0, 0.003, true);
