@@ -211,18 +211,18 @@
     M.front.userData.nachtStark = 7; M.front.userData.nachtBasis = 0.15; M.rueck.userData.nachtStark = 5; M.rueck.userData.nachtBasis = 0.3;
 
     const ZE = 2.275, ZV = 1.275, ZH = -1.345, RR = 0.335, RY = 0.335, RA = 0.355;   // halbe Länge, Achsen (Radstand 2,62), Rad- und Radhaus-Radius
-    const ZT1 = 0.88, ZT2 = -0.58, HZ = -ZE, ZD = -2.125, ZN = 2.125;   // Tür vorn/hinten, Heck, Heckdeckel-Kante, Bugspitze (0,85 m vor der Vorderachse)
+    const ZT1 = 0.88, ZT2 = -0.58, HZ = -ZE, ZD = -2.125, ZN = 2.2;   // Tür vorn/hinten, Heck, Heckdeckel-Kante, Bugspitze (0,9 m vor der Vorderachse, keilförmig auf ca. 0,27 m Höhe)
     const zFl = y => ZD - (0.88 - y) / 0.43 * 0.15, NEIG = Math.atan2(0.15, 0.43);   // Heckfläche: von 0,88 m bis 0,45 m, oben leicht nach innen geneigt
     const B = THREE.BoxGeometry, box = (w, h, d, x, y, z, rx, ry, rz) => [new B(w, h, d), M4(x, y, z, rx, ry, rz)];
 
     // --- Seitenprofil und Querschnitte (z = Bug 2,125 … Heck -2,275) ---
     const T = {
-      yb: [[2.125, 0.175], [2.09, 0.175], [1.95, 0.18], [1.6, 0.2], [0.8, 0.2], [-0.9, 0.2], [-1.8, 0.21], [-2.1, 0.22], [-2.275, 0.25]],
-      wS: [[2.125, 0.66], [2.07, 0.77], [1.95, 0.86], [1.7, 0.93], [1.275, 0.965], [0.9, 0.95], [0.4, 0.915], [-0.2, 0.915], [-0.7, 0.94], [-1.0, 0.962], [-1.345, 0.967], [-1.75, 0.956], [-2.0, 0.93], [-2.125, 0.89], [-2.2, 0.84], [-2.275, 0.78]],   // runde, breite Hinterkotflügel, Heck zieht ein
-      yS: [[2.125, 0.33], [2.0, 0.42], [1.8, 0.5], [1.5, 0.56], [1.1, 0.53], [0.7, 0.48], [0.0, 0.6], [-0.55, 0.725], [-0.9, 0.745], [-1.345, 0.72], [-1.8, 0.65], [-2.125, 0.58], [-2.2, 0.55], [-2.275, 0.4]],
-      yT: [[2.125, 0.42], [2.06, 0.48], [1.95, 0.545], [1.675, 0.64], [1.275, 0.725], [1.025, 0.77], [0.5, 0.79], [0.0, 0.8], [-0.6, 0.815], [-1.0, 0.835], [-1.345, 0.85], [-1.75, 0.86], [-2.0, 0.868], [-2.125, 0.875], [-2.2, 0.67], [-2.275, 0.45]],   // Gürtellinie 0,66 vorn bis 0,78 am Hinterkotflügel
-      wT: [[2.125, 0.56], [2.06, 0.65], [1.95, 0.75], [1.675, 0.83], [1.275, 0.86], [1.025, 0.85], [0.4, 0.82], [-0.3, 0.83], [-0.8, 0.85], [-1.345, 0.855], [-1.75, 0.84], [-2.0, 0.8], [-2.125, 0.76], [-2.2, 0.7], [-2.275, 0.62]],   // von hinten ein Trapez
-      yC: [[2.125, 0.44], [2.08, 0.49], [1.95, 0.565], [1.675, 0.67], [1.275, 0.775], [1.025, 0.84]],   // stumpfe Front (0,25 m hohe Fläche), kurze, niedrige Haube
+      yb: [[2.2, 0.245], [2.16, 0.21], [2.12, 0.19], [2.09, 0.18], [1.95, 0.18], [1.6, 0.2], [0.8, 0.2], [-0.9, 0.2], [-1.8, 0.21], [-2.1, 0.22], [-2.275, 0.25]],
+      wS: [[2.2, 0.58], [2.16, 0.64], [2.125, 0.69], [2.07, 0.77], [1.95, 0.86], [1.7, 0.93], [1.275, 0.965], [0.9, 0.95], [0.4, 0.915], [-0.2, 0.915], [-0.7, 0.94], [-1.0, 0.962], [-1.345, 0.967], [-1.75, 0.956], [-2.0, 0.93], [-2.125, 0.89], [-2.2, 0.84], [-2.275, 0.78]],   // runde, breite Hinterkotflügel, Heck zieht ein
+      yS: [[2.2, 0.26], [2.14, 0.3], [2.06, 0.35], [1.95, 0.41], [1.8, 0.5], [1.5, 0.56], [1.1, 0.53], [0.7, 0.48], [0.0, 0.6], [-0.55, 0.725], [-0.9, 0.745], [-1.345, 0.72], [-1.8, 0.65], [-2.125, 0.58], [-2.2, 0.55], [-2.275, 0.4]],
+      yT: [[2.2, 0.275], [2.14, 0.33], [2.06, 0.39], [1.95, 0.47], [1.8, 0.55], [1.675, 0.64], [1.275, 0.725], [1.025, 0.77], [0.5, 0.79], [0.0, 0.8], [-0.6, 0.815], [-1.0, 0.835], [-1.345, 0.85], [-1.75, 0.86], [-2.0, 0.868], [-2.125, 0.875], [-2.2, 0.67], [-2.275, 0.45]],   // Gürtellinie 0,66 vorn bis 0,78 am Hinterkotflügel
+      wT: [[2.2, 0.46], [2.16, 0.52], [2.125, 0.57], [2.06, 0.65], [1.95, 0.75], [1.675, 0.83], [1.275, 0.86], [1.025, 0.85], [0.4, 0.82], [-0.3, 0.83], [-0.8, 0.85], [-1.345, 0.855], [-1.75, 0.84], [-2.0, 0.8], [-2.125, 0.76], [-2.2, 0.7], [-2.275, 0.62]],   // von hinten ein Trapez
+      yC: [[2.2, 0.285], [2.14, 0.345], [2.06, 0.41], [1.95, 0.49], [1.8, 0.57], [1.675, 0.635], [1.275, 0.775], [1.025, 0.84]],   // spitze Keil-Front, Haube fällt flach zur Bugspitze ab
       // Dach: sehr flache Frontscheibe bis zum Scheitel 1,16 m, dann eine durchgehende, leicht gewölbte Linie bis zur Heckkante
       yR: [[1.025, 0.845], [0.85, 0.915], [0.65, 0.99], [0.5, 1.04], [0.38, 1.077], [0.25, 1.115], [0.12, 1.145], [0.0, 1.16], [-0.2, 1.158], [-0.5, 1.13], [-0.825, 1.08], [-1.125, 1.03], [-1.425, 0.975], [-1.7, 0.935], [-1.975, 0.9], [-2.125, 0.88]],
       wR: [[1.025, 0.8], [0.7, 0.72], [0.3, 0.675], [-0.5, 0.675], [-0.9, 0.69], [-1.4, 0.72], [-1.9, 0.72], [-2.125, 0.7]]
@@ -331,9 +331,9 @@
     {
       // Lippe folgt dem Grundriss der Front (nur 2-3 cm Überstand, nicht breiter als die Karosserie)
       const sh = new THREE.Shape(), xs = []; for (let x = -0.78; x <= 0.781; x += 0.0975) xs.push(x);
-      xs.forEach((x, i) => { const h = treffer(V3(x, 0.2, 3), V3(0, 0, -1)), z = (h ? h.p.z : 1.8) + 0.025 * (1 - Math.abs(x) / 1.6); i ? sh.lineTo(x, z) : sh.moveTo(x, z); });
+      xs.forEach((x, i) => { const h = treffer(V3(x, 0.215, 3), V3(0, 0, -1)), z = (h ? h.p.z : 1.8) + 0.02 * (1 - Math.abs(x) / 1.6); i ? sh.lineTo(x, z) : sh.moveTo(x, z); });
       sh.lineTo(0.78, 1.72); sh.lineTo(-0.78, 1.72); sh.closePath();
-      const g = new THREE.ExtrudeGeometry(sh, { depth: 0.022, bevelEnabled: false }); g.rotateX(PI / 2); g.translate(0, 0.175, 0);
+      const g = new THREE.ExtrudeGeometry(sh, { depth: 0.022, bevelEnabled: false }); g.rotateX(PI / 2); g.translate(0, 0.19, 0);
       K.dunkel.push([g, null]);
     }
     const VORN = V3(0, 0, -1);
@@ -522,14 +522,15 @@
       const spin = new THREE.Group(); lenk.add(spin);
       return { lenk, spin, vorn, x, z };
     });
-    const mA = new THREE.Matrix4(), mB = new THREE.Matrix4(), mFlip = new THREE.Matrix4().makeRotationY(PI);
+    const mA = new THREE.Matrix4(), mB = new THREE.Matrix4(), mFlip = new THREE.Matrix4().makeRotationY(PI), mRotX = new THREE.Matrix4().makeRotationX(PI), mRotZ = new THREE.Matrix4().makeRotationZ(PI);
     function raederSync() {
       raeder.forEach((r, i) => {
         const sd = Math.sign(r.x), breit = r.vorn ? 0.245 / TW : 0.305 / TW, gr = r.vorn ? 1 : 1.03;
+      const sRot = r.vorn ? (sd > 0 ? null : mRotZ) : (sd > 0 ? mRotX : mFlip);   // Sattel vorn hinter, hinten vor der Achse – nur Drehungen, keine negative Skalierung
         r.lenk.updateMatrix(); r.spin.updateMatrix();
         mA.multiplyMatrices(r.lenk.matrix, r.spin.matrix); if (sd < 0) mA.multiply(mFlip);
         mA.multiply(mB.makeScale(breit, gr, gr)); radIM.setMatrixAt(i, mA);
-        mA.copy(r.lenk.matrix).multiply(mB.makeScale(sd * breit, gr, r.vorn ? gr : -gr)); sattelIM.setMatrixAt(i, mA);   // vorn hinter, hinten vor der Achse
+        mA.copy(r.lenk.matrix); if (sRot) mA.multiply(sRot); mA.multiply(mB.makeScale(breit, gr, gr)); sattelIM.setMatrixAt(i, mA);
       });
       radIM.instanceMatrix.needsUpdate = true; sattelIM.instanceMatrix.needsUpdate = true;
     }
