@@ -212,7 +212,7 @@
     const k = hex + (gross ? "g" : "");
     let m = glasCache.get(k);
     if (!m) {
-      m = fassade(std({ map: T.glas, color: lin(hex), metalness: 0.55, roughness: 0.12, envMapIntensity: 1.35, emissiveMap: T.licht, emissive: lin("#ffd27a"), emissiveIntensity: 0 }), gross ? 0.9 : 2.2, gross ? 1.1 : 2.4);
+      m = fassade(std({ map: T.glas, color: lin(hex), metalness: 0.55, roughness: 0.12, envMapIntensity: 1.35, emissiveMap: T.licht, emissive: lin("#ffd27a"), emissiveIntensity: 0 }), gross ? 0.9 : 1.04, gross ? 1.1 : 1.04);   // 1,04 -> eine Fensterreihe = 0,24 = 3-m-Etage
       m.userData.nachtStark = 1.15; m.userData.glas = true; glasCache.set(k, m);
     }
     return m;
@@ -221,7 +221,7 @@
     const k = hex + (gross ? "g" : "");
     let m = wandCache.get(k);
     if (!m) {
-      m = fassade(std({ map: T.wohn, color: lin(hex), roughness: 0.6, metalness: 0.02, envMapIntensity: 0.6, emissiveMap: T.licht, emissive: lin("#ffc964"), emissiveIntensity: 0 }), gross ? 0.9 : 2.2, gross ? 1.1 : 2.4);
+      m = fassade(std({ map: T.wohn, color: lin(hex), roughness: 0.6, metalness: 0.02, envMapIntensity: 0.6, emissiveMap: T.licht, emissive: lin("#ffc964"), emissiveIntensity: 0 }), gross ? 0.9 : 1.04, gross ? 1.1 : 1.04);
       m.userData.nachtStark = 1.25; wandCache.set(k, m);
     }
     return m;
@@ -530,16 +530,16 @@
       k.box(M.weiss, 0.07, 0.014, bw, cx + w / 2 + 0.035, y, cz + off);
       if (k.ultra) {   // Ultra: echtes Geländer aus Handlauf und Stäben statt einer vollen Brüstung
         const n2 = Math.max(3, Math.round(bw / 0.028));
-        k.box(farbeR, bw, 0.008, 0.012, cx + off, y + 0.052, cz + w / 2 + 0.067);
-        k.box(farbeR, 0.012, 0.008, bw, cx + w / 2 + 0.067, y + 0.052, cz + off);
+        k.box(farbeR, bw, 0.008, 0.012, cx + off, y + 0.078, cz + w / 2 + 0.067);
+        k.box(farbeR, 0.012, 0.008, bw, cx + w / 2 + 0.067, y + 0.078, cz + off);
         for (let i = 0; i <= n2; i++) {
           const o = (i / n2 - 0.5) * (bw - 0.008);
-          k.box(farbeR, 0.005, 0.04, 0.005, cx + off + o, y + 0.014, cz + w / 2 + 0.067);
-          k.box(farbeR, 0.005, 0.04, 0.005, cx + w / 2 + 0.067, y + 0.014, cz + off + o);
+          k.box(farbeR, 0.005, 0.066, 0.005, cx + off + o, y + 0.014, cz + w / 2 + 0.067);
+          k.box(farbeR, 0.005, 0.066, 0.005, cx + w / 2 + 0.067, y + 0.014, cz + off + o);
         }
       } else {
-        k.box(farbeR, bw, 0.045, 0.01, cx + off, y + 0.014, cz + w / 2 + 0.067);
-        k.box(farbeR, 0.01, 0.045, bw, cx + w / 2 + 0.067, y + 0.014, cz + off);
+        k.box(farbeR, bw, 0.072, 0.01, cx + off, y + 0.014, cz + w / 2 + 0.067);   // Brüstung ca. 1 m
+        k.box(farbeR, 0.01, 0.072, bw, cx + w / 2 + 0.067, y + 0.014, cz + off);
       }
     }
   }
@@ -611,7 +611,7 @@
     }
     const hh = [0, 0, 0.85, 1.3, 1.8][lvl - 1], w = 0.6, x0 = -0.04;
     k.box(M.wand, w, hh, w, x0, 0.05, x0);
-    for (let y = 0.3; y < hh - 0.05; y += 0.24) k.box(M.weiss, w + 0.05, 0.022, w + 0.05, x0, 0.05 + y, x0);
+    for (let y = 0.43; y < hh - 0.05; y += 0.24) k.box(M.weiss, w + 0.05, 0.022, w + 0.05, x0, 0.05 + y, x0);   // Geschoss-Bänder auf 0,48 / 0,72 / … (3-m-Etagen)
     k.box(dach, w + 0.06, 0.05, w + 0.06, x0, 0.05 + hh, x0);
     let top = 0.1 + hh;
     if (lvl >= 4) { k.box(M.wand, w * 0.62, 0.3, w * 0.62, x0 - 0.05, top, x0 - 0.05); k.box(dach, w * 0.66, 0.04, w * 0.66, x0 - 0.05, top + 0.3, x0 - 0.05); }
@@ -620,7 +620,7 @@
     if (k.ultra) dachgarten(k, x0, x0, w + 0.06, w + 0.06, top - 0.0, { liegen: [[x0 + 0.165, x0 - 0.03, 0], [x0 + 0.245, x0 - 0.03, 0]], palmen: [[x0 - 0.24, x0 + 0.22, 0.3]], schirm: lvl === 3 ? [x0 - 0.2, x0 - 0.2, "#16b5b0"] : null });
     k.box(M.tuerkis, 0.14, 0.18, 0.02, x0, 0.05, x0 + w / 2 + 0.005);
     markise(k, x0, 0.27, x0 + w / 2 + 0.01, 0.26, 0.12, 0, "#16b5b0", "#ffffff");
-    balkone(k, x0, x0, w, 0.3 + 0.05 + 0.24 * 0.5, hh - 0.12, 0.24, farbe(lvl === 5 ? "#ffc531" : "#16b5b0"), 2);
+    balkone(k, x0, x0, w, 0.48 + 0.022, hh - 0.12, 0.24, farbe(lvl === 5 ? "#ffc531" : "#16b5b0"), 2);
     if (def.name) schild(k, def.name, def.dach || "#ff8a5c", x0 + w / 2 + 0.035, 0.05 + hh - 0.02, x0 + w / 2 + 0.035, 0.36, PI / 4);
     if (lvl === 5) { [0.25, hh * 0.6, hh].forEach(y => k.box(M.gold, w + 0.07, 0.025, w + 0.07, x0, 0.05 + y, x0)); krone(k, top + 0.34, 1.2); }
     k.palme(0.36, 0.36, 0.5, 0.05);
@@ -706,7 +706,7 @@
       k.box(gm, 0.6, H, 0.6, x0, 0.18, x0);
       for (const [x, z] of [[0.3, 0.3], [0.3, -0.3], [-0.3, 0.3]]) k.box(M.goldHell, 0.035, H, 0.035, x0 + x, 0.18, x0 + z);
       // Glas-Balkone mit goldenen Brüstungen (jede zweite Etage)
-      balkone(k, x0, x0, 0.6, 0.18 + 0.42, 0.18 + H - 0.2, 0.42, M.goldHell, 1);
+      balkone(k, x0, x0, 0.6, 0.72, 0.18 + H - 0.2, 0.48, M.goldHell, 1);   // jede zweite Etage (Raster 0,24)
       const y = 0.18 + H;
       k.box(M.weiss, 0.64, 0.04, 0.64, x0, y, x0);
       k.box(gm, 0.4, 0.16, 0.4, x0 - 0.04, y + 0.04, x0 - 0.04);
@@ -1784,7 +1784,7 @@
   let lamboRing = null;
   function inselLeben(extras, dt, t) {
     const autos = extras.autos || [];
-    while (autoPool.length < autos.length) { const m = new THREE.Mesh(autoGeo("#ffffff"), M.vcGlanz); m.castShadow = UQ.an; scene.add(m); autoPool.push({ m, key: "", x: 0, z: 0, r: 0 }); }
+    while (autoPool.length < autos.length) { const m = new THREE.Mesh(autoGeo("#ffffff"), M.vcGlanz); m.castShadow = UQ.an; scene.add(m); ks(m, 0.2); autoPool.push({ m, key: "", x: 0, z: 0, r: 0 }); }
     autoPool.forEach((p, i) => {
       const a = autos[i];
       if (!a) { p.m.visible = false; return; }
@@ -1927,7 +1927,7 @@
     const camPos = camera.position;
     soll.forEach((p, i) => {
       let v = volkSlots.get(p.id);
-      if (!v) { v = { obj: new THREE.Group(), einfach: eigeneFigur(p.typ, i), detail: null, nr: i, p, winkBis: 0, winkPause: 0, rich: 0 }; v.obj.add(v.einfach); scene.add(v.obj); volkSlots.set(p.id, v); }
+      if (!v) { v = { obj: new THREE.Group(), einfach: eigeneFigur(p.typ, i), detail: null, nr: i, p, winkBis: 0, winkPause: 0, rich: 0 }; v.obj.add(v.einfach); scene.add(v.obj); volkSlots.set(p.id, v); ks(v.obj, p.typ === "kind" ? 0.03 : 0.035); }
       v.p = p;
       let x, z, modus = "stehen", rich = v.rich;
       if (p.rolle === "promenade" || p.rolle === "jogger") {
@@ -2103,6 +2103,8 @@
     GR.aktiv = "2d"; document.documentElement.classList.remove("lc3d");
     alt.init(canvas); alt.groesse(canvas);
   }
+  // weicher Kontaktschatten aus LC_EFFEKTE (Radius in Welt-Einheiten, Maßstab siehe oben)
+  function ks(obj, r) { if (fx && fx.kontaktSchatten && obj) { try { fx.kontaktSchatten(obj, r); } catch (e) { } } }
   function aufbauen(welt) {
     N = welt.insel || 10;
     texturen(); materialien(); grundGeos();
@@ -2132,6 +2134,7 @@
       try {
         fx = LC_EFFEKTE.init({ renderer, scene, camera, qualitaet: "auto", partikelSkala: 0.3 });
         fx.himmel();
+        ks(leon.obj, 0.045);   // Kontaktschatten im echten Maßstab (vor aufwerten, das sonst mindestens 0,12 nimmt)
         fx.wasser(fx.findeWasser(), { ufer: { groesse: 80, mitte: [N / 2, N / 2] } });
         fx.aufwerten(scene, { auto: true });
         // das neue Wasser bringt Flachwasser und Brandung selbst mit
@@ -2250,8 +2253,9 @@
     if (!UQ.an) return;
     UQ.fenster++;
     if (UQ.fest) return;   // von Hand fest eingestellt: keine Automatik
-    if (UQ.fxUltra && fx && fx.qualitaet && fx.qualitaet() !== "ultra") { UQ.zurueck++; ultraSetzen(false); return; }   // LC_EFFEKTE hat schon zurückgeschaltet
-    if (UQ.fenster < 2) return;
+    // LC_EFFEKTE hat eine eigene 45-fps-Wache: der folgen wir nur (LC_EFFEKTE.aktuelleStufe), keine zweite, konkurrierende
+    if (UQ.fxUltra) { const st = (window.LC_EFFEKTE && LC_EFFEKTE.aktuelleStufe) || (fx && fx.qualitaet && fx.qualitaet()); if (st && st !== "ultra") { UQ.zurueck++; ultraSetzen(false); } return; }
+    if (UQ.fenster < 2) return;   // ohne Effekt-Modul (oder ohne dessen Ultra): eigene Wache
     if (fps < 45) { if (++UQ.langsam >= 2) { UQ.zurueck++; ultraSetzen(false); } } else UQ.langsam = 0;
   }
 
@@ -3166,7 +3170,7 @@
       // flach halten: höchstens 1,15 m hoch (gemessen, nur die Höhe wird angepasst)
       { const bx = new THREE.Box3().setFromObject(FA.lambo), hh = bx.max.y - Math.max(0, bx.min.y); if (hh > 1.2 * METER && hh < 1) { LAMBO_HY = 1.15 * METER / hh; FA.lambo.scale.y *= LAMBO_HY; } }
       FA.lamboF = LC_FAHRZEUG.fahrer({ fahrzeug: FA.lambo, effekte: fx, boden: () => 0, kollisionTest: kollisionFahrzeug, scene, physik: { vMax: 1.5, vBoost: 2.3, beschl: 1.0, bremse: 2.0, vRueck: 0.4 } });
-      FA.lamboF.setze(lx, lz, PI / 2); FA.lambo.licht(false);
+      FA.lamboF.setze(lx, lz, PI / 2); FA.lambo.licht(false); ks(FA.lambo, 0.2);
       FA.schild = schildModell("Hüseyins Lambo"); FA.schild.position.set(lx - 0.05, 0, lz + 0.2); FA.schild.scale.setScalar(0.4); scene.add(FA.schild);
     } catch (e) { FA.fehler = true; FA.lambo = null; }
   }
@@ -3199,7 +3203,7 @@
           FA.board = LC_FAHRZEUG.hoverboard({ laenge: BOARD_L }); scene.add(FA.board);
           FA.boardF = LC_FAHRZEUG.fahrer({ fahrzeug: FA.board, effekte: fx, boden: () => 0, kollisionTest: kollisionFahrzeug, scene, physik: { vMax: 0.85, vBoost: 1.3, beschl: 0.9, bremse: 1.6, vRueck: 0.3 } });
         }
-        FA.board.visible = true; FA.boardF.setze(leon.pos.x, leon.pos.y, leon.blick);
+        FA.board.visible = true; FA.boardF.setze(leon.pos.x, leon.pos.y, leon.blick); ks(FA.board, 0.06);
         // Leon steigt aufs Board (die Figur wandert kurz in das Board und kommt beim Absteigen zurück)
         const fig = leon.teile && (leon.teile.fremdObj || leon.teile.fig);
         if (fig) { FA.fig = { fig, parent: fig.parent, pos: fig.position.clone(), rot: fig.rotation.clone(), scale: fig.scale.clone() }; fig.scale.multiplyScalar(FS); FA.board.aufsteigen(fig); }
@@ -3441,7 +3445,7 @@
     camera.position.copy(iPos); camera.up.set(0, 1, 0); camera.lookAt(iBlick);
     camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
     // Ultra: leichte Tiefenschärfe auf Leon während des Flugs (LC_EFFEKTE macht das nur auf Ultra)
-    if (UQ.an && fx && fx.tiefenschaerfe) { try { fx.tiefenschaerfe(0.55 * (1 - w), iPos.distanceTo(tmpV.set(leon.pos.x, 0.4, leon.pos.y)), 6); } catch (e) { } }
+    if (fx && fx.tiefenschaerfe) { try { fx.tiefenschaerfe(0.8 * (1 - w), iPos.distanceTo(tmpV.set(leon.pos.x, LEON_H * 0.6, leon.pos.y)), 20); } catch (e) { } }
   }
   function introEnde() {
     if (!INTRO.aktiv) return;
