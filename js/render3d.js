@@ -3021,7 +3021,7 @@
     if (FA.lamboF && Math.hypot(p.x - FA.lamboF.position.x, p.y - FA.lamboF.position.z) < 0.4) return { art: "lambo", i: 0, j: 0, label: "Einsteigen", icon: "🚗" };
     const ML = window.LC_MONSTER && LC_MONSTER.debug && LC_MONSTER.debug.liste;
     if (ML) for (const m of ML) if (m && typeof m.x === "number" && Math.hypot(m.x + 0.5 - p.x, m.y + 0.5 - p.y) < 1.15) { const z = A.ziel("monster", m.x, m.y, m); if (z) return Object.assign({ art: "monster", i: m.x, j: m.y, m }, z); }
-    let best = null, bd = 0.3;
+    let best = null, bd = 0.42;
     const fi = Math.floor(p.x), fj = Math.floor(p.y);
     for (let i = fi - 1; i <= fi + 1; i++) for (let j = fj - 1; j <= fj + 1; j++) {
       const turm = !!turmRec && i === TURM_F[0] && j === TURM_F[1];
