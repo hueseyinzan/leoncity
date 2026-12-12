@@ -47,6 +47,9 @@
   let ANISO = 1;
   function tex(c, wdh, srgb = true) { const t = new THREE.CanvasTexture(c); if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = ANISO; if (wdh) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
   const FONT = "Fredoka, Nunito, system-ui, sans-serif";
+  // Boden und Natur aus js/umgebung3d.js (falls geladen; sonst der alte Weg). Beim Aufbau ist UQ.an noch aus -> ultraFaehig()
+  const UG = window.LC_UMGEBUNG; let UB = null;
+  const UGD0 = () => { try { return ultraFaehig() ? "ultra" : "hoch"; } catch (e) { return "hoch"; } };
 
   // ---------- Zustand ----------
   let renderer = null, scene = null, camera = null, cv3 = null, cv2 = null, ctx2 = null;
@@ -417,7 +420,7 @@
       k.geo(M.vc, blatt, mx(0.1, 0.52, 0, 1, 1, 1, 1.05 + (i % 2) * 0.35, a, 0, "YXZ"), i % 2 ? "#14b65c" : "#36cf6e");
     }
     for (let i = 0; i < 3; i++) k.geo(M.vc, G.kugelK, mx(0.1 + Math.cos(i * 2.1) * 0.03, 0.5, Math.sin(i * 2.1) * 0.03, 0.022, 0.022, 0.022), "#ffb347");
-    G.palme = k.nurGeo();
+    G.palme = UG ? UG.palmeGeo({ detail: UGD0() }) : k.nurGeo();
     blatt.dispose();
   }
 
@@ -1318,12 +1321,14 @@
     const sg = new THREE.ExtrudeGeometry(s, { depth: 0.7, bevelEnabled: true, bevelThickness: 0.15, bevelSize: 0.25, bevelSegments: 2, curveSegments: 10 });
     const sm = new THREE.Mesh(sg, std({ color: lin("#f6d58a"), roughness: 0.95, envMapIntensity: 0.3 }));
     sm.rotation.x = -PI / 2; sm.position.set(N / 2, -0.88, N / 2); sm.receiveShadow = true; scene.add(sm);
+    if (UG) { UB = UG.boden({ N, span: B_SPAN(), detail: UGD0() }); scene.add(UB.mesh); return; }   // Boden aus js/umgebung3d.js
     bodenCanvas = document.createElement("canvas"); bodenCanvas.width = bodenCanvas.height = 2048;
     bodenTex = tex(bodenCanvas, false);
     const top = new THREE.Mesh(new THREE.PlaneGeometry(B_SPAN(), B_SPAN()), std({ map: bodenTex, roughness: 0.92, envMapIntensity: 0.25, alphaTest: 0.5, transparent: false }));
     top.rotation.x = -PI / 2; top.position.set(N / 2, 0.0, N / 2); top.receiveShadow = true; scene.add(top);
   }
   function bodenMalen(welt) {
+    if (UB) { UB.malen(welt, { plaetze: [[4.5, N + 0.75, 0.62, "#ffd166"], [...BRUNNEN2(), 0.48, "#2fc4bc"]] }); return; }
     const g = bodenCanvas.getContext("2d"), S = 2048, P = S / B_SPAN(), O = 1.6, X = u => (u + O) * P;
     const sp = (i, j) => i >= 0 && j >= 0 && i < N && j < N && welt.strasse(i, j);
     const gs = (i, j) => welt.gesperrt && welt.gesperrt(i, j);
@@ -1400,7 +1405,7 @@
     zaun.castShadow = true; scene.add(zaun);
     const k = new Kit(), rz = rng(31);
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (welt.gesperrt(i, j) && !welt.strasse(i, j)) for (let q = 0; q < 2; q++) if (rz() < 0.6) k.geo(M.vc, G.halb, mx(i + 0.25 + rz() * 0.5, -0.01, j + 0.25 + rz() * 0.5, 0.35 + rz() * 0.2, 0.07 + rz() * 0.06, 0.18 + rz() * 0.1, 0, rz() * 3), q ? "#ffdb8a" : "#ffd27a");
-    duenenInsel = k.bauen(false); scene.add(duenenInsel);
+    duenenInsel = UG ? UG.duenen([{ zellen: UG.duenenZellen(welt, N), h: 0.11 }], { detail: UGD0() }) : k.bauen(false); scene.add(duenenInsel);
   }
 
   function festlandBauen() {
@@ -1652,7 +1657,8 @@
     feld(L[0], L[1], 3.2, 16); feld(Rr[0], Rr[1], 3.2, 16);
     const fl1 = uw(-48, 2), fl2 = uw(48, 2);
     feld(fl1[0], fl1[1], 8, 22); feld(fl2[0], fl2[1], 8, 22);
-    const g = k.bauen(true); scene.add(g);
+    if (UG) scene.add(UG.duenen([{ x: L[0], z: L[1], r: 3.6, h: 0.45, y0: -0.17 }, { x: Rr[0], z: Rr[1], r: 3.6, h: 0.45, y0: -0.17 }, { x: fl1[0], z: fl1[1], r: 8, h: 0.7, y0: -0.03 }, { x: fl2[0], z: fl2[1], r: 8, h: 0.7, y0: -0.03 }], { detail: UGD0() }));
+    else { const g = k.bauen(true); scene.add(g); }
     [L, Rr].forEach(([x, z]) => { const s = new THREE.Mesh(zylG(24), std({ color: lin("#f6d58a"), roughness: 0.95 })); s.position.set(x, -0.4, z); s.scale.set(4.4, 0.5, 4.4); s.receiveShadow = true; scene.add(s); for (let i = 0; i < 5; i++) palmenPos.push([x + Math.cos(i * 1.3) * 3.3, z + Math.sin(i * 1.3) * 3.3, 1.1]); });
   }
   // Brunnen auf dem Platz vorne
@@ -1724,8 +1730,8 @@
     // Extra: Palmenreihe am Strand rund um die Insel (wird bei niedriger Qualität zur Hälfte ausgeblendet)
     palmenExtraAb = palmenPos.length;
     ringPunkte(0.9, 1.25, 0.25).forEach(([x, z], i) => palmenPos.push([x, z, 0.78 + (i % 3) * 0.1]));
-    const pm = new THREE.InstancedMesh(G.palme, M.vc, palmenPos.length);
-    palmenPos.forEach(([x, z, s], i) => pm.setMatrixAt(i, mx(x, 0, z, s, s, s, 0, (x * 3.7 + z * 1.3) % TAU)));
+    const pm = UG ? UG.palmen(palmenPos, { detail: UGD0(), nah: { x: N / 2, z: N / 2, r: N * 0.9 } }) : new THREE.InstancedMesh(G.palme, M.vc, palmenPos.length);
+    if (!UG) palmenPos.forEach(([x, z, s], i) => pm.setMatrixAt(i, mx(x, 0, z, s, s, s, 0, (x * 3.7 + z * 1.3) % TAU)));
     pm.castShadow = true; pm.receiveShadow = true; scene.add(pm);
     palmenIM = pm; palmenK = palmenPos.map(() => 1);
     // Laternen entlang der Straßen auf der Insel
@@ -1792,7 +1798,7 @@
     fk.geo(M.vc, zylG(10), mx(0, 0.045, 0, 0.074, 0.012, 0.074), "#5fcf6f");
     ["#ff7fb0", "#ffd84a", "#ffffff", "#c98bff", "#ff9f6b"].forEach((h, i) => { const a = i / 5 * TAU; fk.geo(M.vc, G.kugelK, mx(Math.cos(a) * 0.042, 0.058, Math.sin(a) * 0.042, 0.022, 0.018, 0.022), h); });
     fk.geo(M.vc, G.kugelK, mx(0, 0.064, 0, 0.026, 0.022, 0.026), "#ff5d8f");
-    const beetG = fk.nurGeo();
+    const beetG = UG ? UG.beetGeo({ detail: UGD0() }) : fk.nurGeo();
     const beete = [];
     ringPunkte(0.58, 1.6, 0.9).forEach(p => beete.push(p));
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
@@ -1804,6 +1810,10 @@
     const fIM = new THREE.InstancedMesh(beetG, M.vc, beete.length);
     beete.forEach(([x, z], i) => fIM.setMatrixAt(i, mx(x, 0, z, 1, 1, 1, 0, (x * 5 + z * 3) % TAU)));
     fIM.castShadow = false; fIM.receiveShadow = true; scene.add(fIM);
+    if (UG) {   // Büsche, Hecken, Strandgras und Blumen aus js/umgebung3d.js
+      const fr = (x, z) => !(Math.abs(x - 4.5) < 0.9 || Math.abs(z - 4.5) < 0.9) && ![[...LAMBO_P(), 0.9], [...FLAGGE_P(), 0.7], [...BRUNNEN2(), 0.75], [4.5, N + 0.75, 1.0]].some(([a, b, r]) => Math.hypot(x - a, z - b) < r);
+      try { scene.add(UG.pflanzen(UG.bepflanzen(welt, { N, detail: UGD0(), frei: fr, belegt: palmenPos.map(([x, z]) => [x, z, 0.1]).concat(beete.map(([x, z]) => [x, z, 0.1])) }), { detail: UGD0() })); } catch (e) { console.warn("LeonCity 3D Pflanzen:", e && e.message); }
+    }
     extraIM.push([fIM, beete.length]);
   }
   // ---------- Stadtmöbel (MAXIMUM): Bordsteine, Ampeln, Bushaltestellen, Strand-Cafés, sitzende und stehende Leute, Fahnen ----------
@@ -2491,6 +2501,7 @@
       renderer.toneMappingExposure = 1.0 + nacht * 0.1;
     }
     mondSprite.position.copy(camera.position).addScaledVector(mondR, 650);
+    if (UG) UG.tageszeit({ nacht, gold });
     meerMat.color.copy(lin("#13b3c9")).lerp(lin("#7a8ee0"), gold * 0.35).lerp(lin("#2a4a9a"), nacht * 0.7);
   }
 
@@ -2555,6 +2566,7 @@
       const pm = new THREE.PMREMGenerator(renderer); const rt = pm.fromScene(envS, 0.02, 0.1, 300); scene.environment = rt.texture; pm.dispose(); envDa = true;
     } catch (e) { envDa = false; }
     meerBauen(); inselBauen(); festlandBauen(); skylineBauen(); brueckenBauen(); marinaBauen(); duenenBauen(); brunnenBauen(); palmenUndLampen(welt); dekoBauen(welt); try { stadtMoebelBauen(welt); } catch (e) { console.warn("LeonCity 3D Stadtmöbel:", e); } verkehrBauen(); effekteBauen();
+    if (UG) { try { scene.add(UG.strand({ N, detail: UGD0(), formen: [{ typ: "rundrechteck", x0: -1.2, z0: -1.2, x1: N + 1.2, z1: N + 1.2, r: 1.1 }, { typ: "kreis", x: -2.8, z: 17.5, r: 4.4 }, { typ: "kreis", x: 17.5, z: -2.8, r: 4.4 }] })); } catch (e) { console.warn("LeonCity 3D Strand:", e && e.message); } }
     stadtGruppe = new THREE.Group(); scene.add(stadtGruppe);
     leonBauen();
     // Konsolen-Look aus js/effekte3d.js: Bloom, Shader-Himmel, animiertes Wasser, Material-Aufwertung, Partikel
@@ -3954,6 +3966,7 @@
     dekoQualitaet();
     try { monsterHinweis(t); } catch (e) { }
     ups.forEach(f => f(dt, t));
+    if (UG) UG.update(dt, t);
     effekteUpdate(t);
     if (UQ.an && frame % 3 === 0) schattenNeu = true;   // Ultra: bewegte Schatten (Leon, Autos, Mama) jedes dritte Bild (20/s)
     if (schattenNeu) { renderer.shadowMap.needsUpdate = true; schattenNeu = false; letzterSchatten = t; }
