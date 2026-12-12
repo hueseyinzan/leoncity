@@ -345,3 +345,88 @@ html.faehrt #lauf-hinweis{display:none!important}
   #aussteigen{right:150px;bottom:40px;height:58px;font-size:19px}
   #board-knopf{top:72px}
 }
+
+/* ================= Musik-Auswahl (♪-Knopf, Musik-Blatt, Liedwechsel-Hinweis) ================= */
+#dock-musik{min-width:70px!important;background:linear-gradient(160deg,#7ff3ff,#16b5b0)!important;color:#fff!important;text-shadow:0 2px 0 rgba(6,59,58,.25)}
+#dock-musik span{text-shadow:none}
+#dock-musik .mu-emo{position:absolute;right:-6px;bottom:-6px;width:26px;height:26px;border-radius:50%;background:#fff;border:2px solid #ffc531;font:normal 14px/22px system-ui,sans-serif;font-style:normal;text-align:center;text-shadow:none;box-shadow:0 2px 0 rgba(6,59,58,.2)}
+#dock-musik .mu-emo:empty{display:none}
+#dock-musik.spielt .mu-emo{animation:muWipp 1.8s ease-in-out infinite}
+#dock-musik.aus{background:#e9fbfa!important;color:#7aa9a6!important;text-shadow:none}
+@keyframes muWipp{0%,100%{transform:rotate(0)}25%{transform:rotate(-7deg)}75%{transform:rotate(7deg)}}
+html.lc3d #dock-musik{min-width:0!important;font-size:20px;border:2px solid #ffc531!important}
+html.lc3d #dock-musik .mu-emo{width:19px;height:19px;right:-6px;bottom:-6px;font-size:11px;line-height:15px;border-width:1.5px}
+/* Querformat: das Dock ist einen Knopf breiter -> Seiten-Icons rücken nach links */
+html.lc3d #seite-r{right:calc(max(10px,env(safe-area-inset-right)) + 169px)}
+html.lc3d #seite-l{right:calc(max(10px,env(safe-area-inset-right)) + 210px)}
+@media (min-height:600px){
+  html.lc3d #seite-r{right:calc(max(10px,env(safe-area-inset-right)) + 197px)}
+  html.lc3d #seite-l{right:calc(max(10px,env(safe-area-inset-right)) + 246px)}
+}
+/* Hochformat/schmal: kein Platz für beide Knöpfe -> 🔊 steckt im Musik-Blatt („Alle Töne aus“) */
+@media (max-width:560px){
+  html.lc3d #dock-ton{display:none!important}
+  html.lc3d #seite-r{right:calc(max(10px,env(safe-area-inset-right)) + 128px)}
+  html.lc3d #seite-l{right:calc(max(10px,env(safe-area-inset-right)) + 169px)}
+}
+@media (max-width:560px) and (min-height:600px){
+  html.lc3d #seite-r{right:calc(max(10px,env(safe-area-inset-right)) + 148px)}
+  html.lc3d #seite-l{right:calc(max(10px,env(safe-area-inset-right)) + 197px)}
+}
+
+/* Das Musik-Blatt */
+#mu-blatt h2{margin-bottom:10px}
+.mu-jetzt{display:flex;align-items:center;gap:12px;background:linear-gradient(135deg,#16b5b0,#0b9f99);color:#fff;border:3px solid #ffc531;border-radius:20px;padding:10px 14px;margin:0 0 12px;box-shadow:0 4px 0 rgba(11,122,118,.25)}
+.mu-jetzt.aus{background:linear-gradient(135deg,#a9cfcc,#7aa9a6)}
+.mu-jetzt.pause{background:linear-gradient(135deg,#ffc06b,#f29a12)}
+.mu-gross{flex:none;font-size:40px;line-height:1}
+.mu-jt{flex:1;min-width:0}
+.mu-jt small{display:block;font:800 12px Nunito,system-ui;text-transform:uppercase;letter-spacing:.06em;color:#ffe58a}
+.mu-jt b{display:block;font:700 25px/1.1 Fredoka,sans-serif;text-shadow:0 2px 0 rgba(6,59,58,.2)}
+.mu-jt span{display:block;font-size:13px;font-weight:700;opacity:.95;line-height:1.25}
+.mu-eq{flex:none;display:inline-flex;align-items:flex-end;gap:3px;height:30px;font-style:normal}
+.mu-eq b{display:block;width:5px;height:100%;border-radius:3px;background:#ffc531;transform-origin:bottom;animation:muEq .9s ease-in-out infinite}
+.mu-eq b:nth-child(2){animation-duration:.7s;animation-delay:-.3s}
+.mu-eq b:nth-child(3){animation-duration:1.05s;animation-delay:-.5s}
+.mu-eq b:nth-child(4){animation-duration:.8s;animation-delay:-.15s}
+@keyframes muEq{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}
+.mu-liste{display:grid;grid-template-columns:1fr;gap:8px}
+.mu-lied{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#fff;border:3px solid transparent;border-radius:18px;padding:7px 10px;box-shadow:0 4px 0 rgba(11,122,118,.2);color:var(--ink)}
+.mu-lied:active{transform:translateY(2px);box-shadow:0 2px 0 rgba(11,122,118,.2)}
+.mu-lied.an{border-color:#ffc531;background:#fffbe6}
+.mu-emoji{flex:none;font-size:30px;line-height:1}
+.mu-text{flex:1;min-width:0}
+.mu-text b{display:block;font:600 17px/1.15 Fredoka,sans-serif}
+.mu-text small{display:block;font-size:12.5px;line-height:1.25;color:#3d6f6c;font-weight:700}
+.mu-laeuft{flex:none;display:flex;align-items:center;gap:5px;background:#16b5b0;color:#fff;font:800 11px Nunito,system-ui;font-style:normal;white-space:nowrap;border-radius:99px;padding:4px 9px}
+.mu-laeuft .mu-eq{height:13px;gap:2px}
+.mu-laeuft .mu-eq b{width:3px;background:#ffe58a}
+.mu-unten{margin-top:10px}
+.mu-modi{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.mu-modus{border:3px solid transparent;border-radius:16px;padding:7px 6px;background:#fff;font:700 17px Fredoka,sans-serif;color:var(--turq2);box-shadow:0 4px 0 rgba(11,122,118,.2)}
+.mu-modus small{display:block;font:700 12px Nunito,system-ui;color:#3d6f6c}
+.mu-modus.an{background:var(--turq);color:#fff;border-color:#ffc531}
+.mu-modus.an small{color:#e9fbfa}
+.mu-laut{display:flex;align-items:center;gap:10px;background:#fff;border-radius:16px;padding:6px 14px;font-size:20px;box-shadow:0 3px 0 rgba(11,122,118,.15)}
+.mu-laut input{flex:1;min-width:0;height:30px;accent-color:#16b5b0}
+.mu-alles{display:block;margin:10px auto 0;border:0;background:none;color:#3d6f6c;font:700 13px Nunito,system-ui;text-decoration:underline}
+html.lc3d .mu-jetzt{padding:6px 12px;margin-bottom:8px}
+html.lc3d .mu-gross{font-size:32px}
+html.lc3d .mu-jt b{font-size:21px}
+html.lc3d .mu-liste{grid-template-columns:1fr 1fr;gap:6px}
+html.lc3d .mu-lied{padding:5px 9px}
+html.lc3d .mu-unten{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:center;margin-top:8px}
+html.lc3d .mu-modi{margin:0}
+html.lc3d .mu-alles{margin-top:6px}
+@media (max-width:560px){
+  html.lc3d .mu-liste,html.lc3d .mu-unten{grid-template-columns:1fr}
+  html.lc3d .mu-modi{margin-bottom:0}
+}
+
+/* Kleiner Hinweis beim Liedwechsel im Mix: oben rechts, weit weg von den Sticks */
+#mu-toast{position:fixed;right:max(12px,env(safe-area-inset-right));top:calc(70px + env(safe-area-inset-top));z-index:31;max-width:70vw;background:var(--turq);color:#fff;border:3px solid #ffc531;border-radius:99px;padding:5px 14px;font:700 15px Fredoka,system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 0 rgba(6,59,58,.2),0 6px 16px rgba(6,59,58,.2);pointer-events:none}
+#mu-toast[hidden]{display:none}
+#mu-toast.rein{animation:muRein .4s cubic-bezier(.2,1.6,.4,1)}
+@keyframes muRein{from{transform:translateY(-12px) scale(.8);opacity:0}}
+html.lc3d #mu-toast{top:calc(52px + env(safe-area-inset-top));font-size:14px;padding:4px 12px;border-width:2px}
+@media (prefers-reduced-motion:reduce){#dock-musik.spielt .mu-emo,.mu-eq b{animation:none}}

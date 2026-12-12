@@ -100,10 +100,10 @@
       "  vec3 c = texture2D(tDiffuse, vUv).rgb;",
       // Nacht hell und türkis statt violett (Blauüberschuss wandert ins Grün, warme Lichter bleiben warm), heller belichtet;
       // goldene Stunde warm gold-pfirsich statt lila (Violett-Anteil wird zu Pfirsich)
-      "  float nN = uNachtG; c *= 1.0 + 0.55*nN;",
-      "  float bu = max(c.b - c.g, 0.0); c.g += bu*0.7*nN; c.r = max(c.r - bu*0.1*nN, 0.0);",
+      "  float nN = uNachtG; c *= 1.0 + 0.32*nN;",
+      "  float bu = max(c.b - c.g, 0.0)*smoothstep(0.0, 0.12, c.b - c.r); c.g += bu*0.5*nN;",
       "  float gW = uGold*(1.0 - nN); float vio = max(min(c.r, c.b) - c.g, 0.0);",
-      "  c.g += vio*0.55*gW; c.b = max(c.b - vio*0.45*gW, 0.0); c *= mix(vec3(1.0), vec3(1.05, 1.0, 0.87), gW);",
+      "  c.g += vio*0.55*gW; c.b = max(c.b - vio*0.45*gW, 0.0); c *= mix(vec3(1.0), vec3(1.07, 1.0, 0.84), gW);",
       "  if (uTone > 0.5) c = lcAces(c);",
       "  c *= uHell;",
       "  c *= vec3(1.0 + uWaerme*0.07, 1.0 + uWaerme*0.015, 1.0 - uWaerme*0.06);",           // warm

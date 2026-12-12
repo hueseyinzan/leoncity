@@ -1507,12 +1507,20 @@
       const deck = new THREE.Mesh(G.ebene, strMat); deck.rotation.x = -PI / 2; deck.rotation.z = horiz ? PI / 2 : 0; deck.position.set(pm[0], 0.135, pm[1]); deck.scale.set(0.62, L, 1); deck.receiveShadow = true; scene.add(deck);
       for (const s of [-0.47, 0.47]) {
         const q = P(mitte, 4.5 + s);
-        k.geo(M.vc, G.box, mx(q[0], 0.2, q[1], horiz ? L : 0.04, 0.12, horiz ? 0.04 : L), "#ffffff");
+        // Geländer: Handlauf mit goldener Kappe, untere Leiste und Pfosten (statt einer vollen Wand); erhöhter Gehweg mit Bordstein
+        k.geo(M.vc, G.box, mx(q[0], 0.252, q[1], horiz ? L : 0.014, 0.012, horiz ? 0.014 : L), "#ffffff");
+        k.geo(M.vc, G.box, mx(q[0], 0.26, q[1], horiz ? L : 0.008, 0.004, horiz ? 0.008 : L), "#ffc531");
+        k.geo(M.vc, G.box, mx(q[0], 0.152, q[1], horiz ? L : 0.03, 0.016, horiz ? 0.03 : L), "#ffffff");
+        for (let d = -L / 2 + 0.06; d < L / 2; d += 0.12) { const r = P(mitte + d, 4.5 + s); k.geo(M.vc, G.box, mx(r[0], 0.2, r[1], 0.006, 0.1, 0.006), "#ffffff"); }
+        const gw = P(mitte, 4.5 + s * 0.81);
+        k.geo(M.vc, G.box, mx(gw[0], 0.138, gw[1], horiz ? L : 0.16, 0.012, horiz ? 0.16 : L), "#fff6e6");
+        const bs = P(mitte, 4.5 + s * 0.655);
+        k.geo(M.vc, G.box, mx(bs[0], 0.139, bs[1], horiz ? L : 0.014, 0.014, horiz ? 0.014 : L), "#ffffff");
         k.geo(M.gold, bogenG, mx(q[0], BY, q[1], BR, BR, BR, 0, horiz ? 0 : PI / 2));
         for (let d = -6.6; d <= 6.6; d += 0.6) { const yy = Math.sqrt(Math.max(0, BR * BR - d * d)) + BY; if (yy < 0.3) continue; const r = P(mitte + d, 4.5 + s); k.geo(M.vc, zylG(4), mx(r[0], 0.13 + (yy - 0.13) / 2, r[1], 0.008, yy - 0.13, 0.008), "#ffffff"); }
       }
       for (let d = -8; d <= 8; d += 2.7) { const r = P(mitte + d, 4.5); k.geo(M.vc, zylG(10), mx(r[0], -0.4, r[1], 0.16, 0.9, 0.16), "#ffffff"); }
-      for (let d = -9; d <= 9; d += 1.8) { lampenPos.push([...P(mitte + d, 4.5 + 0.47), 0.135, horiz ? PI / 2 : PI]); lampenPos.push([...P(mitte + d + 0.9, 4.5 - 0.47), 0.135, horiz ? -PI / 2 : 0]); }
+      for (let d = -9; d <= 9; d += 1.8) { lampenPos.push([...P(mitte + d, 4.5 + 0.44), 0.144, horiz ? PI / 2 : PI]); lampenPos.push([...P(mitte + d + 0.9, 4.5 - 0.44), 0.144, horiz ? -PI / 2 : 0]); }
     };
     bruecke(false); bruecke(true);
     scene.add(k.bauen(true));
@@ -2019,6 +2027,7 @@
     if (tJetzt - dekoQT < 2) return; dekoQT = tJetzt;
     let q = "hoch"; try { if (fx && fx.qualitaet) q = fx.qualitaet(); } catch (e) { }
     if (q === dekoQ) return; dekoQ = q;
+    if (VK.v) { stadtAutosBauen(); VK.v.anzahl(VK.inselN + VK.bruecke); }
     const halb = q === "niedrig", n = (voll, basis) => halb ? basis + Math.ceil((voll - basis) / 3) : voll;   // niedrig: nur ein Drittel der Extras
     extraIM.forEach(([im, voll, basis]) => { im.count = n(voll, basis || 0); });
     if (palmenIM) palmenIM.count = n(palmenPos.length, palmenExtraAb);
@@ -2049,26 +2058,54 @@
     g = k.nurGeo(); autoGeoCache.set(k0, g); return g;
   }
   let verkehrIM = null;
+  // Stadtautos aus js/fahrzeug3d.js (9 Typen, instanziert: 9 x 4 Draw Calls). Plätze 0..7: Autos auf der Insel (aus extras), ab 8: Brücken-Verkehr.
+  const VK = { v: null, detail: "", inselN: 8, bruecke: 18, inselFarbe: [] };
+  const INSEL_ARTEN = ["kompakt", "familie", "taxi", "cabrio", "kompakt", "familie", "taxi", "cabrio"];
+  const BRUECKE_ARTEN = ["kompakt", "taxi", "bus", "familie", "eiswagen", "cabrio", "lieferwagen"];   // 7 Typen gesamt = 28 Draw Calls (Budget Lauf-Modus)
+  function verkehrDetail() { let q = "hoch"; try { if (fx && fx.qualitaet) q = fx.qualitaet(); } catch (e) { } return UQ.an || q === "ultra" ? "ultra" : q === "niedrig" ? "niedrig" : "hoch"; }
+  function stadtAutosBauen() {
+    if (!window.LC_FAHRZEUG || !LC_FAHRZEUG.stadtAutoInstanzen) return false;
+    const d = verkehrDetail(); if (VK.v && VK.detail === d) return true;
+    try {
+      const arten = BRUECKE_ARTEN.filter(x => LC_FAHRZEUG.stadtAutoArten.includes(x)), liste = INSEL_ARTEN.slice();
+      for (let i = 0; i < 36; i++) liste.push(arten[i % arten.length]);
+      const v = LC_FAHRZEUG.stadtAutoInstanzen(liste, { meter: METER, detail: d });
+      if (VK.v) VK.v.dispose();
+      VK.v = v; VK.detail = d; VK.inselFarbe = [];
+      scene.add(v.gruppe);
+      v.nachtMats.forEach(m => { if (!nachtMats.includes(m)) nachtMats.push(m); });
+      v.mats.forEach(m => { if (!alleMats.includes(m)) { m.userData.env = m.envMapIntensity; alleMats.push(m); } });
+      v.gruppe.traverse(o => { if (o.isMesh && o.castShadow) o.castShadow = UQ.an; });
+      v.anzahl(VK.inselN + VK.bruecke);
+      letzteNacht = -1;
+      if (verkehrIM) verkehrIM.visible = false;
+      return true;
+    } catch (e) { console.warn("LeonCity 3D Stadtautos:", e && e.message); VK.v = null; return false; }
+  }
   function verkehrBauen() {
     const farben = ["#ff5d5d", "#ffffff", "#ffd166", "#5fa8d3", "#16b5b0", "#ff9ec4", "#ffffff", "#7be08a"];
     const autos = [], L = -1.1 - BR_Z;
     // 18 Autos auf den Brücken, auf Ultra 36 (die zweite Hälfte fährt versetzt dazwischen)
     for (let i = 0; i < 36; i++) autos.push({ bahn: i % 4, v: 0.7 + (i % 5) * 0.12, o: i < 18 ? i * 1.7 : (i - 18) * 1.7 + 0.85, c: new THREE.Color(farben[(i + (i >= 18 ? 3 : 0)) % farben.length]).convertSRGBToLinear() });
+    // Rückfall ohne fahrzeug3d.js: einfache Kisten-Autos
     const im = new THREE.InstancedMesh(autoGeo("#ffffff"), std({ vertexColors: true, roughness: 0.22, metalness: 0.35, envMapIntensity: 1.1 }), autos.length);   // eigenes Material: instanceColor
     autos.forEach((a, i) => im.setColorAt(i, a.c)); im.instanceColor.needsUpdate = true;
     im.count = 18; verkehrIM = im;
     scene.add(im);
+    stadtAutosBauen();
     const m4 = new THREE.Matrix4();
     ups.push((dt, t) => {
+      const v = VK.v;
       autos.forEach((a, i) => {
-        if (i >= im.count) return;
+        if (i >= VK.bruecke) return;
         const s = ((t * a.v + a.o) % (L + 1.5)) - 0.5, rueck = a.bahn % 2;
         let x, z, r;
         if (a.bahn < 2) { x = 4.5 + (rueck ? 0.17 : -0.17); z = rueck ? -1.2 - L + s : -1.2 - s; r = rueck ? -PI / 2 : PI / 2; }
         else { z = 4.5 + (rueck ? -0.17 : 0.17); x = rueck ? -1.2 - L + s : -1.2 - s; r = rueck ? 0 : PI; }
-        m4.copy(mx(x, 0.14, z, 1, 1, 1, 0, r)); im.setMatrixAt(i, m4);
+        if (v) v.setze(VK.inselN + i, x, 0.136, z, r + PI / 2);   // Front der neuen Autos zeigt nach +z
+        else { m4.copy(mx(x, 0.14, z, 1, 1, 1, 0, r)); im.setMatrixAt(i, m4); }
       });
-      im.instanceMatrix.needsUpdate = true;
+      if (v) v.fertig(); else im.instanceMatrix.needsUpdate = true;
     });
     // Möwen
     const mk = new Kit(); const fl = new THREE.BufferGeometry();
@@ -2108,6 +2145,7 @@
   function inselLeben(extras, dt, t) {
     const autos = extras.autos || [];
     while (autoPool.length < autos.length) { const m = new THREE.Mesh(autoGeo("#ffffff"), M.vcGlanz); m.castShadow = UQ.an; scene.add(m); ks(m, 0.2); autoPool.push({ m, key: "", x: 0, z: 0, r: 0 }); }
+    const vk = VK.v; let vkN = 0;
     autoPool.forEach((p, i) => {
       const a = autos[i];
       if (!a) { p.m.visible = false; return; }
@@ -2119,9 +2157,16 @@
       const raus = Math.max(0, -0.6 - Math.min(a.x, a.y), Math.max(a.x, a.y) - N - 0.6);
       p.m.visible = raus < 0.5; const s = a.lambo ? 0.88 : 1;   // Lambo 4,5 m lang wie die anderen Autos, aber flacher
       p.m.position.set(a.x, 0.005, a.y); p.m.rotation.y = p.r; p.m.scale.setScalar(s * (1 - raus * 2));
+      if (vk && !a.lambo && vkN < VK.inselN) {   // detailliertes Stadtauto (fahrzeug3d.js) statt Kiste; Front nach +z -> yaw + PI/2
+        const n = vkN++, hex = "#" + (a.farbe || "ffffff");
+        if (VK.inselFarbe[n] !== hex) { VK.inselFarbe[n] = hex; vk.farbe(n, hex); }
+        vk.setze(n, a.x, 0, a.y, p.r + PI / 2, p.m.visible ? Math.max(0, 1 - raus * 2) : 0);
+        p.m.visible = false;
+      }
       if (a.lambo) { if (!lamboRing) { lamboRing = new THREE.Mesh(new THREE.CircleGeometry(0.26, 28), new THREE.MeshBasicMaterial({ map: T.leucht, color: lin("#ffc531"), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); lamboRing.rotation.x = -PI / 2; scene.add(lamboRing); } lamboRing.visible = p.m.visible; lamboRing.position.set(a.x, 0.02, a.y); lamboRing.material.opacity = 0.6 + 0.4 * Math.sin(t * 6); }
     });
     if (lamboRing && !autos.some(a => a.lambo)) lamboRing.visible = false;
+    if (vk) { for (let n = vkN; n < VK.inselN; n++) vk.setze(n, 0, -999, 0, 0, 0); vk.fertig(); }
     volkUpdate(dt, t);
     monsterUpdate(dt, t);
     try { familieUpdate(dt, t); } catch (e) { if (!FAM.fehler) { FAM.fehler = true; console.warn("Familie 3D:", e && e.message); } }
@@ -2186,7 +2231,7 @@
   // ---------- Menschen: bummeln, stehen vor Läden, spielen, joggen, bauen, winken Leon zu ----------
   // Nutzt LC_MODELLE.person(opts) (falls vorhanden), sonst eigene einfache Figuren. Höchstens VOLK_MAX Personen.
   // Qualitätsstufe nach Pixeldichte (die sinkt automatisch bei wenig fps): hoch 14, mittel 9, niedrig 5
-  const volkMax = () => UQ.an ? 22 : (PR || 1) >= Math.min(2, DPR) - 0.05 ? 14 : PR >= 1.45 ? 9 : 5;
+  const volkMax = () => UQ.an ? 16 : (PR || 1) >= Math.min(2, DPR) - 0.05 ? 14 : PR >= 1.45 ? 9 : 5;
   const volk = [], volkSlots = new Map();
   const frust = new THREE.Frustum(), frustM = new THREE.Matrix4(), kugelTmp = new THREE.Sphere(new THREE.Vector3(), 0.4);
   let volkPersonOk = null; const volkSicht = [];
@@ -2349,7 +2394,7 @@
     // die nächsten `max` sichtbaren Personen als volle Figur, alle anderen einfach
     volkSicht.sort((a, b) => a.weit - b.weit);
     volkSicht.forEach((e, k) => {
-      const v = e.v, voll = k < max && e.weit < 9 && volkPersonOk !== false;
+      const v = e.v, voll = k < max && e.weit < (freiAktiv() ? 3.6 : 9) && volkPersonOk !== false;   // Lauf-Modus: volle Figuren nur bis ca. 45 m (Draw-Call-Budget)
       if (voll && !v.detail) { v.detail = detailNeu(v.p.typ, v.nr); if (v.detail) v.obj.add(v.detail); }
       const d = voll && v.detail;
       if (v.detail) v.detail.visible = !!d;
@@ -2631,7 +2676,9 @@
     });
     letzteNacht = -1;
     // mehr Verkehr; Häuser bauen sich mit Fassadentiefe und Dachgärten neu (Signatur enthält "u")
-    if (verkehrIM) verkehrIM.count = an ? 36 : 18;
+    VK.bruecke = an ? 36 : 18;
+    if (verkehrIM) verkehrIM.count = VK.bruecke;
+    if (VK.v) { stadtAutosBauen(); VK.v.anzahl(VK.inselN + VK.bruecke); VK.v.gruppe.traverse(o => { if (o.isMesh && /-(lack|deko)$/.test(o.name)) o.castShadow = an; }); }
     return an;
   }
   function ultraWache(fps) {   // aus leistung(): unter 45 fps zwei Messfenster lang -> zurück auf die normale Stufe

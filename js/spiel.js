@@ -665,8 +665,72 @@
     $("#ic-geschenk").onclick = () => S && (S.tag !== heute() ? tagesbonus() : tagesInfo());
     $("#ic-helm").onclick = () => S && helmAktion();
     $("#ic-auftraege").onclick = () => S && auftraegeBlatt();
-    const tonKnopf = () => { const st = window.LC_AUDIO && window.LC_AUDIO.istStumm && window.LC_AUDIO.istStumm(); $("#dock-ton").textContent = st ? "🔇" : "🔊"; };
+    const tonKnopf = () => { const st = window.LC_AUDIO && window.LC_AUDIO.istStumm && window.LC_AUDIO.istStumm(); $("#dock-ton").textContent = st ? "🔇" : "🔊"; musikKnopf(); };
     $("#dock-ton").onclick = () => { if (!window.LC_AUDIO) return; const st = !window.LC_AUDIO.istStumm(); window.LC_AUDIO.stumm(st); if (!st) A.call("musik", true); tonKnopf(); };
+
+    // ---------- Musik-Auswahl (♪-Knopf, Blatt, kleiner Hinweis beim Liedwechsel) ----------
+    const LA = () => window.LC_AUDIO && window.LC_AUDIO.musikStatus ? window.LC_AUDIO : null;
+    const muStatus = () => { try { return LA() ? LA().musikStatus() : null; } catch (e) { return null; } };
+    const muEq = `<i class="mu-eq" aria-hidden="true"><b></b><b></b><b></b><b></b></i>`;
+    function musikKnopf() {
+      const k = $("#dock-musik"), s = muStatus(); if (!k || !s) return;
+      k.classList.toggle("spielt", s.spielt); k.classList.toggle("aus", s.modus === "aus");
+      const emo = k.querySelector(".mu-emo"); if (emo) emo.textContent = s.modus === "aus" ? "🔕" : s.song.emoji;
+      k.setAttribute("aria-label", "Musik auswählen – " + (s.modus === "aus" ? "Musik ist aus" : "läuft: " + s.song.name));
+      k.title = s.modus === "aus" ? "Musik ist aus" : "♪ " + s.song.name;
+    }
+    function muJetzt(s) {
+      if (s.modus === "aus") return `<div class="mu-jetzt aus"><span class="mu-gross">🔕</span><div class="mu-jt"><small>Musik</small><b>ist aus</b><span>Die Geräusche bleiben an.</span></div></div>`;
+      if (s.pause) return `<div class="mu-jetzt pause"><span class="mu-gross">😌</span><div class="mu-jt"><small>Kurze Verschnaufpause …</small><b>gleich: ${s.song.emoji} ${s.song.name}</b><span>Danach geht die Musik von allein weiter.</span></div></div>`;
+      const zeile = s.stumm ? "Alle Töne sind gerade aus" : !s.bereit ? "Tipp irgendwo hin, dann geht's los" : s.modus === "mix" ? "🔀 Mix: alle Lieder nacheinander" : s.song.info;
+      return `<div class="mu-jetzt${s.spielt ? " spielt" : ""}"><span class="mu-gross">${s.song.emoji}</span><div class="mu-jt"><small>${s.spielt ? "♪ Läuft gerade" : "Ausgewählt"}</small><b>${s.song.name}</b><span>${zeile}</span></div>${s.spielt ? muEq : ""}</div>`;
+    }
+    function musikInhalt() {
+      const s = muStatus(); if (!s) return `<h2>♪ Musik</h2><p>Musik geht auf diesem Gerät leider nicht.</p>`;
+      const lieder = LA().lieder();
+      return `<div id="mu-blatt"><h2>♪ Musik</h2>${muJetzt(s)}
+        <div class="mu-liste">${lieder.map(l => { const an = s.modus !== "aus" && l.id === s.song.id;
+          return `<button class="mu-lied${an ? " an" : ""}" data-lied="${l.id}"><span class="mu-emoji">${l.emoji}</span><span class="mu-text"><b>${l.name}</b><small>${l.info}</small></span>${an ? `<em class="mu-laeuft">${s.spielt ? muEq : ""}${s.pause ? "gleich" : s.spielt ? "läuft gerade" : "gewählt"}</em>` : ""}</button>`; }).join("")}</div>
+        <div class="mu-unten"><div class="mu-modi"><button class="mu-modus${s.modus === "mix" ? " an" : ""}" data-modus="mix">🔀 Mix<small>alle Lieder nacheinander</small></button><button class="mu-modus${s.modus === "aus" ? " an" : ""}" data-modus="aus">🔕 Aus<small>nur Geräusche</small></button></div>
+        <label class="mu-laut"><span aria-hidden="true">🔈</span><input type="range" id="mu-vol" min="0" max="100" step="5" value="${Math.round(s.lautstaerke / 0.5 * 100)}" aria-label="Musik-Lautstärke"><span aria-hidden="true">🔊</span></label></div>
+        <button class="mu-alles" id="mu-alles">${s.stumm ? "🔊 Alle Töne wieder an" : "🔇 Alle Töne aus (auch Geräusche)"}</button></div>`;
+    }
+    function musikBinden() {
+      document.querySelectorAll("#mu-blatt .mu-lied").forEach(b => b.onclick = () => { musikWahl("song", b.dataset.lied); });
+      document.querySelectorAll("#mu-blatt .mu-modus").forEach(b => b.onclick = () => { musikWahl(b.dataset.modus); });
+      const v = $("#mu-vol"); if (v) v.oninput = () => { if (LA()) LA().musikLautstaerke(v.value / 100 * 0.5); };
+      const a = $("#mu-alles"); if (a) a.onclick = () => { $("#dock-ton").onclick(); musikNeu(); };
+    }
+    function musikWahl(m, id) {
+      if (!LA()) return;
+      A.sfx("tap"); A.call("init");
+      if (m !== "aus" && LA().istStumm()) { LA().stumm(false); tonKnopf(); }
+      LA().musikWahl(m, id); A.call("musik", true);
+      musikNeu();
+    }
+    let muSchluessel = "";
+    function musikNeu() {
+      musikKnopf();
+      const box = $("#mu-blatt"); if (!box || $("#blatt").hidden) return;
+      const s = muStatus(), key = JSON.stringify(s); if (key === muSchluessel) return; muSchluessel = key;
+      const scroll = $(".blatt-box").scrollTop;
+      $("#blatt-inhalt").innerHTML = musikInhalt(); musikBinden(); $(".blatt-box").scrollTop = scroll;
+    }
+    function musikBlatt() { blatt(musikInhalt()); muSchluessel = JSON.stringify(muStatus()); musikBinden(); }
+    let muToastTimer;
+    function musikToast(txt) {
+      let el = $("#mu-toast");
+      if (!el) { el = document.createElement("div"); el.id = "mu-toast"; el.setAttribute("role", "status"); document.body.appendChild(el); }
+      el.textContent = txt; el.hidden = false; el.classList.remove("rein"); void el.offsetWidth; el.classList.add("rein");
+      clearTimeout(muToastTimer); muToastTimer = setTimeout(() => { el.hidden = true; }, 3200);
+    }
+    addEventListener("lc-musik", e => {
+      const d = e.detail || {};
+      if (d.art === "song" && d.grund === "mix" && d.song && S) musikToast(`♪ Jetzt: ${d.song.emoji} ${d.song.name}`);
+      musikNeu();
+    });
+    setInterval(musikNeu, 1200);
+    if ($("#dock-musik")) $("#dock-musik").onclick = () => { if (!S) return; A.call("init"); musikBlatt(); };
     tonKnopf();
     let audioAn = false;
     document.addEventListener("pointerdown", () => { if (audioAn) return; audioAn = true; A.call("init"); if (!(window.LC_AUDIO && window.LC_AUDIO.istStumm && window.LC_AUDIO.istStumm())) A.call("musik", true); }, { capture: true });
