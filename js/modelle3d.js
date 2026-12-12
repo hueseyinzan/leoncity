@@ -469,6 +469,20 @@
   // ----------------------------------------------------------------------
   // Der Baukasten: baut eine Figur aus der Beschreibung c und liefert Gruppe + Gelenke + Posen
   // ----------------------------------------------------------------------
+  // Weicher Übergang zwischen zwei Bewegungen: merkt sich die letzte Haltung und blendet sie kurz aus
+  function blender(objs) {
+    const alt = objs.map(o => ({ r: o.rotation.clone(), p: o.position.clone(), s: o.scale.clone() }));
+    let k = 1, d = 0.2;
+    return {
+      merke(dauer) { objs.forEach((o, i) => { alt[i].r.copy(o.rotation); alt[i].p.copy(o.position); alt[i].s.copy(o.scale); }); k = 0; d = dauer || 0.2; },
+      anwenden(dt) {
+        if (k >= 1) return;
+        k = Math.min(1, k + Math.max(0, dt) / d); const e = 1 - glatt(k); if (e <= 0) return;
+        objs.forEach((o, i) => { const a = alt[i], r = o.rotation; r.set(r.x + (a.r.x - r.x) * e, r.y + (a.r.y - r.y) * e, r.z + (a.r.z - r.z) * e); o.position.lerp(a.p, e); o.scale.lerp(a.s, e); });
+      }
+    };
+  }
+
   function figur(THREE, W, c, rnd) {
     const { std, mesh, merk } = W;
     const D = Object.assign({ KR: 0.29, OB: 0.25, UB: 0.25, FH: 0.1, RH: 0.44, BR: 0.205, TZ: 0.72, OA: 0.21, UA: 0.19, beinR: 0.078, armR: 0.06, handGr: 1 }, c.masse || {});
@@ -838,6 +852,16 @@
       jubeln(t) {
         ruhe();
         const per = 0.7, ph = (t % per) / per;
+        if (Math.floor(t / per) % 3 === 2) {
+          // „Yes!“: rechte Faust pumpt zweimal, leichtes Wippen in den Knien
+          const b = Math.abs(Math.sin(ph * TAU)), w = Math.sin(ph * TAU * 2);
+          G.koerper.position.y = -b * 0.05; G.beinL.rotation.x = G.beinR.rotation.x = -b * 0.25; G.knieL.rotation.x = G.knieR.rotation.x = 0.1 + b * 0.5; G.fussL.rotation.x = G.fussR.rotation.x = -b * 0.25;
+          G.schulterR.rotation.z = mix(-2.75, -1.35, b); G.schulterR.rotation.x = -0.2; G.ellbogenR.rotation.z = mix(-0.1, -1.6, b);
+          G.schulterL.rotation.z = 0.45; G.schulterL.rotation.x = 0.2; G.ellbogenL.rotation.x = -1.1 - b * 0.3;
+          G.rumpf.rotation.x = b * 0.1; G.rumpf.rotation.y = -0.15 + w * 0.05; G.huefte.rotation.z = w * 0.04;
+          G.kopf.rotation.x = -0.25 + b * 0.12; G.kopf.rotation.z = 0.08;
+          return;
+        }
         if (ph < 0.64) {
           const f = ph / 0.64, hb = Math.sin(f * Math.PI);
           G.koerper.position.y = hb * 0.26;
@@ -852,7 +876,7 @@
           G.rumpf.rotation.x = k * 0.22; G.rumpf.scale.y = 1 - k * 0.04;
           G.schulterL.rotation.z = 2.3; G.schulterR.rotation.z = -2.3; G.ellbogenL.rotation.x = G.ellbogenR.rotation.x = -0.5;
         }
-        G.kopf.rotation.x = -0.2; G.kopf.rotation.z = Math.sin(t * 4) * 0.08;
+        G.kopf.rotation.x = -0.2; G.kopf.rotation.z = Math.sin(t * 4) * 0.08; G.rumpf.rotation.y = Math.sin(t * 4.5) * 0.12;
       },
       zaubern(t) {
         // 0–0.3 ausholen (Drehung, Arm nach hinten), 0.3–0.45 Ausfallschritt + Arm nach vorn stoßen, danach halten und pulsieren
@@ -881,8 +905,11 @@
           G.beinL.rotation.x = -1.0; G.knieL.rotation.x = 1.5; G.beinR.rotation.x = 0.15 + hb * 0.2; G.knieR.rotation.x = 0.9;
           G.schulterR.rotation.z = -2.85; G.ellbogenR.rotation.z = -0.2; G.schulterL.rotation.x = -0.6; G.schulterL.rotation.z = 0.8; G.ellbogenL.rotation.x = -1.4;
           G.rumpf.rotation.x = -0.1; G.kopf.rotation.x = -0.15;
+          const st = 1 - glatt(flug / 0.35);   // kurz nach dem Absprung lang gestreckt
+          G.koerper.scale.x *= 1 - 0.03 * st; G.koerper.scale.z *= 1 - 0.03 * st; G.koerper.scale.y *= 1 + 0.06 * st;
         } else {
           G.koerper.position.y = -hock * 0.16;
+          G.koerper.scale.x *= 1 + 0.035 * hock; G.koerper.scale.z *= 1 + 0.035 * hock; G.koerper.scale.y *= 1 - 0.06 * hock;
           G.beinL.rotation.x = G.beinR.rotation.x = -hock * 0.6; G.knieL.rotation.x = G.knieR.rotation.x = hock * 1.2; G.fussL.rotation.x = G.fussR.rotation.x = -hock * 0.55;
           G.rumpf.rotation.x = hock * 0.35; G.schulterL.rotation.x = G.schulterR.rotation.x = hock * 0.8;
         }
@@ -923,7 +950,76 @@
     }
     const ALIAS = { gehen: c.rennt ? "rennen" : "laufen" };
     root.anim = { name: "stehen", t: 0, tempo: 1 };
-    root.spiele = (name, o) => { name = ALIAS[name] || name; if (!P[name]) name = "stehen"; if (root.anim.name !== name || (o && o.neu)) root.anim = { name, t: (o && o.ab) || 0, tempo: (o && o.tempo) || 1 }; return root; };
+    // ---------- Lebendigkeit (läuft automatisch in update): Überblenden, Landung, Kurvenneigung, Ruhe-Aktionen ----------
+    const UEB = blender(Object.values(G));
+    let landT = -1, ruheAn = c.ruheAktionen !== false, handyObj = null, gierAlt = null, neigung = 0, neigungAn = 0;
+    const RUHE_P = 7 + Math.random() * 3, RUHE_S = Math.floor(Math.random() * 97);
+    const RUHE_L = c.ruheListe || (c.tueten ? ["umschauen", "fuss"] : ["umschauen", "fuss", "winken", "strecken"]);
+    root.spiele = (name, o) => {
+      name = ALIAS[name] || name; if (!P[name]) name = "stehen";
+      if (root.anim.name !== name || (o && o.neu)) {
+        const von = root.anim;
+        if (!(o && o.hart)) UEB.merke(name === "springen" ? 0.08 : von.name === "springen" ? 0.1 : 0.2);
+        if (von.name === "springen" && name !== "springen" && von.t > 0.25) landT = 0;
+        root.anim = { name, t: (o && o.ab) || 0, tempo: (o && o.tempo) || 1 };
+      }
+      return root;
+    };
+    root.ruheAktionen = an => { ruheAn = !!an; return root; };
+    root.ruhePlan = () => ({ takt: RUHE_P, start: 3.5, liste: RUHE_L.map((x, n) => RUHE_L[(n * 7 + RUHE_S) % RUHE_L.length]) });
+    function ruheAktion(t) {
+      // nach ein paar Sekunden Stehen: ab und zu umschauen, strecken, mit dem Fuß tippen, winken oder aufs Handy schauen
+      if (t < 3.5 || !RUHE_L.length) return;
+      const ts = t - 3.5, n = Math.floor(ts / RUHE_P), u = ts - n * RUHE_P;
+      let art = RUHE_L[(n * 7 + RUHE_S) % RUHE_L.length];
+      if (art === "handy" && !handyObj) art = "umschauen";
+      const dauer = art === "handy" ? 3.2 : art === "fuss" ? 1.8 : art === "winken" ? 2.0 : 2.4;
+      if (u > dauer) return;
+      const e = glatt(u / 0.4) * (1 - glatt((u - dauer + 0.4) / 0.4));
+      if (art === "umschauen") {
+        const w = Math.sin(u / dauer * TAU);
+        G.kopf.rotation.y += w * 0.7 * e; G.rumpf.rotation.y += w * 0.14 * e; G.kopf.rotation.x -= 0.06 * e;
+      } else if (art === "strecken") {
+        G.schulterL.rotation.z = mix(G.schulterL.rotation.z, 2.75, e); G.schulterR.rotation.z = mix(G.schulterR.rotation.z, -2.75, e);
+        G.schulterL.rotation.x *= 1 - e; G.schulterR.rotation.x *= 1 - e;
+        G.ellbogenL.rotation.x *= 1 - e; G.ellbogenR.rotation.x *= 1 - e; G.ellbogenR.rotation.z *= 1 - e; G.handR.rotation.z *= 1 - e;
+        G.rumpf.rotation.x -= 0.1 * e; G.rumpf.rotation.z *= 1 - e; G.kopf.rotation.x -= 0.2 * e; G.koerper.position.y += 0.025 * e;
+        G.fussL.rotation.x -= 0.2 * e; G.fussR.rotation.x -= 0.2 * e;
+      } else if (art === "fuss") {
+        G.fussR.rotation.x += -0.32 * Math.max(0, Math.sin(u * 11)) * e; G.kopf.rotation.z += Math.sin(u * 5.5) * 0.05 * e;
+      } else if (art === "winken") {
+        const sw = Math.sin(u * 10);
+        G.schulterR.rotation.z = mix(G.schulterR.rotation.z, -2.5, e); G.schulterR.rotation.x *= 1 - e;
+        G.ellbogenR.rotation.x *= 1 - e; G.ellbogenR.rotation.z = mix(G.ellbogenR.rotation.z, -0.35 + sw * 0.5, e); G.handR.rotation.z *= 1 - e;
+        G.kopf.rotation.z = mix(G.kopf.rotation.z, -0.12, e);
+      } else if (art === "handy") {
+        G.schulterR.rotation.z = mix(G.schulterR.rotation.z, -0.05, e); G.schulterR.rotation.x = mix(G.schulterR.rotation.x, -0.5, e);
+        G.ellbogenR.rotation.z *= 1 - e; G.ellbogenR.rotation.x = mix(G.ellbogenR.rotation.x, -1.75, e); G.handR.rotation.z *= 1 - e; G.handR.rotation.x = mix(0, 0.35, e);
+        G.kopf.rotation.x += 0.32 * e; G.kopf.rotation.y *= 1 - e * 0.85; G.rumpf.rotation.x += 0.04 * e;
+        if (handyObj) handyObj.visible = e > 0.3;
+      }
+    }
+    function landung(dt) {
+      landT += dt; if (landT >= 0.28) { landT = -1; return; }
+      const k = Math.sin(landT / 0.28 * Math.PI);
+      G.koerper.position.y -= k * 0.06; G.koerper.scale.y *= 1 - 0.06 * k; G.koerper.scale.x *= 1 + 0.035 * k; G.koerper.scale.z *= 1 + 0.035 * k;
+      G.beinL.rotation.x -= k * 0.3; G.beinR.rotation.x -= k * 0.3; G.knieL.rotation.x += k * 0.6; G.knieR.rotation.x += k * 0.6; G.fussL.rotation.x -= k * 0.3; G.fussR.rotation.x -= k * 0.3;
+      G.rumpf.rotation.x += k * 0.12; G.schulterL.rotation.z += k * 0.3; G.schulterR.rotation.z -= k * 0.3;
+    }
+    function kurve(dt, name) {
+      // beim Laufen in die Kurve legen (aus der Drehgeschwindigkeit der Figur)
+      const gier = root.rotation.y;
+      let soll = 0;
+      if (gierAlt !== null && dt > 0) {
+        let d = gier - gierAlt; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU;
+        const f = name === "rennen" ? 1 : name === "laufen" ? 0.55 : 0;
+        soll = klemme(-(d / dt) * 0.07, -0.2, 0.2) * f;
+      }
+      gierAlt = gier;
+      if (dt > 0) neigung += (soll - neigung) * Math.min(1, dt * 7);
+      const neu = Math.abs(neigung) < 1e-4 ? 0 : neigung;
+      if (neu !== neigungAn) { root.rotation.z += neu - neigungAn; neigungAn = neu; }
+    }
     root.gesicht = a => { ausdruck = a || "froh"; return root; };
     root.blick = b => { blick = klemme(b || 0, -1, 1); return root; };
     root.handR = AR.hand; root.handL = AL.hand; root.kopfPunkt = schaedel; root.gelenke = G;
@@ -934,6 +1030,11 @@
       if (zustand) root.spiele(zustand);
       const a = root.anim; a.t += dt * a.tempo;
       P[a.name](a.t);
+      if (handyObj) handyObj.visible = false;
+      if (a.name === "stehen" && ruheAn) ruheAktion(a.t);
+      UEB.anwenden(dt);
+      if (landT >= 0) landung(dt);
+      kurve(dt, a.name);
       blinzT -= dt; if (blinzT <= 0) { zuK = 0.13; blinzT = 2 + Math.random() * 3; }
       if (zuK > 0) zuK -= dt;
       if (c.autoGesicht) {
@@ -944,7 +1045,7 @@
       maleGesicht();
     }
     Object.keys(P).forEach(n => { root[n] = t => { P[n](t); return root; }; });
-    return { root, G, P, update, maleGesicht, zub, straehnen, schaedel, AL, AR, D, mat, geo, kap, ku, zy, helmBauen, frisur };
+    return { root, G, P, update, maleGesicht, zub, straehnen, schaedel, AL, AR, D, mat, geo, kap, ku, zy, helmBauen, frisur, setzeHandy: o => { handyObj = o; } };
   }
 
   // ----------------------------------------------------------------------
@@ -965,7 +1066,7 @@
     if (vD) Object.assign(gesicht, { augGr: 0.86, augFlach: 0.78, irisGr: 1.18, augY: 8, augAbst: 2, lidDick: 2.15, wimpernDicht: false, augForm: "mandel",
       braueNah: 20, braueFlach: true, braueInnen: 12, braueDicke: 1.7, lachAuge: 0.86, mundBreite: 0.8, unterlippe: true, schatten: true, backen: 0.16 });
     const F = figur(THREE, W, {
-      haut: LEON_HAUT, gesichtGross: true, handHuefte: true,
+      haut: LEON_HAUT, gesichtGross: true, handHuefte: true, ruheListe: ["umschauen", "handy", "strecken", "fuss"],
       kopfForm: VAR === "D" ? { wange: 0.045, wangeY: -0.12, kinn: 0, unten: 0.2 } : { wange: vB ? 0.1 : 0.075, kinn: -0.045 },
       kopfSkala: VAR === "D" ? [1.0, 1.12, 0.96] : [vB ? 1.05 : 1.03, 1.0, 0.97], bauch: 0.09,
       ohrenAb: vB ? 1.2 : 0.75, ohrGr: vB ? 1.2 : 1, nase: VAR === "D" ? [0.118, 0.088, 0.058, 0.958] : vB ? [0.13, 0.082, 0.075, 0.985] : undefined, naseRuecken: VAR === "D",
@@ -984,8 +1085,13 @@
     const tablet = new THREE.Group(); tablet.position.set(0, -0.04, 0.05); tablet.rotation.set(-1.2, 0, 0); F.AL.hand.add(tablet);
     tablet.add(W.mesh(W.merk(new THREE.BoxGeometry(0.2, 0.014, 0.15)), W.std("#2a3150", { roughness: 0.35, metalness: 0.4 })));
     const bildschirm = W.mesh(W.merk(new THREE.PlaneGeometry(0.18, 0.13)), W.merk(new THREE.MeshBasicMaterial({ color: W.farbe("#5ff0ff") })), 0, 0.0085, 0); bildschirm.rotation.x = -Math.PI / 2; tablet.add(bildschirm);
+    // kleines Handy für die Ruhe-Aktion „aufs Handy schauen“ (nur sichtbar, solange er draufschaut)
+    const handy = new THREE.Group(); handy.position.set(0, -0.07, 0.03); handy.rotation.set(-1.1, 0, 0); handy.visible = false; F.AR.hand.add(handy);
+    handy.add(W.mesh(W.merk(new THREE.BoxGeometry(0.075, 0.14, 0.012)), W.std("#4fe0d8", { roughness: 0.4 })));
+    const handyBild = W.mesh(W.merk(new THREE.PlaneGeometry(0.062, 0.118)), W.merk(new THREE.MeshBasicMaterial({ color: W.farbe("#e9fbff") })), 0, 0, 0.0065); handy.add(handyBild);
+    F.setzeHandy(handy);
     root.helm = an => { helmG.visible = !!an; if (F.straehnen) F.straehnen.visible = !an; return root; };
-    root.tablet = an => { tablet.visible = !!an; return root; };
+    root.tablet = an => { tablet.visible = !!an; F.setzeHandy(an ? null : handy); if (an) handy.visible = false; return root; };
     root.update = (dt, zustand) => { F.update(dt, zustand); if (tablet.visible) bildschirm.material.color.setScalar(0.75 + 0.25 * Math.sin(root.anim.t * 6)); };
     root.dispose = () => W.entsorgen(root);
     root.helm(!!opts.helm); root.tablet(!!opts.tablet);
@@ -1274,6 +1380,7 @@
       augen.forEach(o => { o.lid.visible = verz && o.s < 0 && ausdruck !== "kichern"; o.braue.visible = verz && o.s > 0; });
     }
     const basis = { sprung: sprung.position.clone(), koerper: koerper.position.clone() };
+    const M_S = Math.random() * 5;
     function ruhe() {
       sprung.position.copy(basis.sprung); sprung.rotation.set(0, 0, 0);
       koerper.position.copy(basis.koerper); koerper.rotation.set(0, 0, 0); koerper.scale.set(1, 1, 1);
@@ -1302,7 +1409,18 @@
 
     // ---------- Bewegungen ----------
     const P = {
-      sitzen(t) { ruhe(); wob(t, 3.2, 0.025); handL.rotation.z = Math.sin(t * 4) * 0.15; handR.rotation.z = -Math.sin(t * 4 + 1) * 0.15; },
+      sitzen(t) {
+        // atmen, leicht wippen, umschauen – und ab und zu fröhlich winken
+        ruhe(); wob(t, 3.2, 0.025);
+        sprung.position.y += Math.abs(Math.sin(t * 2.2)) * 0.022;
+        koerper.rotation.y = Math.sin(t * 0.45 + M_S) * 0.18; koerper.rotation.z = Math.sin(t * 0.9 + M_S) * 0.035;
+        handL.rotation.z = Math.sin(t * 4) * 0.15; handR.rotation.z = -Math.sin(t * 4 + 1) * 0.15;
+        const u = (t + M_S * 3) % 8.5;
+        if (u > 4 && u < 6.2) {
+          const e = glatt((u - 4) / 0.3) * (1 - glatt((u - 5.9) / 0.3));
+          handR.rotation.z = mix(handR.rotation.z, 2.0 + Math.sin(u * 14) * 0.35, e); koerper.rotation.z -= 0.08 * e; sprung.position.y += Math.abs(Math.sin(u * 7)) * 0.03 * e;
+        }
+      },
       auftauchen(t) {
         // ca. 1.6 s: aus dem Sand buddeln, mit Sand-Spritzern
         ruhe();
@@ -1363,10 +1481,14 @@
     };
 
     let entzT = -1;
+    const MUEB = blender([sprung, koerper, handL, handR]);
     root.anim = { name: opts.verzaubert === false ? "sitzen" : "sitzen", t: 0, tempo: 1 };
     root.spiele = (name, o) => {
       if (!P[name]) name = "sitzen";
-      if (root.anim.name !== name || (o && o.neu)) root.anim = { name, t: (o && o.ab) || 0, tempo: (o && o.tempo) || 1 };
+      if (root.anim.name !== name || (o && o.neu)) {
+        if (name !== "auftauchen" && !(o && o.hart)) MUEB.merke(0.18);
+        root.anim = { name, t: (o && o.ab) || 0, tempo: (o && o.tempo) || 1 };
+      }
       if (name === "entzaubern") entzT = 0;
       if (name === "kichern") root.gesicht("kichern"); else if (name === "getroffen") root.gesicht("oh");
       return root;
@@ -1382,6 +1504,7 @@
       T += dt;
       const a = root.anim; a.t += dt * a.tempo;
       P[a.name](a.t);
+      MUEB.anwenden(dt);
       // bei Bewegung rieselt feiner Sand vom Körper
       if (a.name !== "sitzen" && root.visible && Math.random() < dt * 9) {
         const w = Math.random() * TAU, h = 0.2 + Math.random() * 0.5;
