@@ -189,6 +189,8 @@
     hud(); dirty = true;
   }
   function stufenFenster(st, neu, land) {
+    // Während einer Rechenaufgabe warten: sonst schließt das Bauen danach das Stufen-Fenster gleich wieder
+    if (!$("#mathe").hidden) { setTimeout(() => stufenFenster(st, neu, land), 700); return; }
     blatt(`<div class="feier"><div class="feier-stern">⭐</div><h2>Stufe ${st}!</h2>
       ${neu.length ? `<p>Neu freigeschaltet:</p><div class="neu-liste">${neu.map(n => `<span>${n}</span>`).join("")}</div>` : ""}
       ${land ? `<p class="ok">🏝️ Neues Bauland! Deine Insel ist größer geworden.</p>` : ""}
@@ -298,6 +300,7 @@
     };
   }
   function stufenRad() {
+    if (!$("#mathe").hidden) { setTimeout(stufenRad, 700); return; }   // erst nach der Rechenaufgabe, sonst schließt sie das Fenster gleich wieder
     const st = S.gold.rad.stufe, s = D.riesenrad.stufen[st - 1], ende = st >= D.riesenrad.stufen.length;
     const neuGeb = D.gebaeude.filter(g => aufGold(g) && g.abRad === st).map(g => g.icon + " " + g.name);
     const land = st === 2 || st === 4;
@@ -721,10 +724,13 @@
     requestAnimationFrame(schleife);
   }
   function stufenTurm() {
+    if (!$("#mathe").hidden) { setTimeout(stufenTurm, 700); return; }   // erst nach der Rechenaufgabe, sonst schließt sie das Fenster gleich wieder
     const st = S.turm.stufe, s = D.turm.stufen[st - 1], ende = st >= D.turm.stufen.length;
     const zeigeBlatt = () => {
       blatt(`<div class="feier${ende ? " gross-feier" : ""}"><div class="feier-stern">${ende ? "🏆" : "🗼"}</div><h2>${ende ? "Der Mega-Turm ist fertig!" : `Etage ${st} fertig!`}</h2><p><b>${s.titel}</b></p><p>Dein Mega-Turm ist jetzt ${st * 85} Meter hoch!</p>${ende ? `<p>Du bist ein echter Super-Bürgermeister! Und das Beste: Es geht weiter …</p>` : ""}<button class="knopf gold" id="weiter-ok">${ende ? "Was kommt jetzt? ✨" : "Weiter bauen!"}</button></div>`);
-      $("#weiter-ok").onclick = () => { zu(); if (ende) setTimeout(kapitel2Feier, 500); };
+      $("#weiter-ok").onclick = () => zu();
+      // Kapitel 2 kommt sicher – auch wenn das Fenster anders zugeht (kapitel2Feier wartet, bis nichts mehr offen ist)
+      if (ende) setTimeout(kapitel2Feier, 1000);
       if (ende) for (let i = 0; i < 3; i++) setTimeout(konfetti, 400 + i * 800);
     };
     if (window.LC_TURM3D) window.LC_TURM3D.zeige(st, s.titel).then(zeigeBlatt, zeigeBlatt); else zeigeBlatt();

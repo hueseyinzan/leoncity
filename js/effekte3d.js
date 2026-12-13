@@ -923,8 +923,9 @@
     // ---------- Material-Aufwertung ----------
     const klonCache = new Map();          // Original-Material.uuid + Art -> Klon
     const paare = [];                     // [orig, klon, art] zum Abgleich pro Bild
+    const paarVon = new WeakMap();        // Klon -> Paar (nicht in userData: three.js kopiert userData per JSON)
     const aufgewertet = new Set();
-    let autoScan = 0, autoRoot = null, autoOpts = null;
+    let autoScan = 0, autoRoot = null, autoOpts = null, aufrTakt = 0;
     const hsl = {};
     function artVon(m, obj) {
       if (obj.userData.lcArt) return obj.userData.lcArt;
@@ -966,9 +967,37 @@
       c.onBeforeCompile = function (sh, r) { if (hatAlt) altCompile.call(m, sh, r); injizieren(sh, art, fenster); };
       c.customProgramCacheKey = () => altKey + "|lcfx2" + art + (fenster ? "F" : "");
       const envF = art === "glas" ? 1.5 : art === "gold" ? 1.35 : 1;
-      paare.push({ m, c, art, envF });
+      const paar = { m, c, art, envF, key };
+      paarVon.set(c, paar);
+      paare.push(paar);
       klonCache.set(key, c);
       return c;
+    }
+    // Aufräumen: entfernte Objekte (z. B. alte Insel nach einer Reise) und ihre Material-Klone loslassen,
+    // sonst halten Set/Liste sie samt Geometrie-Puffern für immer fest (Speicher wächst mit jeder Reise).
+    function istInSzene(o) { while (o.parent) o = o.parent; return o === scene; }
+    function aufgewertetAufraeumen() {
+      const lebend = new Set();
+      for (const obj of aufgewertet) {
+        if (!istInSzene(obj)) { aufgewertet.delete(obj); continue; }
+        const neu = obj.userData.lcFxNeu;
+        (Array.isArray(neu) ? neu : [neu]).forEach(m => m && lebend.add(m));
+      }
+      for (let i = paare.length - 1; i >= 0; i--) {
+        const p = paare[i];
+        if (lebend.has(p.c)) continue;
+        paare.splice(i, 1);
+        if (klonCache.get(p.key) === p.c) klonCache.delete(p.key);
+      }
+    }
+    function wiederAnmelden(obj) {
+      // Objekt war aus der Szene genommen und ist wieder da: in Set und Abgleich zurückholen
+      aufgewertet.add(obj);
+      const neu = obj.userData.lcFxNeu;
+      (Array.isArray(neu) ? neu : [neu]).forEach(c => {
+        const p = c && paarVon.get(c);
+        if (p && paare.indexOf(p) < 0) { paare.push(p); if (!klonCache.has(p.key)) klonCache.set(p.key, c); }
+      });
     }
     function aufwerten(root, ao) {
       ao = Object.assign({ figuren: false, fensterAuto: false }, ao || {});
@@ -980,6 +1009,7 @@
       let n = 0;
       if (ao.kontakt !== false) kontaktSuchen(root);
       root.traverse(obj => {
+        if (obj.isMesh && obj.userData.lcFx === true && !aufgewertet.has(obj)) { wiederAnmelden(obj); return; }
         if (!obj.isMesh || obj.userData.lcFx || obj.userData.lcFxSkip) return;
         if (obj === Wa.mesh || obj === H.mesh) return;
         if (!ao.figuren && istFigur(obj)) return;
@@ -1341,7 +1371,7 @@
       if (P) { P.add.update(dtS); P.norm.update(dtS); const h = renderer.getSize(groesse).y * renderer.getPixelRatio(); const s = h / (2 * Math.tan((camera.fov || 50) * Math.PI / 360)); P.add.mat.uniforms.uScale.value = s; P.norm.mat.uniforms.uScale.value = s; }
       farbenAbgleich();
       abgleich();
-      if (autoRoot && aktivAn) { autoScan -= dt; if (autoScan <= 0) { autoScan = 1; aufwerten(autoRoot, autoOpts); } }
+      if (autoRoot && aktivAn) { autoScan -= dt; if (autoScan <= 0) { autoScan = 1; aufwerten(autoRoot, autoOpts); if (++aufrTakt >= 10) { aufrTakt = 0; aufgewertetAufraeumen(); } } }
       if (H.eigen && H.mesh) H.mesh.position.copy(camera.position);
       kontaktUpdate(dt);
       partikelUpdate(dt);

@@ -737,6 +737,8 @@
         try {
           scene.traverse(function (o) { if (o.isLight && o.dispose) o.dispose(); });
           weg.forEach(function (x) { try { x.dispose && x.dispose(); } catch (e) {} });
+          // Sprites teilen sich eine Geometrie: dispose() löst sie von diesem Renderer (sonst Speicherleck pro Feier)
+          scene.traverse(function (o) { if (o.isSprite && o.geometry) o.geometry.dispose(); });
           scene.clear && scene.clear();
           renderer.renderLists && renderer.renderLists.dispose();
           renderer.dispose();

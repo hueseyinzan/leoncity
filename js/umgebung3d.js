@@ -211,7 +211,11 @@
 
   // ---------- Verwaltung: Teile für info() ----------
   const TEILE = [];
-  function melden(name, obj) { TEILE.push({ name, obj }); obj.userData.lcuTeil = name; return obj; }
+  function melden(name, obj) {
+    // Alte Teile gleichen Namens, die nicht mehr in der Szene sind, vergessen (sonst hält die Liste sie für immer fest)
+    for (let i = TEILE.length - 1; i >= 0; i--) { const t = TEILE[i]; if (t.name === name && !t.obj.parent && !t.obj.userData.lcuOhneSzene) TEILE.splice(i, 1); }
+    TEILE.push({ name, obj }); obj.userData.lcuTeil = name; return obj;
+  }
   function info(mitMeshes) {
     const teile = [], detail = mitMeshes ? [] : null; let dc = 0, tri = 0;
     TEILE.forEach(({ name, obj }) => {

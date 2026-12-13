@@ -1433,7 +1433,12 @@
   function sperrDeko(welt) {
     const r = welt.rand ? welt.rand() : 0;
     if (zaun) { scene.remove(zaun); zaun.geometry.dispose(); zaun = null; }
-    if (duenenInsel) { scene.remove(duenenInsel); duenenInsel = null; }
+    if (duenenInsel) {
+      scene.remove(duenenInsel);
+      // Dünen aus umgebung3d.js haben eigene Geometrie + Material: freigeben, sonst bleibt bei jeder Reise eins im Speicher
+      if (duenenInsel.userData.lcuTeil === "duenen") { duenenInsel.geometry.dispose(); duenenInsel.material.dispose(); }
+      duenenInsel = null;
+    }
     if (r <= 0) return;
     const pf = []; const a = r, b = N - r;
     for (let s = a; s <= b + 1e-6; s += 0.5) pf.push([s, a], [s, b], [a, s], [b, s]);

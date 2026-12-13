@@ -804,6 +804,9 @@
           ["rtS", "rtA", "rtB"].forEach(k => { if (bloom[k]) bloom[k].dispose(); });
           if (welt.key && welt.key.shadow && welt.key.shadow.map) welt.key.shadow.map.dispose();
           weg.forEach(x => { try { x.dispose && x.dispose(); } catch (e) {} });
+          // Alle Sprites teilen sich in three.js eine Geometrie: ohne dispose() hält deren Listener-Liste diesen
+          // Renderer samt Leinwand für immer fest (Speicherleck pro Duell). dispose() löst das, die Stadt lädt sie neu.
+          scene.traverse(o => { if (o.isSprite && o.geometry) o.geometry.dispose(); });
           scene.clear && scene.clear();
           renderer.renderLists && renderer.renderLists.dispose();
           renderer.dispose();
