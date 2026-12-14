@@ -60,6 +60,16 @@
   // Jedes weitere gleiche Gebäude kostet 20 % mehr (Balancing für mehrere Wochen Spielzeit)
   const kostenFuer = id => { const d = defs[id]; if (!d.kosten) return 0; const n = alleFelder().reduce((s, fe) => s + Object.values(fe).filter(f => f.id === id).length, 0); return Math.round(d.kosten * Math.pow(1.2, n) / 10) * 10; };
   const ausbauKosten = g => Math.round(defs[g.id].kosten * 3 * (g.lvl || 1) / 10) * 10 || 100; // Balancing: Ausbauen lohnt sich, dauert aber
+  // Einkommen pro Minute (beide Inseln): Belohnungen wachsen damit mit, damit sie auch in Kapitel 2 etwas wert sind
+  const einkommen = () => S ? alleFelder().reduce((s, fe) => s + Object.values(fe).reduce((a, g) => a + (defs[g.id] ? ertragProMin(g) : 0), 0), 0) : 0;
+  const rund = n => n >= 1000 ? Math.round(n / 100) * 100 : n >= 100 ? Math.round(n / 10) * 10 : Math.round(n / 5) * 5;
+  // Freie Bauplätze einer Insel (unabhängig davon, wo Leon gerade ist)
+  const randFuer = gold => gold ? (radStufe() < 2 ? 2 : radStufe() < 4 ? 1 : 0) : (S.stufe < 3 ? 2 : S.stufe < 5 ? 1 : 0);
+  const freiePlaetze = gold => {
+    const fe = gold ? S.gold.felder : S.felder, r = randFuer(gold); let n = 0;
+    for (let i = r; i < N - r; i++) for (let j = r; j < N - r; j++) if (i !== 4 && j !== 4 && !(i === TURM[0] && j === TURM[1]) && !fe[i + "," + j] && !welt.palmen.some(([a, b]) => a === i && b === j)) n++;
+    return n;
+  };
 
   function neuerStand() {
     return { v: 2, muenzen: D.start.muenzen, xp: 0, stufe: 1, felder: { "2,2": { id: "sandhaus", lvl: 1, lager: 20 }, "6,2": { id: "palmenpark", lvl: 1, lager: 0 } }, turm: { stufe: 0 }, mathe: {}, statistik: { richtig: 0, falsch: 0 }, geheim: [], zuletzt: Date.now(), gebaut: 0, tut: 0, auftraege: [], tag: null, serie: 0 };
@@ -75,14 +85,54 @@
   }
   const toast = (txt, ms) => sprich(null, txt, ms);
 
+  // ---------- Vollbild (ohne Browser-Leiste) ----------
+  // iPad-Safari ab 16.4 und Android-Chrome können Vollbild; iPhone-Safari nicht (dort hilft nur „Zum Home-Bildschirm“).
+  const VB = {
+    get app() { try { return !!(navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches)); } catch (e) { return false; } },
+    get geht() {
+      try {
+        const e = document.documentElement, ua = navigator.userAgent || "";
+        if (/iPhone|iPod/.test(ua)) return false;
+        return !!(e.requestFullscreen || e.webkitRequestFullscreen) && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+      } catch (e) { return false; }
+    },
+    get aktiv() { return !!(document.fullscreenElement || document.webkitFullscreenElement); },
+    an() {
+      if (!VB.geht || VB.app || VB.aktiv) return;
+      try { const e = document.documentElement, f = e.requestFullscreen || e.webkitRequestFullscreen, r = f.call(e, { navigationUI: "hide" }); if (r && r.catch) r.catch(() => { }); } catch (e) { }
+    },
+    aus() {
+      try { const f = document.exitFullscreen || document.webkitExitFullscreen, r = f && f.call(document); if (r && r.catch) r.catch(() => { }); } catch (e) { }
+    }
+  };
+  function homeTipp() {
+    const el = $("#home-tipp"); if (!el) return;
+    let weg = false; try { weg = localStorage.getItem("lc_homeTippWeg") === "1"; } catch (e) { }
+    el.hidden = weg || VB.app || VB.geht;
+    $("#home-tipp-zu").onclick = () => { el.hidden = true; try { localStorage.setItem("lc_homeTippWeg", "1"); } catch (e) { } };
+  }
+  // Tastatur (iOS): Login-Fläche auf den sichtbaren Bereich über der Tastatur begrenzen, damit das Code-Feld sichtbar bleibt
+  function startTastatur() {
+    const login = $("#login"), inp = $("#code"), vv = window.visualViewport;
+    const setze = () => {
+      if (login.hidden || !login.classList.contains("tippt") || !vv) { login.style.removeProperty("--vv-h"); login.style.removeProperty("--vv-top"); return; }
+      login.style.setProperty("--vv-h", Math.round(vv.height) + "px"); login.style.setProperty("--vv-top", Math.round(vv.offsetTop) + "px");
+    };
+    inp.addEventListener("focus", () => { login.classList.add("tippt"); setze(); setTimeout(setze, 350); });
+    inp.addEventListener("blur", () => { setTimeout(() => { if (document.activeElement !== inp) { login.classList.remove("tippt"); setze(); } }, 120); });
+    if (vv) { vv.addEventListener("resize", setze); vv.addEventListener("scroll", setze); }
+  }
+
   // ---------- Startbildschirm ----------
   function zeigeStart(fehler) {
     $("#login").hidden = false;
+    try { window.LC_STARTBILD && window.LC_STARTBILD.start(); } catch (e) { $("#login").classList.add("ohne3d"); }
+    homeTipp();
     const c = SP.letzterCode();
     $("#weiter-box").hidden = !c; $("#login-form").hidden = !!c;
     if (c) $("#weiter-code").textContent = c.slice(0, 3) + "••••-••••";
     $("#login-fehler").textContent = fehler || "";
-    $("#weiter").onclick = () => { A.sfx("tap"); starte(c); };
+    $("#weiter").onclick = () => { A.sfx("tap"); VB.an(); starte(c); };
     $("#anderer").onclick = () => { $("#weiter-box").hidden = true; $("#login-form").hidden = false; };
     const inp = $("#code");
     inp.value = "";
@@ -107,11 +157,13 @@
       const dm = c2.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
       if (dm) c2 = "LC-" + dm[1] + dm[2] + "-" + dm[3];
       if (!/^LC-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(c2)) { A.sfx("fehler"); $("#login-fehler").textContent = "Tipp deinen Spielcode genau so ein, wie er hinten auf deinem Ausweis steht."; return; }
-      A.sfx("tap"); SP.merkeCode(c2); await starte(c2);
+      A.sfx("tap"); VB.an(); SP.merkeCode(c2); await starte(c2);
     };
   }
 
   async function starte(c) {
+    try { window.LC_STARTBILD && window.LC_STARTBILD.stop(); } catch (e) { }   // Startbild ganz abbauen (Renderer, Speicher)
+    $("#login").classList.remove("tippt");
     code = c; $("#login").hidden = true; $("#laden").hidden = false;
     S = (await SP.laden(c)) || neuerStand();
     S.auftraege = S.auftraege || []; S.tut = S.tut ?? 4; S.geheim = S.geheim || [];
@@ -124,6 +176,7 @@
     const lauf3d = !!(R.frei && R.ist3d);
     if (turmFertig() && !S.gold.angekuendigt) setTimeout(kapitel2Feier, 1200);
     else if (S.tut === 0) setTimeout(() => sprich("yagmur", lauf3d && !S.lauf ? "Willkommen, Bürgermeister Leon! Zieh links unten mit dem Daumen – dann läuft Leon los!" : lauf3d ? "Willkommen, Bürgermeister Leon! Lauf zum leuchtenden Feld und bau dort dein erstes Haus!" : "Willkommen, Bürgermeister Leon! Das ist dein Bauland. Tippe auf das grüne Feld und bau dein erstes Haus!", 8000), 900);
+    else if (feiertagOffen()) setTimeout(feiertagBlatt, 900);
     else if (S.tag !== heute()) setTimeout(tagesbonus, 900);
     else if (verdient >= 5) setTimeout(() => sprich("yagmur", `Willkommen zurück! Deine Gebäude haben ${fmt(verdient)} Münzen gesammelt. Tipp auf die Münzen!`), 900);
     speichern();
@@ -143,6 +196,10 @@
     } else S.gold = null;
     if (!S.gold && turmFertig()) S.gold = { felder: {}, rad: { stufe: 0 }, angekuendigt: false };
     if (S.ort !== "gold" || !S.gold) S.ort = "stadt";
+    if (typeof S.serie !== "number" || !(S.serie >= 0)) S.serie = 0;
+    if (!Array.isArray(S.feiertage)) S.feiertage = [];
+    muschelStand();
+    if (!Array.isArray(S.sticker)) sticker(true);   // alte Spielstände: schon verdiente Sticker still nachtragen
   }
   // Was die Gebäude verdient haben, während das Spiel zu oder im Hintergrund war
   function offlineErtrag() {
@@ -153,7 +210,7 @@
     return verdient;
   }
 
-  function speichern() { S.zuletzt = Date.now(); if (R.frei && R.frei.aktiv) { const p = R.frei.pos(); S.leonPos = [Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100]; } SP.speichern(code, S); dirty = false; letzteSicherung = t; }
+  function speichern() { sticker(); S.zuletzt = Date.now(); if (R.frei && R.frei.aktiv) { const p = R.frei.pos(); S.leonPos = [Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100]; } SP.speichern(code, S); dirty = false; letzteSicherung = t; }
 
   // ---------- HUD ----------
   function hud() {
@@ -183,17 +240,21 @@
       const randVorher = rand();
       S.stufe++;
       const neu = D.gebaeude.filter(g => g.ab === S.stufe && !aufGold(g)).map(g => g.icon + " " + g.name);
+      // Geschenk vom Bauleiter zu jeder neuen Stufe (gleich gutgeschrieben, damit nichts verloren geht)
+      const geschenk = { steine: Math.min(20, 2 * S.stufe), muenzen: Math.max(50, rund(einkommen() * 10)) };
+      S.bausteine = (S.bausteine || 0) + geschenk.steine; S.muenzen += geschenk.muenzen;
       konfetti(); A.sfx("levelup");
-      setTimeout(() => stufenFenster(S.stufe, neu, rand() < randVorher), 600);
+      setTimeout(() => stufenFenster(S.stufe, neu, rand() < randVorher, geschenk), 600);
     }
     hud(); dirty = true;
   }
-  function stufenFenster(st, neu, land) {
+  function stufenFenster(st, neu, land, geschenk) {
     // Während einer Rechenaufgabe warten: sonst schließt das Bauen danach das Stufen-Fenster gleich wieder
-    if (!$("#mathe").hidden) { setTimeout(() => stufenFenster(st, neu, land), 700); return; }
+    if (!$("#mathe").hidden) { setTimeout(() => stufenFenster(st, neu, land, geschenk), 700); return; }
     blatt(`<div class="feier"><div class="feier-stern">⭐</div><h2>Stufe ${st}!</h2>
       ${neu.length ? `<p>Neu freigeschaltet:</p><div class="neu-liste">${neu.map(n => `<span>${n}</span>`).join("")}</div>` : ""}
       ${land ? `<p class="ok">🏝️ Neues Bauland! Deine Insel ist größer geworden.</p>` : ""}
+      ${geschenk ? `<p>🎁 Geschenk vom Bauleiter:</p><div class="mon-lohn"><span><i class="mz"></i> +${fmt(geschenk.muenzen)}</span><span>🧱 +${geschenk.steine}</span></div>` : ""}
       <button class="knopf" id="weiter-ok">Super!</button></div>`);
     $("#weiter-ok").onclick = zu;
   }
@@ -216,7 +277,7 @@
       const gesp = aufGold(g) ? (g.abRad || 0) > radStufe() : !g.geheim && S.stufe < g.ab, teuer = S.muenzen < kostenFuer(g.id);
       return `<button class="karte${gesp ? " zu" : teuer ? " teuer" : ""}${g.geheim ? " geheim" : ""}${aufGold(g) ? " goldk" : ""}" data-bau="${g.id}" ${gesp ? "disabled" : ""}>
         <span class="k-icon">${gesp ? "🔒" : g.icon}</span><b>${g.name}</b>
-        <span class="k-info">${gesp ? (aufGold(g) ? "ab Riesenrad-Stufe " + g.abRad : "ab Stufe " + g.ab) : g.kosten ? `🪙 ${fmt(kostenFuer(g.id))} · +${g.ertrag}/Min.` : "Geschenk! 🎁"}</span></button>`;
+        <span class="k-info">${gesp ? (aufGold(g) ? "ab Riesenrad-Stufe " + g.abRad : "ab Stufe " + g.ab) : g.kosten ? `<i class="mz"></i> ${fmt(kostenFuer(g.id))} · +${g.ertrag}/Min.` : "Geschenk! 🎁"}</span></button>`;
     }).join("")}</div>`);
     document.querySelectorAll("[data-bau]").forEach(b => b.onclick = () => waehleBau(b.dataset.bau));
   }
@@ -229,7 +290,7 @@
       F()[i + "," + j] = { id, lvl: 1, lager: 0, bauEnde: Date.now() + def.bauzeit * 1000, bauDauer: def.bauzeit };
       S.gebaut = (S.gebaut || 0) + 1; plusXP(Math.max(10, Math.round(preis / 5))); ereignis("bauen", 1); hud(); dirty = true; zu();
       const [px, py] = R.iso(i + 0.5, j + 0.5); burst(px, py, 16, ["#ffd166", "#ffffff"]); A.sfx("bauen_start"); wackeln = 0.15;
-      if (S.tut === 0) { S.tut = 1; setTimeout(() => sprich("bauleiter", "Der Kran legt los! Wenn du ungeduldig bist: Tipp die Baustelle an – mit einer Rechenaufgabe geht's im Turbo.", 7000), 400); }
+      if (S.tut === 0) { S.tut = 1; setTimeout(() => sprich("bauleiter", R.frei && R.frei.bereit ? "Der Kran legt los! Wenn du ungeduldig bist: Lauf zur Baustelle und drück auf ⚡ Turbo – mit einer Rechenaufgabe geht's sofort." : "Der Kran legt los! Wenn du ungeduldig bist: Tipp die Baustelle an – mit einer Rechenaufgabe geht's im Turbo.", 7000), 400); }
     };
     if (def.geheim) { bauen(0); return; }
     if (true) {
@@ -244,7 +305,7 @@
     const sterne = "★".repeat(g.lvl || 1) + "☆".repeat(MAX_LVL - (g.lvl || 1));
     blatt(`<div class="info-kopf"><span class="k-icon gross">${def.icon}</span><div><h2>${def.name}</h2><p class="leise"><span class="sterne">${sterne}</span> · +${fmt(ertragProMin(g))} Münzen pro Minute</p></div></div>
       <p>${def.text}</p>
-      ${max ? `<p class="ok">Voll ausgebaut! ⭐</p>` : `<button class="knopf" id="ausbau" ${S.muenzen < kosten ? "disabled" : ""}>Ausbauen auf ${(g.lvl || 1) + 1} Sterne · 🪙 ${fmt(kosten)}</button>`}
+      ${max ? `<p class="ok">Voll ausgebaut! ⭐</p>` : `<button class="knopf" id="ausbau" ${S.muenzen < kosten ? "disabled" : ""}>Ausbauen auf ${(g.lvl || 1) + 1} Sterne · <i class="mz"></i> ${fmt(kosten)}</button>`}
       ${S.muenzen < kosten && !max ? `<p class="leise">Dir fehlen noch ${fmt(kosten - S.muenzen)} Münzen.</p>` : ""}`);
     const b = $("#ausbau");
     if (b) b.onclick = () => {
@@ -254,6 +315,21 @@
     };
   }
 
+  // Fehlende Bausteine beim Bauleiter kaufen (nur die fehlenden, nur wenn die Münzen danach noch für den Bau reichen)
+  const steinPreis = next => Math.max(150, Math.round(next.kosten / 25 / 10) * 10);
+  function steineKaufHtml(next, fehlen) {
+    if (!fehlen) return "";
+    const p = steinPreis(next), ges = p * fehlen, reicht = S.muenzen >= ges + next.kosten;
+    return `<button class="knopf hell" id="steine-kauf" ${reicht ? "" : "disabled"}>🧱 ${fehlen} ${fehlen === 1 ? "Baustein" : "Bausteine"} kaufen · <i class="mz"></i> ${fmt(ges)}</button>${reicht ? "" : `<p class="leise">Zum Kaufen brauchst du ${fmt(ges + next.kosten)} Münzen (Bausteine + Bau).</p>`}`;
+  }
+  function steineKaufKnopf(next, fehlen, neu) {
+    const k = $("#steine-kauf"); if (!k) return;
+    k.onclick = () => {
+      const ges = steinPreis(next) * fehlen; if (S.muenzen < ges + next.kosten) return;
+      S.muenzen -= ges; S.bausteine = (S.bausteine || 0) + fehlen; hud(); dirty = true; A.sfx("muenze");
+      sprich("bauleiter", `Hier sind deine ${fehlen} Bausteine. Jetzt kann gebaut werden!`, 3500); neu();
+    };
+  }
   function turmBlatt() {
     if (amGold()) return radBlatt();
     const st = S.turm.stufe, next = D.turm.stufen[st];
@@ -261,10 +337,11 @@
     if (S.turm.bauEnde) { sprich("bauleiter", "Am Mega-Turm wird gerade gebaut. Gleich ist die neue Etage fertig!"); return; }
     blatt(`<div class="info-kopf"><span class="k-icon gross">🗼</span><div><h2>Mega-Turm</h2><p class="leise">Etage ${st} von ${D.turm.stufen.length} · Ziel: höher als jeder Turm der Welt</p></div></div>
       <div class="turm-leiter">${D.turm.stufen.map((s, i) => `<span class="${i < st ? "fertig" : i === st ? "jetzt" : ""}"></span>`).join("")}</div>
-      ${next ? `<p>Nächste Etage: <b>${next.titel}</b></p><button class="knopf gold" id="turm-bau" ${S.muenzen < next.kosten || fehlenSteine ? "disabled" : ""}>Etage ${st + 1} bauen · 🪙 ${fmt(next.kosten)}${steine ? ` + 🧱 ${steine}` : ""}</button>
+      ${next ? `<p>Nächste Etage: <b>${next.titel}</b></p><button class="knopf gold" id="turm-bau" ${S.muenzen < next.kosten || fehlenSteine ? "disabled" : ""}>Etage ${st + 1} bauen · <i class="mz"></i> ${fmt(next.kosten)}${steine ? ` + 🧱 ${steine}` : ""}</button>
       ${S.muenzen < next.kosten ? `<p class="leise">Dir fehlen noch ${fmt(next.kosten - S.muenzen)} Münzen.</p>` : ""}
-      ${fehlenSteine ? `<p class="leise">Dir fehlen noch ${fehlenSteine} 🧱 ${fehlenSteine === 1 ? "Baustein" : "Bausteine"}. Die bekommst du, wenn du Sandmonster entzauberst oder Aufträge erfüllst.</p>` : steine ? `<p class="leise">Ab Etage 3 braucht der Turm auch 🧱 Bausteine. Du hast ${fmt(S.bausteine || 0)}.</p>` : ""}` : `<p class="ok">Dein Turm ist höher als jeder Turm der Welt! 🏆</p>${S.gold ? `<button class="knopf gold" id="zur-gold">⛵ Zur Goldstrand-Insel</button>` : ""}`}`);
+      ${fehlenSteine ? `<p class="leise">Dir fehlen noch ${fehlenSteine} 🧱 ${fehlenSteine === 1 ? "Baustein" : "Bausteine"}. Die bekommst du, wenn du Sandmonster entzauberst oder Aufträge erfüllst – oder du kaufst sie beim Bauleiter.</p>${steineKaufHtml(next, fehlenSteine)}` : steine ? `<p class="leise">Ab Etage 3 braucht der Turm auch 🧱 Bausteine. Du hast ${fmt(S.bausteine || 0)}.</p>` : ""}` : `<p class="ok">Dein Turm ist höher als jeder Turm der Welt! 🏆</p>${S.gold ? `<button class="knopf gold" id="zur-gold">⛵ Zur Goldstrand-Insel</button>` : ""}`}`);
     if ($("#zur-gold")) $("#zur-gold").onclick = () => { zu(); reise("gold"); };
+    if (next) steineKaufKnopf(next, fehlenSteine, turmBlatt);
     const b = $("#turm-bau");
     if (b) b.onclick = () => {
       zu();
@@ -284,11 +361,12 @@
     blatt(`<div class="info-kopf"><span class="k-icon gross">🎡</span><div><h2>Sonnen-Riesenrad</h2><p class="leise">Stufe ${st} von ${alle.length} · Ziel: das größte Riesenrad der Welt</p></div></div>
       <div class="turm-leiter rad">${alle.map((s, i) => `<span class="${i < st ? "fertig" : i === st ? "jetzt" : ""}"></span>`).join("")}</div>
       ${next ? `<p>Nächste Stufe: <b>${next.titel}</b></p>${neuGeb.length ? `<p class="leise">Danach neu: ${neuGeb.map(g => g.icon + " " + g.name).join(", ")}</p>` : ""}
-      <button class="knopf gold" id="rad-bau" ${S.muenzen < next.kosten || fehlenSteine ? "disabled" : ""}>Stufe ${st + 1} bauen · 🪙 ${fmt(next.kosten)}${steine ? ` + 🧱 ${steine}` : ""}</button>
+      <button class="knopf gold" id="rad-bau" ${S.muenzen < next.kosten || fehlenSteine ? "disabled" : ""}>Stufe ${st + 1} bauen · <i class="mz"></i> ${fmt(next.kosten)}${steine ? ` + 🧱 ${steine}` : ""}</button>
       ${S.muenzen < next.kosten ? `<p class="leise">Dir fehlen noch ${fmt(next.kosten - S.muenzen)} Münzen.</p>` : ""}
-      ${fehlenSteine ? `<p class="leise">Dir fehlen noch ${fehlenSteine} 🧱 ${fehlenSteine === 1 ? "Baustein" : "Bausteine"}. Die bekommst du, wenn du Sandmonster entzauberst oder Aufträge erfüllst.</p>` : `<p class="leise">Du hast ${fmt(S.bausteine || 0)} 🧱 Bausteine.</p>`}` : `<p class="ok">Dein Sonnen-Riesenrad ist das größte der Welt! 🏆</p>`}
+      ${fehlenSteine ? `<p class="leise">Dir fehlen noch ${fehlenSteine} 🧱 ${fehlenSteine === 1 ? "Baustein" : "Bausteine"}. Die bekommst du, wenn du Sandmonster entzauberst oder Aufträge erfüllst – oder du kaufst sie beim Bauleiter.</p>${steineKaufHtml(next, fehlenSteine)}` : `<p class="leise">Du hast ${fmt(S.bausteine || 0)} 🧱 Bausteine.</p>`}` : `<p class="ok">Dein Sonnen-Riesenrad ist das größte der Welt! 🏆</p>`}
       <button class="knopf hell" id="zur-stadt">🏙️ Zurück nach LeonCity</button>`);
     $("#zur-stadt").onclick = () => { zu(); reise("stadt"); };
+    if (next) steineKaufKnopf(next, fehlenSteine, radBlatt);
     const b = $("#rad-bau");
     if (b) b.onclick = () => {
       zu();
@@ -301,6 +379,7 @@
   }
   function stufenRad() {
     if (!$("#mathe").hidden) { setTimeout(stufenRad, 700); return; }   // erst nach der Rechenaufgabe, sonst schließt sie das Fenster gleich wieder
+    if (window.LC_MONSTER && window.LC_MONSTER.jubeln) window.LC_MONSTER.jubeln();   // die Sandfreunde jubeln mit
     const st = S.gold.rad.stufe, s = D.riesenrad.stufen[st - 1], ende = st >= D.riesenrad.stufen.length;
     const neuGeb = D.gebaeude.filter(g => aufGold(g) && g.abRad === st).map(g => g.icon + " " + g.name);
     const land = st === 2 || st === 4;
@@ -370,20 +449,40 @@
   }
 
   // ---------- Aufträge ----------
+  const ist3d = () => !!(R.frei && R.frei.bereit);
   const VORLAGEN = [
-    { typ: "bauen", von: "yagmur", ziele: [1, 2, 3], text: n => n === 1 ? "Bau ein neues Gebäude." : `Bau ${n} neue Gebäude.` },
-    { typ: "sammeln", von: "hueseyin", ziele: [80, 150, 300, 600], text: n => `Sammle ${fmt(n)} Münzen von deinen Gebäuden ein.` },
+    { typ: "bauen", von: "yagmur", ziele: [1, 2, 3], text: n => n === 1 ? "Bau ein neues Gebäude." : `Bau ${n} neue Gebäude.`,
+      machbar: n => freiePlaetze(false) + (S.gold ? freiePlaetze(true) : 0) >= n },
+    { typ: "sammeln", von: "hueseyin", ziele: [80, 150, 300, 600], text: n => `Sammle ${fmt(n)} Münzen von deinen Gebäuden ein.`,
+      ziel: z => Math.max(z, rund(einkommen() * (z <= 80 ? 3 : z <= 150 ? 5 : z <= 300 ? 8 : 12))) },
     { typ: "rechnen", von: "bauleiter", ziele: [1, 2, 3], text: n => n === 1 ? "Beantworte eine Bauleiter-Frage richtig." : `Beantworte ${n} Bauleiter-Fragen richtig.` },
-    { typ: "ausbauen", von: "bauleiter", ziele: [1, 2], text: n => n === 1 ? "Bau ein Gebäude aus." : `Bau ${n} Gebäude aus.`, ab: 2 },
-    { typ: "lambo", von: "hueseyin", ziele: [1], text: () => R.frei && R.frei.bereit ? "Mein Lambo parkt an der Promenade – steig ein und fahr eine Runde!" : "Finde meinen Lambo und tipp ihn an, wenn er vorbeifährt!" },
-    { typ: "monster", von: "yagmur", ziele: [1, 2], text: n => n === 1 ? "Entzaubere ein Sandmonster." : `Entzaubere ${n} Sandmonster.`, ab: 2, bausteine: n => 2 + n }
+    { typ: "ausbauen", von: "bauleiter", ziele: [1, 2], text: n => n === 1 ? "Bau ein Gebäude aus." : `Bau ${n} Gebäude aus.`, ab: 2,
+      machbar: n => alleFelder().reduce((s, fe) => s + Object.values(fe).filter(g => (g.lvl || 1) < MAX_LVL).length, 0) >= n },
+    { typ: "lambo", von: "hueseyin", ziele: [1], text: () => ist3d() ? "Mein Lambo parkt an der Promenade – steig ein und fahr eine Runde!" : "Finde meinen Lambo und tipp ihn an, wenn er vorbeifährt!" },
+    { typ: "monster", von: "yagmur", ziele: [1, 2], text: n => n === 1 ? "Entzaubere ein Sandmonster." : `Entzaubere ${n} Sandmonster.`, ab: 2, bausteine: n => 2 + n, machbar: () => S.tut >= 4 },
+    { typ: "turbo", von: "bauleiter", ziele: [1], text: () => "Mach einen Turbo-Bau: Tipp eine Baustelle an und löse die Aufgabe.", ab: 2, bausteine: () => 1 },
+    { typ: "freund", von: "yagmur", ziele: [1, 2], text: n => n === 1 ? "Besuch einen Sandfreund und tipp ihn an – er freut sich!" : `Besuch ${n} Sandfreunde und tipp sie an.`,
+      machbar: n => !!(S.monster && S.monster.freunde && S.monster.freunde.length >= 1) && n <= Math.max(1, S.monster.freunde.length) },
+    { typ: "rennen", von: "hueseyin", ziele: [1], text: () => "Lauf zur Zielflagge 🏁 und schaff das Münz-Rennen!", ab: 2, bausteine: () => 2, machbar: () => ist3d() },
+    { typ: "sterne", von: "hueseyin", ziele: [3, 5], text: n => `Sammle ${n} Sterne ⭐ beim Laufen durch die Stadt.`, ab: 2, machbar: () => ist3d() },
+    { typ: "muschel", von: "yagmur", ziele: [1, 2], text: n => n === 1 ? "Finde eine goldene Muschel 🐚 in der Stadt!" : `Finde ${n} goldene Muscheln 🐚 in der Stadt!`, ab: 2, bausteine: n => n,
+      machbar: n => ist3d() && muschelnRest() >= n }
   ];
+  const vorlage = typ => VORLAGEN.find(v => v.typ === typ);
+  const machbar = (typ, n) => { const v = vorlage(typ); return !v || !v.machbar || !!v.machbar(n); };
   function auftraegeAuffuellen() {
-    while (S.auftraege.length < 3) {
-      const moeglich = VORLAGEN.filter(v => (v.ab || 1) <= S.stufe && !S.auftraege.some(a => a.typ === v.typ));
-      const v = moeglich[Math.floor(Math.random() * moeglich.length)] || VORLAGEN[0];
-      const z = v.ziele[Math.min(v.ziele.length - 1, Math.floor(Math.random() * Math.min(v.ziele.length, 1 + Math.floor(S.stufe / 2))))];
-      S.auftraege.push({ typ: v.typ, von: v.von, ziel: z, stand: 0, text: v.text(z), muenzen: Math.round((40 + z * (v.typ === "sammeln" ? 0.4 : 30)) * (1 + S.stufe * 0.35) / 5) * 5, xp: 15 + S.stufe * 5, bausteine: v.bausteine ? v.bausteine(z) : v.typ === "rechnen" ? z : 0 });
+    // Aufträge, die gerade nicht (mehr) gehen, werden ersetzt – z. B. „Bau ein Gebäude“, wenn die Insel voll ist (gilt auch für alte Spielstände)
+    S.auftraege = S.auftraege.filter(a => a && a.ziel && (a.stand >= a.ziel || machbar(a.typ, a.ziel - (a.stand || 0))));
+    let schutz = 0;
+    while (S.auftraege.length < 3 && schutz++ < 30) {
+      const moeglich = VORLAGEN.filter(v => (v.ab || 1) <= S.stufe && !S.auftraege.some(a => a.typ === v.typ) && (!v.machbar || v.machbar(v.ziele[0])));
+      const v = moeglich[Math.floor(Math.random() * moeglich.length)] || VORLAGEN[2];
+      let z = v.ziele[Math.min(v.ziele.length - 1, Math.floor(Math.random() * Math.min(v.ziele.length, 1 + Math.floor(S.stufe / 2))))];
+      if (v.machbar && !v.machbar(z)) z = v.ziele[0];
+      const zBasis = z; if (v.ziel) z = v.ziel(z);
+      const alt = Math.round((40 + zBasis * (v.typ === "sammeln" ? 0.4 : 30)) * (1 + S.stufe * 0.35) / 5) * 5;
+      const muenzen = Math.max(alt, rund(einkommen() * (v.typ !== "sammeln" && zBasis > 1 ? 5 : 3)));   // wächst mit dem Einkommen mit
+      S.auftraege.push({ typ: v.typ, von: v.von, ziel: z, stand: 0, text: v.text(z), muenzen, xp: 15 + S.stufe * 5, bausteine: v.bausteine ? v.bausteine(z) : v.typ === "rechnen" ? z : 0 });
     }
     hud();
   }
@@ -397,7 +496,7 @@
     blatt(`<h2>Aufträge</h2><div class="auftraege">${S.auftraege.map((a, i) => {
       const f = FIG[a.von], fertig = a.stand >= a.ziel;
       return `<div class="auftrag${fertig ? " fertig" : ""}"><span class="a-bild">${f.svg}</span><div class="a-text"><b>${f.name}</b><p>${a.text}</p>
-        <div class="a-balken"><i style="width:${Math.min(100, a.stand / a.ziel * 100)}%"></i></div><span class="leise">${fmt(a.stand)} / ${fmt(a.ziel)} · Belohnung 🪙 ${fmt(a.muenzen)}${a.bausteine ? ` + 🧱 ${a.bausteine}` : ""} + ${a.xp} XP</span></div>
+        <div class="a-balken"><i style="width:${Math.min(100, a.stand / a.ziel * 100)}%"></i></div><span class="leise">${fmt(a.stand)} / ${fmt(a.ziel)} · Belohnung <i class="mz"></i> ${fmt(a.muenzen)}${a.bausteine ? ` + 🧱 ${a.bausteine}` : ""} + ${a.xp} XP</span></div>
         ${fertig ? `<button class="knopf klein gold" data-hol="${i}">Abholen</button>` : ""}</div>`;
     }).join("")}</div><p class="leise">Erledigte Aufträge werden sofort durch neue ersetzt.</p>`);
     document.querySelectorAll("[data-hol]").forEach(b => b.onclick = () => {
@@ -408,15 +507,117 @@
     if (S.tut === 2) { S.tut = 3; setTimeout(() => { zu(); sprich("yagmur", "Und jetzt das Wichtigste: Siehst du die Baustelle in der Mitte? Dort baust du deinen Mega-Turm. Tipp ihn an!", 8000); }, 2500); }
   }
 
-  // ---------- Tagesbonus ----------
+  // ---------- Tagesbonus (Woche für Woche, Tag 7 = echte Überraschung) ----------
+  const BONUS_TAG = [0, 50, 80, 120, 160, 220, 300, 500], BONUS_MAL = [0, 2, 3, 4, 5, 6, 8, 12];
+  const UEBERRASCHUNG = [
+    { wer: "hueseyin", txt: "Hüseyin bringt dir eine Kiste voller Bausteine!", steine: 10, mal: 1 },
+    { wer: "yagmur", txt: "Mama Yagmur hat eine Schatzkiste versteckt – doppelte Münzen!", steine: 6, mal: 2 },
+    { wer: "bauleiter", txt: "Der Bauleiter schenkt dir seinen goldenen Werkzeugkoffer!", steine: 8, mal: 1.5 }
+  ];
+  const serieTag = n => ((Math.max(1, n) - 1) % 7) + 1, serieWoche = n => Math.ceil(Math.max(1, n) / 7);
+  const serieText = n => n <= 1 ? "Heute startet deine Serie!" : `Schon <b>${n}</b> Tage hintereinander da!`;
+  function tageLeiste(serie, abgeholt) {
+    const tg = serieTag(serie);
+    return `<div class="tage">${[1, 2, 3, 4, 5, 6, 7].map(d => `<span class="${d < tg || (abgeholt && d === tg) ? "alt" : d === tg ? "heute" : ""}">${d === 7 ? "🎁" : '<i class="mz"></i>'}<small>Tag ${d}</small></span>`).join("")}</div>`;
+  }
   function tagesbonus() {
-    const serie = S.tag === gestern() ? Math.min(7, (S.serie || 0) + 1) : 1;
-    const bonus = [0, 50, 80, 120, 160, 220, 300, 500][serie];
-    blatt(`<div class="feier"><span class="t-bild gross">${FIG.yagmur.svg}</span><h2>Tagesbonus!</h2><p>Schön, dass du da bist! Tag <b>${serie}</b> hintereinander.</p>
-      <div class="tage">${[1, 2, 3, 4, 5, 6, 7].map(d => `<span class="${d < serie ? "alt" : d === serie ? "heute" : ""}">${d === 7 ? "🎁" : "🪙"}<small>Tag ${d}</small></span>`).join("")}</div>
-      <button class="knopf gold" id="bonus-hol">🪙 ${bonus} Münzen abholen</button><p class="leise">Komm morgen wieder – dann gibt es mehr!</p></div>`);
+    const serie = S.tag === gestern() ? (S.serie || 0) + 1 : 1, tg = serieTag(serie), woche = serieWoche(serie);
+    const bonus = Math.max(BONUS_TAG[tg], rund(einkommen() * BONUS_MAL[tg]));
+    const ue = tg === 7 ? UEBERRASCHUNG[(woche - 1) % UEBERRASCHUNG.length] : null;
+    blatt(`<div class="feier"><span class="t-bild gross">${FIG.yagmur.svg}</span><h2>Tagesbonus!${woche > 1 ? ` <small class="leise">Woche ${woche}</small>` : ""}</h2><p>Schön, dass du da bist! ${serieText(serie)}</p>
+      ${tageLeiste(serie, false)}
+      <button class="knopf gold" id="bonus-hol">${ue ? "🎁 Überraschung öffnen" : `<i class="mz"></i> ${fmt(bonus)} Münzen abholen`}</button><p class="leise">${tg === 6 ? "Morgen wartet eine große Überraschung auf dich! 🎁" : "Komm morgen wieder – dann gibt es mehr!"}</p></div>`);
     // Erst beim Abholen zählt der Tag – wer das Fenster nur schließt, bekommt den Bonus beim nächsten Start.
-    $("#bonus-hol").onclick = e => { if (S.tag === heute()) return; S.serie = serie; S.tag = heute(); const r = e.target.getBoundingClientRect(); plusMuenzen(bonus, r.left + r.width / 2, r.top); zu(); dirty = true; };
+    $("#bonus-hol").onclick = e => {
+      if (S.tag === heute()) return; S.serie = serie; S.tag = heute(); dirty = true;
+      const r = e.target.getBoundingClientRect();
+      if (!ue) { plusMuenzen(bonus, r.left + r.width / 2, r.top); zu(); sticker(); return; }
+      const m = rund(bonus * ue.mal); plusMuenzen(m, r.left + r.width / 2, r.top); S.bausteine = (S.bausteine || 0) + ue.steine; hud(); konfetti(); sticker();
+      blatt(`<div class="feier"><span class="t-bild gross">${(FIG[ue.wer] || FIG.yagmur).svg}</span><h2>🎁 Überraschung!</h2><p>${ue.txt}</p>
+        <div class="mon-lohn"><span><i class="mz"></i> ${fmt(m)}</span><span>🧱 ${ue.steine}</span></div>
+        <button class="knopf gold" id="bonus-ok">Danke! 😊</button><p class="leise">Morgen beginnt Woche ${woche + 1} – die Serie geht weiter!</p></div>`);
+      $("#bonus-ok").onclick = zu;
+    };
+  }
+
+  // ---------- Besondere Tage ----------
+  const FEIERTAGE = {
+    "12-24": { icon: "🎄", titel: "Frohe Weihnachten!", wer: "yagmur", txt: "Heute ist Heiligabend! Mama Yagmur und Hüseyin wünschen dir frohe Weihnachten, Leon! Unter dem Baum liegt ein Geschenk für deine Stadt.", steine: 15, mal: 20 },
+    "12-31": { icon: "🎆", titel: "Silvester in LeonCity!", wer: "hueseyin", txt: "Heute ist Silvester! Wenn es dunkel wird, gibt es über LeonCity ein großes Feuerwerk. Hier ist schon mal ein Geschenk!", steine: 10, mal: 15, feuerwerk: true },
+    "01-01": { icon: "🥳", titel: "Frohes neues Jahr!", wer: "hueseyin", txt: "Frohes neues Jahr, Chef! Ein ganzes Jahr voller Bauprojekte wartet auf dich. Hüseyin und Mama Yagmur haben ein Geschenk für dich.", steine: 10, mal: 15, feuerwerk: true }
+  };
+  const tagKey = () => heute().slice(5);
+  const feiertagOffen = () => !!FEIERTAGE[tagKey()] && S.feiertag !== heute();
+  function feuerwerk(n) {
+    n = n || 8; A.sfx("konfetti");
+    if (R.feuerwerk) R.feuerwerk(n);
+    for (let i = 0; i < n; i++) setTimeout(() => burst(R.W * (0.12 + 0.76 * Math.random()), R.H * (0.1 + 0.25 * Math.random()), 36, [["#ff5d8f", "#ffd166"], ["#7ff3ff", "#ffffff"], ["#ffc531", "#ff8a3d"], ["#a77bff", "#7be08a"]][i % 4]), i * 380);
+  }
+  function feiertagBlatt() {
+    const k = tagKey(), fe = FEIERTAGE[k]; if (!fe || S.feiertag === heute()) return;
+    const m = Math.max(300, rund(einkommen() * fe.mal));
+    blatt(`<div class="feier"><span class="k-icon gross">${fe.icon}</span><h2>${fe.titel}</h2><span class="t-bild gross">${(FIG[fe.wer] || FIG.yagmur).svg}</span><p>${fe.txt}</p>
+      <div class="mon-lohn"><span><i class="mz"></i> ${fmt(m)}</span><span>🧱 ${fe.steine}</span></div>
+      <button class="knopf gold" id="fest-hol">🎁 Geschenk auspacken</button></div>`);
+    $("#fest-hol").onclick = e => {
+      if (S.feiertag === heute()) return;
+      S.feiertag = heute(); S.feiertage = (S.feiertage || []).concat(S.feiertage && S.feiertage.includes(k) ? [] : [k]);
+      const r = e.target.getBoundingClientRect(); plusMuenzen(m, r.left + r.width / 2, r.top); S.bausteine = (S.bausteine || 0) + fe.steine; hud(); dirty = true;
+      zu(); konfetti(); if (fe.feuerwerk) setTimeout(() => feuerwerk(10), 600); sticker();
+      if (S.tag !== heute()) setTimeout(tagesbonus, 1600);
+    };
+  }
+  // Silvesterabend und Neujahrsnacht: immer wieder ein kleines Feuerwerk
+  setInterval(() => {
+    if (!S || document.hidden) return;
+    const d = new Date(), k = tagKey(), h = d.getHours();
+    if ((k === "12-31" && h >= 17) || (k === "01-01" && h < 2)) feuerwerk(5);
+  }, 35000);
+
+  // ---------- Sticker-Album ----------
+  const STICKER = [
+    { id: "haus", icon: "🏠", name: "Erstes Haus", tipp: "Bau dein erstes Gebäude", ok: () => (S.gebaut || 0) >= 1 },
+    { id: "baumeister", icon: "🏘️", name: "Baumeister", tipp: "Bau 15 Gebäude", ok: () => (S.gebaut || 0) >= 15 },
+    { id: "grossstadt", icon: "🌆", name: "Großstadt", tipp: "Bau 40 Gebäude", ok: () => (S.gebaut || 0) >= 40 },
+    { id: "sterne", icon: "⭐", name: "Fünf Sterne", tipp: "Bau ein Gebäude auf 5 Sterne aus", ok: () => alleFelder().some(fe => Object.values(fe).some(g => (g.lvl || 1) >= MAX_LVL)) },
+    { id: "turm1", icon: "🗼", name: "Turm-Start", tipp: "Bau die erste Etage am Mega-Turm", ok: () => S.turm.stufe >= 1 },
+    { id: "turm2", icon: "🏗️", name: "Halber Turm", tipp: "Bau den Mega-Turm halb hoch", ok: () => S.turm.stufe >= Math.ceil(D.turm.stufen.length / 2) },
+    { id: "turm3", icon: "🏆", name: "Höchster Turm", tipp: "Bau den Mega-Turm fertig", ok: () => turmFertig() },
+    { id: "insel", icon: "⛵", name: "Goldstrand", tipp: "Entdecke die Goldstrand-Insel", ok: () => !!S.gold },
+    { id: "rad1", icon: "🎡", name: "Riesenrad", tipp: "Bau die erste Stufe am Riesenrad", ok: () => !!S.gold && S.gold.rad.stufe >= 1 },
+    { id: "rad2", icon: "🌞", name: "Größtes Riesenrad", tipp: "Bau das Riesenrad fertig", ok: () => !!S.gold && S.gold.rad.stufe >= D.riesenrad.stufen.length },
+    { id: "rechnen1", icon: "🧮", name: "Rechen-Profi", tipp: "Löse 25 Aufgaben richtig", ok: () => ((S.statistik || {}).richtig || 0) >= 25 },
+    { id: "rechnen2", icon: "🧠", name: "Mathe-Ass", tipp: "Löse 150 Aufgaben richtig", ok: () => ((S.statistik || {}).richtig || 0) >= 150 },
+    { id: "rechnen3", icon: "🚀", name: "Mathe-Rakete", tipp: "Löse 500 Aufgaben richtig", ok: () => ((S.statistik || {}).richtig || 0) >= 500 },
+    { id: "stufe5", icon: "📈", name: "Stufe 5", tipp: "Erreiche Stufe 5", ok: () => S.stufe >= 5 },
+    { id: "stufe10", icon: "💎", name: "Stufe 10", tipp: "Erreiche Stufe 10", ok: () => S.stufe >= 10 },
+    { id: "serie3", icon: "🔥", name: "Drei Tage", tipp: "Komm 3 Tage hintereinander", ok: () => (S.serie || 0) >= 3 },
+    { id: "serie7", icon: "📅", name: "Eine Woche", tipp: "Komm 7 Tage hintereinander", ok: () => (S.serie || 0) >= 7 },
+    { id: "monster", icon: "🏖️", name: "Entzaubert", tipp: "Entzaubere ein Sandmonster", ok: () => ((S.monster || {}).entzaubert || 0) >= 1 },
+    { id: "freunde", icon: "🤝", name: "Fünf Freunde", tipp: "Finde 5 Sandfreunde", ok: () => (((S.monster || {}).freunde) || []).length >= 5 },
+    { id: "lambo", icon: "🏎️", name: "Lambo-Fahrer", tipp: "Fahr Hüseyins Lambo (3D)", ok: () => !!S.lamboGefahren },
+    { id: "rennen", icon: "🏁", name: "Rennfahrer", tipp: "Schaff ein Münz-Rennen (3D)", ok: () => !!S.rennenBest },
+    { id: "muschel1", icon: "🐚", name: "Goldmuschel", tipp: "Finde eine goldene Muschel (3D)", ok: () => ((S.muscheln || {}).gesamt || 0) >= 1 },
+    { id: "muschel5", icon: "🦪", name: "Muschel-Jäger", tipp: "Finde an einem Tag alle 5 Muscheln (3D)", ok: () => ((S.muscheln || {}).alleTage || 0) >= 1 },
+    { id: "reich", icon: "💰", name: "Münzberg", tipp: "Hab 100.000 Münzen auf einmal", ok: () => S.muenzen >= 100000 },
+    { id: "weihnacht", icon: "🎄", name: "Weihnachten", tipp: "Spiel an Heiligabend", ok: () => (S.feiertage || []).includes("12-24") },
+    { id: "silvester", icon: "🎆", name: "Silvester", tipp: "Spiel an Silvester", ok: () => (S.feiertage || []).includes("12-31") },
+    { id: "neujahr", icon: "🥳", name: "Neujahr", tipp: "Spiel an Neujahr", ok: () => (S.feiertage || []).includes("01-01") }
+  ];
+  // Prüft alle Sticker; neue gibt es mit 🧱 2 Bausteinen. still = beim ersten Mal (alte Spielstände) nur nachtragen.
+  function sticker(still) {
+    if (!S) return;
+    if (!Array.isArray(S.sticker)) S.sticker = [];
+    const neu = [];
+    STICKER.forEach(st => { if (S.sticker.includes(st.id)) return; let ok = false; try { ok = st.ok(); } catch (e) { } if (ok) { S.sticker.push(st.id); neu.push(st); } });
+    if (!neu.length || still) return;
+    S.bausteine = (S.bausteine || 0) + 2 * neu.length; hud(); dirty = true; A.sfx("geheim");
+    toast(`📒 Neuer Sticker: ${neu.map(st => st.icon + " " + st.name).join(", ")} · 🧱 +${2 * neu.length}`, 4500);
+  }
+  function albumHtml() {
+    const hab = S.sticker || [];
+    return `<h3>📒 Sticker-Album <small class="leise">${hab.length} / ${STICKER.length}</small></h3>
+      <div class="album">${STICKER.map(st => hab.includes(st.id) ? `<span class="st da"><i>${st.icon}</i><small>${st.name}</small></span>` : `<span class="st"><i>${st.icon}</i><small>${st.tipp}</small></span>`).join("")}</div>`;
   }
 
   // ---------- Joker: Mama Yagmur und Hüseyin helfen (je 3x pro Tag) ----------
@@ -427,12 +628,13 @@
 
   // ---------- Rechenaufgabe ----------
   function frage(o, weiter) {
+    $("#toast").hidden = true; clearTimeout(toastTimer);   // keine Sprechblase über der Rechenkarte
     const a = M.neu(S, o.kontext);
     let versuche = 0;
     const el = $("#mathe");
     el.innerHTML = `<div class="m-karte"><div class="m-kopf"><span class="m-avatar">${FIG.bauleiter.svg}</span><div><b>${o.titel}</b><span>${o.unter}</span></div></div>
       <p class="m-frage">${a.frage}</p><div class="m-opts">${a.anzeige.map((x, i) => `<button data-i="${i}">${x}</button>`).join("")}</div>
-      <p class="m-info">${o.bonus ? `Richtig = <b>+${fmt(o.bonus)} Bonus-Münzen</b>` : "Richtig gerechnet = sofort fertig!"}</p>
+      <p class="m-info">${o.bonus ? `Richtig = <b>+${fmt(o.bonus)} Bonus-Münzen</b>` : (o.turbo ? "Mit der Lösung geht's im Turbo!" : "Gut aufpassen – du schaffst das!")}</p>
       <div class="m-joker"><button class="joker" data-joker="yagmur">${FIG.yagmur.svg}<span>Mama fragen<small>2 falsche weg · ${jokerRest("yagmur")}×</small></span></button><button class="joker" data-joker="hueseyin">${FIG.hueseyin.svg}<span>Hüseyin anrufen<small>Tipp · ${jokerRest("hueseyin")}×</small></span></button></div></div>`;
     el.hidden = false; A.sfx("oeffnen");
     let jokerBenutzt = false;
@@ -490,14 +692,15 @@
   function erfolgeBlatt() {
     const st = S.statistik || { richtig: 0, falsch: 0 }, alle = alleFelder().flatMap(fe => Object.values(fe)), anzahl = alle.length, voll = alle.filter(g => (g.lvl || 1) >= MAX_LVL).length;
     blatt(`<h2>🏆 Deine Erfolge</h2>
-      <div class="erfolge"><span><b>${anzahl}</b>Gebäude</span><span><b>${voll}</b>mit 5 Sternen</span><span><b>${S.turm.stufe} / ${D.turm.stufen.length}</b>Mega-Turm-Etagen</span>${S.gold ? `<span><b>${radStufe()} / ${D.riesenrad.stufen.length}</b>Riesenrad-Stufen</span>` : ""}<span><b>${fmt(st.richtig)}</b>Aufgaben richtig</span><span><b>${S.stufe}</b>Stufe</span><span><b>${fmt(S.bausteine || 0)}</b>🧱 Bausteine</span></div>
+      <div class="erfolge"><span><b>${anzahl}</b>Gebäude</span><span><b>${voll}</b>mit 5 Sternen</span><span><b>${S.turm.stufe} / ${D.turm.stufen.length}</b>Mega-Turm-Etagen</span>${S.gold ? `<span><b>${radStufe()} / ${D.riesenrad.stufen.length}</b>Riesenrad-Stufen</span>` : ""}<span><b>${fmt(st.richtig)}</b>Aufgaben richtig</span><span><b>${S.stufe}</b>Stufe</span><span><b>${fmt(S.bausteine || 0)}</b>🧱 Bausteine</span>${S.muscheln && (ist3d() || S.muscheln.gesamt) ? `<span><b>${S.muscheln.gefunden.length} / ${MUSCHELN_PRO_TAG}</b>🐚 Muscheln heute (${fmt(S.muscheln.gesamt || 0)} insgesamt)</span>` : ""}</div>
+      ${albumHtml()}
       ${window.LC_MONSTER ? window.LC_MONSTER.menuHtml() : ""}`);
   }
   function tagesInfo() {
-    const serie = S.serie || 1;
-    blatt(`<div class="feier"><span class="t-bild gross">${FIG.yagmur.svg}</span><h2>Tagesbonus abgeholt!</h2><p>Du warst schon <b>${serie}</b> ${serie === 1 ? "Tag" : "Tage"} hintereinander da. Super!</p>
-      <div class="tage">${[1, 2, 3, 4, 5, 6, 7].map(d => `<span class="${d <= serie ? "alt" : ""}">${d === 7 ? "🎁" : "🪙"}<small>Tag ${d}</small></span>`).join("")}</div>
-      <p class="leise">Komm morgen wieder – dann gibt es noch mehr Münzen!</p></div>`);
+    const serie = S.serie || 1, woche = serieWoche(serie), tg = serieTag(serie);
+    blatt(`<div class="feier"><span class="t-bild gross">${FIG.yagmur.svg}</span><h2>Tagesbonus abgeholt!${woche > 1 ? ` <small class="leise">Woche ${woche}</small>` : ""}</h2><p>${serie <= 1 ? "Deine Serie hat heute angefangen. Super!" : `Du warst schon <b>${serie}</b> Tage hintereinander da. Super!`}</p>
+      ${tageLeiste(serie, true)}
+      <p class="leise">${tg === 6 ? "Morgen wartet eine große Überraschung auf dich! 🎁" : "Komm morgen wieder – dann gibt es noch mehr Münzen!"}</p></div>`);
   }
   function helmAktion() {
     // Freies Feld nahe der Mitte suchen, Kamera hinfliegen und Bau-Menü öffnen – sonst zum Mega-Turm
@@ -513,12 +716,12 @@
     const st = S.statistik || { richtig: 0, falsch: 0 };
     const themen = { einmaleins: "Einmaleins", plusminus: "Plus & Minus", malgeteilt: "Mal & Geteilt", flaeche: "Fläche & Umfang", uhrzeit: "Uhrzeit", geld: "Geld", brueche: "Brüche" };
     blatt(`<h2>Menü</h2>
+      ${VB.geht && !VB.app ? `<h3>📺 Vollbild</h3><button class="knopf klein ${VB.aktiv ? "hell" : "gold"}" id="vollbild">${VB.aktiv ? "Vollbild aus" : "⛶ Vollbild an"}</button><p class="leise">Ohne Browser-Leiste spielen.</p>` : ""}
       <h3>🔐 Geheimcode</h3>
       <form id="geheim-form" class="zeile"><input id="geheim" placeholder="Code eingeben" autocomplete="off" autocapitalize="characters"><button class="knopf klein">Einlösen</button></form>
       <p class="leise" id="geheim-msg">Den Geheimcode findest du unter dem Rubbelfeld der Geheimcode-Karte.</p>
       <h3>🧠 Rechen-Profi</h3><p class="leise">${st.richtig} richtig · ${st.falsch} falsch</p>
       <div class="themen">${Object.entries(S.mathe || {}).map(([k, v]) => `<span>${(M.namen && M.namen[k]) || themen[k] || k}: <span class="sterne">${"★".repeat(v.lvl)}${"☆".repeat(5 - v.lvl)}</span></span>`).join("") || `<span class="leise">Noch keine Aufgaben gelöst.</span>`}</div>
-      ${window.LC_MONSTER ? window.LC_MONSTER.menuHtml() : ""}
       ${window.LC_GRAFIK ? `<h3>🎨 Grafik</h3><div class="grafik-wahl"><button class="knopf klein ${window.LC_GRAFIK.aktiv === "3d" ? "gold" : "hell"}" data-grafik="3d" ${window.LC_GRAFIK.moeglich ? "" : "disabled"}>3D</button><button class="knopf klein ${window.LC_GRAFIK.aktiv === "3d" ? "hell" : "gold"}" data-grafik="einfach">einfach</button></div><p class="leise">${window.LC_GRAFIK.moeglich ? "„einfach“ ist schneller auf alten Handys." : "3D geht auf diesem Gerät leider nicht."}</p>` : ""}
       <h3>💾 Spielstand</h3><p class="leise">${SP.online() ? "Wird online gespeichert – auf jedem Handy gleich." : "Wird auf diesem Gerät gespeichert."}</p>
       <button class="knopf hell" id="abmelden">Anderen Spielcode eingeben</button>`);
@@ -533,6 +736,7 @@
         else $("#geheim-msg").textContent = "Diesen Code hast du schon eingelöst. 😉";
       } else { A.sfx("fehler"); $("#geheim-msg").textContent = "Hmm, dieser Code stimmt nicht. Schau nochmal genau hin!"; }
     };
+    if ($("#vollbild")) $("#vollbild").onclick = () => { if (VB.aktiv) VB.aus(); else VB.an(); setTimeout(() => { const b = $("#vollbild"); if (b) { b.textContent = VB.aktiv ? "Vollbild aus" : "⛶ Vollbild an"; b.className = "knopf klein " + (VB.aktiv ? "hell" : "gold"); } }, 400); };
     document.querySelectorAll("[data-grafik]").forEach(b => b.onclick = () => { const m = b.dataset.grafik; if ((m === "3d") === (window.LC_GRAFIK.aktiv === "3d")) return; speichern(); window.LC_GRAFIK.setze(m); });
     $("#abmelden").onclick = () => { speichern(); SP.vergissCode(); zu(); S = null; inselKnoepfe(); $("#hud").hidden = true; $("#dock").hidden = true; seiten(false); if (R.frei) R.frei.an(false); zeigeStart(); };
   }
@@ -557,7 +761,7 @@
   function tippen(sx, sy) {
     if (!S) return;
     for (const c of coinsAnStellen) if (Math.hypot(sx - c.x, sy - c.y) < 28) { einsammeln(c.k, c.x, c.y); return; }
-    if (lambo) { const [lx, ly] = R.iso(lambo.x, lambo.y); if (Math.hypot(sx - lx, sy - ly) < 34) { plusMuenzen(25 + S.stufe * 5, lx, ly); burst(lx, ly, 14, ["#ffd166", "#ffffff", "#16b5b0"]); A.sfx("lambo"); ereignis("lambo", 1); sprich("hueseyin", "Hey Leon! 👋 Gut aufgepasst – hier ist eine Lieferung Münzen für dich!"); lambo = null; return; } }
+    if (lambo) { const [lx, ly] = R.iso(lambo.x, lambo.y); if (Math.hypot(sx - lx, sy - ly) < 34) { plusMuenzen(Math.max(25 + S.stufe * 5, rund(einkommen() * 2)), lx, ly); burst(lx, ly, 14, ["#ffd166", "#ffffff", "#16b5b0"]); A.sfx("lambo"); ereignis("lambo", 1); sprich("hueseyin", "Hey Leon! 👋 Gut aufgepasst – hier ist eine Lieferung Münzen für dich!"); lambo = null; return; } }
     if (window.LC_MONSTER && window.LC_MONSTER.tippe(sx, sy)) return;
     const treffer = R.pick ? R.pick(sx, sy) : undefined;
     if (treffer) { A.sfx("tap"); if (treffer.turm) { turmBlatt(); if (S.tut === 3) S.tut = 4; } else if (F()[treffer.x + "," + treffer.y]) feldAntippen(treffer.x, treffer.y); return; }
@@ -585,7 +789,7 @@
     if (g.bauEnde && g.bauEnde > Date.now()) {
       const rest = Math.ceil((g.bauEnde - Date.now()) / 1000);
       blatt(`<div class="info-kopf"><span class="k-icon gross">🏗️</span><div><h2>Hier wird gebaut!</h2><p class="leise">${defs[g.id].name} · noch ${rest} Sekunden</p></div></div><p>Hilf den Bauarbeitern: Löse eine Aufgabe und das Gebäude ist sofort fertig.</p><button class="knopf gold" id="turbo">⚡ Turbo-Bau</button>`);
-      $("#turbo").onclick = () => { zu(); frage({ titel: "⚡ Turbo-Bau", unter: "Richtig gerechnet = sofort fertig!", kontext: {}, bonus: 0 }, () => { g.bauEnde = Date.now() - 1; dirty = true; }); };
+      $("#turbo").onclick = () => { zu(); frage({ titel: "⚡ Turbo-Bau", unter: "Löse die Aufgabe – dann ist es sofort fertig!", kontext: {}, bonus: 0, turbo: true }, () => { g.bauEnde = Date.now() - 1; ereignis("turbo", 1); dirty = true; }); };
       return;
     }
     if ((g.lager || 0) >= 1) { const [px, py] = R.iso(x + 0.5, y + 0.5); einsammeln(k, px, (lastTops[k] ?? py) - 16); return; }
@@ -655,28 +859,36 @@
       naechsterLambo -= dt;
       if (!lambo && naechsterLambo <= 0) { lambo = { s: -1, quer: Math.random() < 0.5 }; naechsterLambo = 40 + Math.random() * 40; A.sfx("lambo"); }
       if (lambo) { const lb = R.frei && R.frei.aktiv ? R.frei.pos() : null, lv = lb ? ((lambo.quer ? lb.x : lb.y) - lambo.s) : 9, ls = lb ? Math.abs((lambo.quer ? lb.y : lb.x) - 4.5) : 9;
-        const lk = ls < 0.36 && lv > -0.1 && lv < 1.2 ? Math.max(0, Math.min(1, (lv - 0.5) / 0.6)) : 1; lambo.k = (lambo.k == null ? 1 : lambo.k); lambo.k += (lk - lambo.k) * Math.min(1, dt * (lk < lambo.k ? 8 : 1.5));
+        const lf2 = lb && R.frei.fahrt, lh = lf2 ? 0.62 : 0.5;   // fährt Leon selbst, hält der Lambo mehr Abstand
+        const lk = ls < (lf2 ? 0.44 : 0.36) && lv > -0.15 && lv < lh + 0.7 ? Math.max(0, Math.min(1, (lv - lh) / 0.6)) : 1; lambo.k = (lambo.k == null ? 1 : lambo.k); lambo.k += (lk - lambo.k) * Math.min(1, dt * (lk < lambo.k ? 8 : 1.5));
         if (lk < 0.6 && !(lambo.hupe > 0)) { lambo.hupe = 4; A.sfx("hupe"); } lambo.hupe = (lambo.hupe || 0) - dt;
         lambo.s += dt * 1.4 * lambo.k; if (lambo.quer) { lambo.x = lambo.s; lambo.y = 4.5; } else { lambo.x = 4.5; lambo.y = lambo.s; } if (lambo.s > N + 1) lambo = null; }
       naechsterTipp -= dt;
-      if (naechsterTipp <= 0) { naechsterTipp = 150; const tl = S.gold && D.tippsGold ? D.tipps.concat(D.tippsGold) : D.tipps; if ($("#blatt").hidden && $("#mathe").hidden && S.tut >= 4) sprich("yagmur", tl[(S.tipp = ((S.tipp || 0) + 1)) % tl.length], 5000); }
+      if (naechsterTipp <= 0) { naechsterTipp = 300; const tl = S.gold && D.tippsGold ? D.tipps.concat(D.tippsGold) : D.tipps; if ($("#blatt").hidden && $("#mathe").hidden && S.tut >= 4) sprich("yagmur", tl[(S.tipp = ((S.tipp || 0) + 1)) % tl.length], 5000); }
 
       leute.forEach(p => { p.s += p.v * dt; if (p.s > N) p.s = 0; if (p.s < 0) p.s = N; if (p.quer) { p.x = p.s; p.y = p.spur; } else { p.x = p.spur; p.y = p.s; } });
       // Autos fahren ihre Runde; steht Leon (Lauf-Modus) auf der Spur, bremsen sie vor ihm und hupen kurz
       if (!autoSpuren) autoSpuren = AUTO_SPUREN.map(a => Object.assign({ s: (t * a.v + a.ab) % (N + 2), k: 1, hupe: 0 }, a));
-      const lp = R.frei && R.frei.aktiv ? R.frei.pos() : null;
+      const lp = R.frei && R.frei.aktiv ? R.frei.pos() : null, lf = lp && R.frei.fahrt;   // lf: Leon fährt (Lambo/Board) -> mehr Abstand
+      const bSeit = lf ? (lf.art === "lambo" ? 0.42 : 0.36) : 0.34, bHalt = lf ? (lf.art === "lambo" ? 0.6 : 0.48) : 0.45;
       const bremse = (quer, lage, pos, dir) => {
         if (!lp) return 1;
         const seit = Math.abs(quer ? lp.y - lage : lp.x - lage), vor = ((quer ? lp.x : lp.y) - pos) * dir;
-        return seit < 0.34 && vor > -0.1 && vor < 1.1 ? Math.max(0, Math.min(1, (vor - 0.45) / 0.55)) : 1;
+        return seit < bSeit && vor > -0.15 && vor < bHalt + 0.7 ? Math.max(0, Math.min(1, (vor - bHalt) / 0.55)) : 1;
       };
       const autos = autoSpuren.map(a => {
-        const pos = a.dir > 0 ? a.s - 1 : N - a.s, b = bremse(a.quer, a.lage, pos, a.dir);
+        const pos = a.dir > 0 ? a.s - 1 : N - a.s, b = bremse(a.quer, a.lage + (a.aus || 0), pos, a.dir);
         a.k += (b - a.k) * Math.min(1, dt * (b < a.k ? 8 : 1.5));
         a.hupe -= dt; if (b < 0.6 && a.hupe <= 0) { a.hupe = 4; A.sfx("hupe"); }
-        a.s = (a.s + dt * a.v * a.k) % (N + 2);
-        const p = a.dir > 0 ? a.s - 1 : N - a.s;
-        return a.quer ? { x: p, y: a.lage, farbe: a.farbe } : { x: a.lage, y: p, farbe: a.farbe };
+        // Wartet ein Auto lange vor Leon, lenkt es vorsichtig um ihn herum und danach zurück in die Spur
+        a.warte = b < 0.15 ? (a.warte || 0) + dt : Math.max(0, (a.warte || 0) - dt * 0.5);
+        if (a.warte > 2.5 && lp) { const d = a.lage - (a.quer ? lp.y : lp.x); a.ausZiel = (d >= 0 ? 1 : -1) * Math.min(0.55, Math.max(0, bSeit + 0.06 - Math.abs(d))); }
+        else if (a.warte < 0.1 || !lp) a.ausZiel = 0;
+        const dA = (a.ausZiel || 0) - (a.aus || 0), weicht = Math.abs(dA) > 0.01 && a.warte > 2.5;
+        a.aus = (a.aus || 0) + Math.sign(dA) * Math.min(Math.abs(dA), dt * 0.3);
+        a.s = (a.s + dt * (weicht ? Math.max(a.v * a.k, 0.3) : a.v * a.k)) % (N + 2);
+        const p = a.dir > 0 ? a.s - 1 : N - a.s, l = a.lage + a.aus;
+        return a.quer ? { x: p, y: l, farbe: a.farbe } : { x: l, y: p, farbe: a.farbe };
       });
       if (lambo) autos.push({ x: lambo.x, y: lambo.y, farbe: "26272b", lambo: true });
 
@@ -695,7 +907,7 @@
         ctx.fillStyle = "rgba(6,59,58,.25)"; ctx.beginPath(); ctx.ellipse(px, cy + 17, 10, 3, 0, 0, 7); ctx.fill();
         ctx.fillStyle = voll ? "#ff8a5c" : "#ffffff"; ctx.beginPath(); ctx.arc(px, cy, 16, 0, 7); ctx.fill();
         ctx.fillStyle = "#ffc531"; ctx.beginPath(); ctx.arc(px, cy, 12, 0, 7); ctx.fill();
-        ctx.fillStyle = "#e0a325"; ctx.font = "700 14px Fredoka, system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("$", px, cy + 1);
+        ctx.fillStyle = "#e0a325"; ctx.font = "700 14px Fredoka, system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("★", px, cy + 1);
         coinsAnStellen.push({ k, x: px, y: cy });
       });
       // Hinweis-Pfeil im Tutorial
@@ -725,6 +937,7 @@
   }
   function stufenTurm() {
     if (!$("#mathe").hidden) { setTimeout(stufenTurm, 700); return; }   // erst nach der Rechenaufgabe, sonst schließt sie das Fenster gleich wieder
+    if (window.LC_MONSTER && window.LC_MONSTER.jubeln) window.LC_MONSTER.jubeln();   // die Sandfreunde jubeln mit
     const st = S.turm.stufe, s = D.turm.stufen[st - 1], ende = st >= D.turm.stufen.length;
     const zeigeBlatt = () => {
       blatt(`<div class="feier${ende ? " gross-feier" : ""}"><div class="feier-stern">${ende ? "🏆" : "🗼"}</div><h2>${ende ? "Der Mega-Turm ist fertig!" : `Etage ${st} fertig!`}</h2><p><b>${s.titel}</b></p><p>Dein Mega-Turm ist jetzt ${st * 85} Meter hoch!</p>${ende ? `<p>Du bist ein echter Super-Bürgermeister! Und das Beste: Es geht weiter …</p>` : ""}<button class="knopf gold" id="weiter-ok">${ende ? "Was kommt jetzt? ✨" : "Weiter bauen!"}</button></div>`);
@@ -739,23 +952,62 @@
   // ---------- Schnittstelle für Zusatz-Module (z. B. js/monster.js) ----------
   const spielApi = {
     get S() { return S; }, felder: () => (S ? F() : {}), welt, frei, N, TURM, lastTops, fmt, frage, plusMuenzen, plusXP, burst, konfetti, sprich, toast, ereignis, hud, blatt, zu,
-    ertragProMin, sfx: A.sfx, dirty: () => { dirty = true; }, offen: () => $("#blatt").hidden && $("#mathe").hidden
+    ertragProMin, einkommen, sfx: A.sfx, dirty: () => { dirty = true; }, offen: () => $("#blatt").hidden && $("#mathe").hidden
   };
   if (window.LC_MONSTER) window.LC_MONSTER.init(spielApi);
 
   // ---------- Freies Laufen (3D): Spiel-Logik für Joystick-Modus ----------
+  // ---------- Goldene Muscheln (3D): jeden Tag 5 versteckte Muscheln pro Insel ----------
+  const MUSCHELN_PRO_TAG = 5;
+  function muschelStand() {
+    if (!S.muscheln || typeof S.muscheln !== "object" || S.muscheln.tag !== heute()) S.muscheln = { tag: heute(), gefunden: [], gesamt: (S.muscheln && +S.muscheln.gesamt) || 0, alleTage: (S.muscheln && +S.muscheln.alleTage) || 0 };
+    if (!Array.isArray(S.muscheln.gefunden)) S.muscheln.gefunden = [];
+    return S.muscheln;
+  }
+  function zufallAus(txt) { let h = 2166136261; for (let i = 0; i < txt.length; i++) { h ^= txt.charCodeAt(i); h = Math.imul(h, 16777619); } return () => { h += 0x6d2b79f5; let x = h; x = Math.imul(x ^ (x >>> 15), x | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; }
+  function muschelPlaetze() {
+    const ort = amGold() ? "gold" : "stadt", rnd = zufallAus(heute() + ort + code), liste = [];
+    // 2 an der Strandpromenade, 3 auf der Insel (gern in den Dünen am Rand, hinter Gebäuden oder auf einem Dach)
+    for (let k = 0; k < 2; k++) liste.push({ id: ort + "-" + k, art: "promenade", u: (k * 0.5 + 0.1 + rnd() * 0.3) % 1, off: 0.18 + rnd() * 0.15 });
+    const kand = []; for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (!welt.strasse(i, j) && !(i === TURM[0] && j === TURM[1]) && !welt.palmen.some(([a, b]) => a === i && b === j)) kand.push([i, j]);
+    for (let k = 2; k < MUSCHELN_PRO_TAG && kand.length; k++) { const [i, j] = kand.splice(Math.floor(rnd() * kand.length), 1)[0]; liste.push({ id: ort + "-" + k, art: "feld", i, j }); }
+    return liste;
+  }
+  const muschelnRest = () => { if (!S) return 0; const st = muschelStand(), ort = amGold() ? "gold" : "stadt"; return MUSCHELN_PRO_TAG - st.gefunden.filter(id => String(id).indexOf(ort + "-") === 0).length; };
+  function muschelnFuer3d() {
+    if (!S || S.tut < 4) return null;
+    const st = muschelStand();
+    return { key: st.tag + (amGold() ? "gold" : "stadt"), liste: muschelPlaetze().filter(m => !st.gefunden.includes(m.id)) };
+  }
+  function muschelGefunden(id, x, y) {
+    if (!S || !id) return;
+    const st = muschelStand(); if (st.gefunden.includes(id)) return;
+    st.gefunden.push(id); st.gesamt++;
+    const ort = String(id).split("-")[0], n = st.gefunden.filter(m => String(m).indexOf(ort + "-") === 0).length;
+    plusMuenzen(Math.max(20, rund(einkommen() * 2)), x, y); plusXP(5); A.sfx("geheim"); burst(x, y, 18, ["#ffd86b", "#ff9ec4", "#ffffff"]);
+    ereignis("muschel", 1);
+    if (n >= MUSCHELN_PRO_TAG) {
+      st.alleTage++; S.bausteine = (S.bausteine || 0) + 5; konfetti(); hud();
+      setTimeout(() => sprich("hueseyin", "Wahnsinn, Chef! Alle 5 goldenen Muscheln von heute gefunden! 🐚 Dafür gibt's 🧱 5 Bausteine. Morgen verstecke ich neue!", 7000), 300);
+    } else toast(`🐚 Goldene Muschel gefunden! ${n} von ${MUSCHELN_PRO_TAG} – heute sind noch ${MUSCHELN_PRO_TAG - n} versteckt.`, 4000);
+    sticker(); dirty = true;
+  }
+
   const freiApi = {
     offen: () => !!S && $("#blatt").hidden && $("#mathe").hidden && !document.querySelector("#lcd3:not(.weg), #lc3d:not(.weg)"),
     tippen: (x, y) => tippen(x, y),
     sfx: n => A.sfx(n),
     istGelernt: () => !!(S && S.lauf),
     gelernt: () => { if (!S || S.lauf) return; S.lauf = 1; dirty = true; if (S.tut === 0) sprich("yagmur", "Super, so läufst du! Lauf jetzt zum leuchtenden Feld und bau dort dein erstes Haus.", 8000); },
-    sammeln: (art, x, y, kombo) => {
+    sammeln: (art, x, y, kombo, id) => {
       if (!S) return;
-      if (art === "stern") { plusXP(2); pops.push({ x, y: y - 10, txt: "+2 ⭐", l: 1 }); A.sfx("muenze"); hud(); dirty = true; }
-      else plusMuenzen(1, x, y);
-      if (kombo >= 5 && kombo % 5 === 0) { plusMuenzen(3, x, y - 20); pops.push({ x, y: y - 40, txt: "Kombo-Bonus +3", l: 1.3 }); }
+      if (art === "muschel") { muschelGefunden(id, x, y); return; }
+      const wert = Math.max(1, Math.round(einkommen() / 60));   // eine Lauf-Münze ≈ eine Sekunde Einkommen (mindestens 1)
+      if (art === "stern") { plusXP(2); pops.push({ x, y: y - 10, txt: "+2 ⭐", l: 1 }); A.sfx("muenze"); ereignis("sterne", 1); hud(); dirty = true; }
+      else plusMuenzen(wert, x, y);
+      if (kombo >= 5 && kombo % 5 === 0) { const kb = Math.max(3, wert * 3); plusMuenzen(kb, x, y - 20); pops.push({ x, y: y - 40, txt: "Kombo-Bonus +" + fmt(kb), l: 1.3 }); }
     },
+    muscheln: () => muschelnFuer3d(),
     // Münz-Rennen (Ringe in 60 s): Belohnung und Bestzeit
     rennenBest: () => (S && S.rennenBest) || null,
     stufe: () => (S && S.stufe) || 1,
@@ -767,8 +1019,10 @@
     },
     rennenEnde: ({ geschafft, zeit, ringe, gesamt }) => {
       if (!S) return null;
-      let lohn = geschafft ? 15 + S.stufe * 2 : ringe * 2, neu = false;
-      if (geschafft && (!S.rennenBest || zeit < S.rennenBest)) { neu = true; S.rennenBest = zeit; lohn += 10; }
+      const e = einkommen();
+      let lohn = geschafft ? Math.max(15 + S.stufe * 2, rund(e * 2)) : ringe * Math.max(2, rund(e / 20)), neu = false;
+      if (geschafft && (!S.rennenBest || zeit < S.rennenBest)) { neu = true; S.rennenBest = zeit; lohn += Math.max(10, rund(e)); }
+      if (geschafft) ereignis("rennen", 1);
       if (lohn > 0) plusMuenzen(lohn, innerWidth / 2, innerHeight * 0.4);
       plusXP(geschafft ? 5 : 1); A.sfx(geschafft ? "levelup" : "tap");
       const z = String(zeit).replace(".", ",");
@@ -890,6 +1144,7 @@
     document.addEventListener("pointerdown", () => { try { if (R.frei && R.frei.bereit && screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(() => {}); } catch (e) { } }, { once: true });
     document.addEventListener("visibilitychange", () => { if (!S) return; if (document.hidden) speichern(); else { offlineErtrag(); dirty = true; } });
     if (FIG.leon) { $("#avatar").innerHTML = FIG.leon.svg; $("#start-leon").innerHTML = FIG.leon.svg; }
+    startTastatur();
     zeigeStart();
     requestAnimationFrame(schleife);
     window.LC_DEBUG = { get S() { return S; }, plusMuenzen: n => plusMuenzen(n), zeit: x => { t = x; }, get autos() { return autoSpuren; }, reise: z => reise(z), kapitel2: () => kapitel2Feier() };

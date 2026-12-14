@@ -417,8 +417,7 @@
         ins(K.innen, new B(0.07, 0.03, 0.01), M4(sd * 0.68, 0.34, HZ - 0.006), ATLAS.weiss);                          // kleiner weißer Rückstrahler an der Ecke
       });
       K.dunkel.push([new B(1.5, 0.07, 0.04), HF(0, 0.848, 0.012)]);                                                 // dünnes schwarzes Band, Mitte als Schlitz
-      K.dunkel.push([new B(0.46, 0.13, 0.03), HF(0, 0.52, 0.012)]);                                                 // Kennzeichen-Mulde
-      ins(K.innen, new B(0.4, 0.1, 0.01), HF(0, 0.52, 0.03), ATLAS.weiss);                                          // Kennzeichen leer
+      K.lack.push([new B(0.46, 0.13, 0.03), HF(0, 0.52, 0.012)]);                                                   // glatte Fläche im matten Lack (kein Kennzeichen am Lambo)
       // großer Diffusor mit senkrechten, nach hinten ansteigenden Finnen
       K.dunkel.push(box(1.32, 0.14, 0.05, 0, 0.33, HZ - 0.005));
       K.dunkel.push(box(1.36, 0.02, 0.5, 0, 0.215, HZ + 0.16, 0.22));
@@ -740,13 +739,17 @@
       vMax: 4.2 * L, vBoost: 6.5 * L, beschl: 3.6 * L, bremse: 6 * L, vRueck: 1.2 * L, lenk: 2.7, griff: 4.5, griffDrift: 1.2, rollWid: 0.5, driftAb: 0.55
     } : {
       vMax: 3.4 * L, vBoost: 5.2 * L, beschl: 2.2 * L, bremse: 4.5 * L, vRueck: 0.9 * L, lenk: 1.9, griff: 9, griffDrift: 1.5, rollWid: 0.35, driftAb: 0.6
+    }, {
+      // Fahrgefühl (Arcade): Anfahr-Schub, Lenk-Tempo, Heck-Schwung, Federung der Karosserie, Boost-Schub
+      kick: 0, lenkRate: 10, angRate: board ? 7 : 9, driftSchwung: 1, rollK: board ? 0.12 : 0.05, rollMax: 0.12, nickK: 0.012, nickMax: 0.05,
+      feder: 0, daempf: 12, boostKick: 0, boostFov: board ? 9 : 11, boostShake: 0.08, tankAb: 2.6, tankAuf: 4.5, prall: 0.3, radLenk: 0.5
     }, o.physik || {});
     const fx = o.effekte || null;
     const kollision = o.kollisionTest || (() => false);
     const boden = o.boden || (() => 0);
     const vel = new THREE.Vector2(), fwd = new THREE.Vector2(), lat = new THREE.Vector2();
     const position = new THREE.Vector3().copy(fz.position);
-    let yaw = fz.rotation.y, angV = 0, vF = 0, vFalt = 0, drift = 0, boostTank = 1, boostAn = false, boostK = 0, lenkW = 0, zeit = 0, staubT = 0, crashT = 0, roll = 0, nick = 0, driftZeit = 0;
+    let yaw = fz.rotation.y, angV = 0, vF = 0, vFalt = 0, drift = 0, boostTank = 1, boostAn = false, boostK = 0, lenkW = 0, zeit = 0, staubT = 0, crashT = 0, roll = 0, nick = 0, driftZeit = 0, rollV = 0, nickV = 0;
     const hoerer = {};
     const sende = (n, d) => (hoerer[n] || []).forEach(f => { try { f(d); } catch (e) { } });
     // Spuren und Speed-Lines kommen in die Szene, sobald es eine gibt
@@ -756,9 +759,13 @@
     function szeneSichern() { if (!szene) { let p = fz; while (p.parent) p = p.parent; if (p.isScene) szene = p; } if (szene && !spuren.mesh.parent) { szene.add(spuren.mesh); szene.add(sl.lines); } }
     const tmpV = new THREE.Vector3(), tmpW = new THREE.Vector3();
     const weltPunkt = (lok, out) => out.copy(lok).applyAxisAngle(THREE.Object3D.DefaultUp, yaw).add(position);
+    // Mittellinie (vorn, Mitte, hinten) und die vier Ecken (etwas eingerückt), damit auch die Flanken an Wänden anstoßen
+    const halbB = (fz.userData.breite || L * 0.43) * 0.42;
     function blockiert(x, z) {
-      const f = L * 0.42;
-      return kollision(x, z) || kollision(x + fwd.x * f, z + fwd.y * f) || kollision(x - fwd.x * f, z - fwd.y * f);
+      const f = L * 0.42, fe = L * 0.36, bx = lat.x * halbB, bz = lat.y * halbB;
+      return kollision(x, z) || kollision(x + fwd.x * f, z + fwd.y * f) || kollision(x - fwd.x * f, z - fwd.y * f) ||
+        kollision(x + fwd.x * fe + bx, z + fwd.y * fe + bz) || kollision(x + fwd.x * fe - bx, z + fwd.y * fe - bz) ||
+        kollision(x - fwd.x * fe + bx, z - fwd.y * fe + bz) || kollision(x - fwd.x * fe - bx, z - fwd.y * fe - bz);
     }
     function update(dt, sx, sy, boost) {
       dt = klemme(dt || 0, 0, 0.05); if (dt <= 0) return api;
@@ -768,15 +775,18 @@
       vF = vel.dot(fwd); let vL = vel.dot(lat);
       // Boost
       const willBoost = !!boost && boostTank > 0.02 && sy >= -0.1;
-      if (willBoost && !boostAn) { sende("boost", { an: true }); if (fx) { fx.fovKick(board ? 9 : 11, 0.7); fx.shake(0.08, 0.3); } }
+      if (willBoost && !boostAn) {
+        sende("boost", { an: true }); if (fx) { fx.fovKick(P.boostFov, 0.7); fx.shake(P.boostShake, 0.35); }
+        if (vF > -0.05 * L) { vF += P.boostKick; nickV -= P.boostKick / L * 0.9; }   // Turbo-Tritt: spürbarer Schub nach vorn, Nase hebt sich
+      }
       if (!willBoost && boostAn) sende("boost", { an: false });
       boostAn = willBoost;
-      boostTank = klemme(boostTank + (boostAn ? -dt / 2.6 : dt / 4.5), 0, 1);
+      boostTank = klemme(boostTank + (boostAn ? -dt / P.tankAb : dt / P.tankAuf), 0, 1);
       boostK += ((boostAn ? 1 : 0) - boostK) * Math.min(1, dt * 6);
       const vMax = mix(P.vMax, P.vBoost, boostK);
       // Gas / Bremse
       let bremst = false;
-      if (sy > 0.05) { if (vF < -0.2) { vF += P.bremse * sy * dt; bremst = true; } else vF += P.beschl * sy * dt * (1 - 0.6 * klemme(vF / vMax, 0, 1)); }
+      if (sy > 0.05) { if (vF < -0.2) { vF += P.bremse * sy * dt; bremst = true; } else { const lo = 1 - klemme(vF / P.vMax, 0, 1); vF += P.beschl * sy * dt * (1 - 0.6 * klemme(vF / vMax, 0, 1)) * (1 + P.kick * lo * lo); } }
       else if (sy < -0.05) { if (vF > 0.2) { vF -= P.bremse * -sy * dt; bremst = true; } else vF = Math.max(-P.vRueck, vF - P.beschl * 0.6 * -sy * dt); }
       if (boostAn) vF += P.beschl * 1.4 * dt;
       vF -= vF * P.rollWid * dt * (Math.abs(sy) < 0.05 ? 1.6 : 1);
@@ -785,30 +795,34 @@
       const t01 = klemme(Math.abs(vF) / P.vMax, 0, 1.6);
       const driftWunsch = Math.abs(sx) > 0.55 && vF > P.vMax * P.driftAb ? 1 : 0;
       drift += (driftWunsch - drift) * Math.min(1, dt * (driftWunsch ? 3 : 2.2));
-      lenkW += (sx - lenkW) * Math.min(1, dt * 10);
+      lenkW += (sx - lenkW) * Math.min(1, dt * P.lenkRate);
       const lenkKraft = klemme(Math.abs(vF) / (P.vMax * 0.2), 0, 1) * (1 - 0.32 * klemme(t01, 0, 1)) * (1 + drift * 0.45);
       const zielAng = -lenkW * P.lenk * lenkKraft * Math.sign(vF || 1);
-      angV += (zielAng - angV) * Math.min(1, dt * (board ? 7 : 9));
+      angV += (zielAng - angV) * Math.min(1, dt * P.angRate);
+      const yawAlt = yaw, frei0 = !blockiert(position.x, position.z);
       yaw += angV * dt;
+      fwd.set(Math.sin(yaw), Math.cos(yaw)); lat.set(Math.cos(yaw), -Math.sin(yaw));
+      if (frei0 && blockiert(position.x, position.z)) { yaw = yawAlt; angV *= -0.2; }   // nicht in die Wand hineindrehen (sonst klemmt das Auto)
       // seitliche Haftung
       vL *= Math.exp(-mix(P.griff, P.griffDrift, drift) * dt);
-      if (drift > 0.3) vL += -lenkW * vF * 0.16 * drift * dt * 4;   // Heck schwingt aus
+      if (drift > 0.3) vL += -lenkW * vF * 0.16 * drift * dt * 4 * P.driftSchwung;   // Heck schwingt aus
       fwd.set(Math.sin(yaw), Math.cos(yaw)); lat.set(Math.cos(yaw), -Math.sin(yaw));
       vel.set(fwd.x * vF + lat.x * vL, fwd.y * vF + lat.y * vL);
       // Bewegen + Kollision (mit Gleiten an Wänden)
       const nx = position.x + vel.x * dt, nz = position.z + vel.y * dt;
       crashT -= dt;
-      if (!blockiert(nx, nz)) { position.x = nx; position.z = nz; }
+      if (!frei0 || !blockiert(nx, nz)) { position.x = nx; position.z = nz; }   // steckt es schon fest (z. B. nach dem Einsteigen), darf es frei herausfahren
       else {
         const wucht = vel.length();
         if (!blockiert(nx, position.z)) { position.x = nx; vel.y *= -0.2; vel.x *= 0.7; }
         else if (!blockiert(position.x, nz)) { position.z = nz; vel.x *= -0.2; vel.y *= 0.7; }
-        else { vel.multiplyScalar(-0.3); }
+        else { vel.multiplyScalar(-P.prall); }
         if (wucht > P.vMax * 0.25 && crashT <= 0) {
           crashT = 0.35;
           const k = klemme(wucht / P.vMax, 0, 1.5);
-          sende("crash", { wucht: k });
-          if (fx) { fx.shake(0.12 + k * 0.3, 0.35 + k * 0.2); weltPunkt(fz.userData.frontLokal, tmpV); fx.partikel(board ? "glitzer" : "funken", tmpV, { menge: 0.5 + k * 0.6, skala: L / 4.2 * (board ? 2.5 : 1) }); }
+          sende("crash", { wucht: k, x: position.x + fwd.x * L * 0.5, z: position.z + fwd.y * L * 0.5 });
+          nickV += k * 1.6 * (vF >= 0 ? 1 : -1); rollV += (Math.random() - 0.5) * k * 1.2;   // Karosserie wippt nach
+          if (fx) { fx.shake(0.05 + k * 0.1, 0.3 + k * 0.15); weltPunkt(fz.userData.frontLokal, tmpV); fx.partikel("glitzer", tmpV, { menge: 0.5 + k * 0.6, skala: L / 4.2 * (board ? 2.5 : 1) }); }   // sanft: leichtes Wackeln, Glitzer statt Funken
         }
       }
       vF = vel.dot(fwd);
@@ -817,10 +831,17 @@
       // Darstellung
       fz.position.copy(position); fz.rotation.y = yaw;
       const beschl = (vF - vFalt) / dt; vFalt = vF;
-      roll += (klemme(-angV * vF / L * (board ? 0.12 : 0.05), -0.12, 0.12) * (board ? 2.2 : 1) - roll) * Math.min(1, dt * 6);
-      nick += (klemme(-beschl / L * 0.012, -0.05, 0.05) - nick) * Math.min(1, dt * 5);
+      const rollZiel = klemme(-angV * vF / L * P.rollK, -P.rollMax, P.rollMax) * (board ? 2.2 : 1), nickZiel = klemme(-beschl / L * P.nickK, -P.nickMax, P.nickMax);
+      if (P.feder > 0) {   // gefederte Karosserie: neigt sich in Kurven, taucht beim Bremsen ein, schwingt kurz nach
+        rollV += ((rollZiel - roll) * P.feder - rollV * P.daempf) * dt; roll += rollV * dt;
+        nickV += ((nickZiel - nick) * P.feder - nickV * P.daempf) * dt; nick += nickV * dt;
+        roll = klemme(roll, -P.rollMax * 1.6, P.rollMax * 1.6); nick = klemme(nick, -P.nickMax * 1.8, P.nickMax * 1.8);
+      } else {
+        roll += (rollZiel - roll) * Math.min(1, dt * 6);
+        nick += (nickZiel - nick) * Math.min(1, dt * 5);
+      }
       fz.neigen(roll, nick + (board ? -0.05 * boostK : 0));
-      fz.lenken(lenkW * 0.5); fz.rollen(vF * dt); fz.boost(boostK); fz.bremslicht(bremst ? 1 : 0);
+      fz.lenken(lenkW * P.radLenk); fz.rollen(vF * dt); fz.boost(boostK); fz.bremslicht(bremst ? 1 : 0);
       fz.update(dt);
       // Spuren + Staub
       spuren.update(dt);
@@ -880,6 +901,19 @@
       on(n, f) { (hoerer[n] = hoerer[n] || []).push(f); return api; },
       get position() { return position; }, get yaw() { return yaw; }, get tempo() { return Math.abs(vF); }, get tempo01() { return klemme(Math.abs(vF) / P.vMax, 0, 1.5); },
       get boostTank() { return boostTank; }, get boost() { return boostK; }, get drift() { return drift; }, physik: P, spuren: spuren.mesh,
+      // Anstoßen (Auto, Hindernis): n zeigt vom Hindernis weg. Geschwindigkeit wird zurückgeworfen, Karosserie wippt. Gibt die Aufprall-Wucht zurück.
+      stoss(nx, nz, so) {
+        so = so || {};
+        const vn = vel.x * nx + vel.y * nz, prall = so.prall === undefined ? 0.6 : so.prall;
+        if (vn < 0) { vel.x -= vn * (1 + prall) * nx; vel.y -= vn * (1 + prall) * nz; }
+        const vn2 = vel.x * nx + vel.y * nz, mn = so.min || 0;
+        if (vn2 < mn) { vel.x += (mn - vn2) * nx; vel.y += (mn - vn2) * nz; }
+        const w = Math.max(0, -vn);
+        if (so.dreh) angV += so.dreh;
+        nickV += klemme(w / L, 0, 4) * 0.9 * (so.vorn === false ? -1 : 1); rollV += (Math.random() - 0.5) * klemme(w / L, 0, 4) * 0.8;
+        vF = vel.dot(fwd);
+        return w;
+      },
       kameraZuruecksetzen(cam) { kam.neu = true; if (cam && kam.fov0 !== null) { cam.fov = kam.fov0; cam.updateProjectionMatrix(); } kam.fov0 = null; },
       dispose() { spuren.dispose(); if (sl.lines.parent) sl.lines.parent.remove(sl.lines); sl.geo.dispose(); sl.mat.dispose(); }
     };

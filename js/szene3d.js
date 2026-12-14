@@ -1575,7 +1575,7 @@
     const SPF = opts.art === "spinat";
     ende.innerHTML = (opts.name ? `<div class="klein">Neuer ${SPF ? "Spinatfreund" : "Sandfreund"}:</div><div class="name">${esc(opts.name)}!</div><p>${esc(opts.name)} wohnt jetzt in deiner Stadt.</p>`
       : `<div class="name">Entzaubert!</div><p>Das ${SPF ? "Spinatmonster" : "Sandmonster"} ist wieder fröhlich.</p>`) +
-      (lohn ? `<div class="d3-lohn"><span>🪙 +${fmt(lohn.muenzen || 0)}</span><span>🧱 +${fmt(lohn.steine || 0)}</span>${lohn.xp ? `<span>⭐ +${fmt(lohn.xp)} XP</span>` : ""}</div>` : "") +
+      (lohn ? `<div class="d3-lohn"><span><i class="mz"></i> +${fmt(lohn.muenzen || 0)}</span><span>🧱 +${fmt(lohn.steine || 0)}</span>${lohn.xp ? `<span>⭐ +${fmt(lohn.xp)} XP</span>` : ""}</div>` : "") +
       `<button class="d3-knopf" type="button">Super!</button>`;
     ende.classList.add("da"); sfx("levelup");
     if (quer) { B.versatz = 0; B.versatzX = 0.27; } else B.versatz = 0.1;

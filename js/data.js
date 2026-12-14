@@ -84,11 +84,11 @@ window.LC_DATA = {
     "Je höher deine Stufe, desto mehr Gebäude kannst du bauen.",
     "Der Mega-Turm in der Mitte ist dein großes Ziel. Tipp ihn an!",
     "Gebäude kannst du ausbauen. Dann bringen sie mehr Münzen.",
-    "Hast du den Lambo schon gesehen? Tipp ihn an, wenn er vorbeifährt!"
+    "Hast du Hüseyins Lambo schon gesehen? Tipp ihn an, wenn er vorbeifährt!"
   ],
   // Tipps, sobald die Goldstrand-Insel frei ist
   tippsGold: [
-    "Über den Mega-Turm-Knopf 🗼 und den Riesenrad-Knopf 🎡 fährst du mit dem Boot zwischen LeonCity und der Goldstrand-Insel hin und her.",
+    "Mit dem Boot-Knopf ⛵ fährst du zwischen LeonCity und der Goldstrand-Insel hin und her.",
     "Deine Gebäude in LeonCity verdienen weiter Münzen, auch wenn du auf der Goldstrand-Insel bist.",
     "Das Sonnen-Riesenrad ist dein neues großes Ziel. Tipp es an!",
     "Mit jeder Riesenrad-Stufe werden neue Gebäude und neues Bauland frei."

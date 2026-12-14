@@ -90,7 +90,9 @@
   }
 
   // ---------- Spiel-Bezug ----------
-  const ARTIKEL = { Sandhaus: "das", Palmenpark: "den", Glasturm: "den", Tennisplatz: "den", "Schoko-Fabrik": "die", Wolkenkratzer: "den", "Segel-Hotel": "das", "Leon-Mall": "die", Fußballstadion: "das", "Palmen-Palast": "den" };
+  const ARTIKEL = { Sandhaus: "das", Palmenpark: "den", Glasturm: "den", Tennisplatz: "den", "Schoko-Fabrik": "die", Wolkenkratzer: "den", "Segel-Hotel": "das", "Leon-Mall": "die", Fußballstadion: "das", "Palmen-Palast": "den",
+    "Sushi-Restaurant": "das", "Salmegg Restaurant": "das", Kino: "das", "Flughafen-Terminal": "das", "Taj-Hotel auf der Palme": "das",
+    "Regenbogen-Eisdiele": "die", "Pferdchen-Karussell": "das", "Glitzer-Aquarium": "das", "Rutschen-Wasserpark": "den", "Looping-Achterbahn": "die", "Raketen-Startplatz": "den" };
   const fuer = name => (ARTIKEL[name] ? `für ${ARTIKEL[name]} ${name}` : `für ${name}`);
   function gebKosten(id, notfall) {
     const d = window.LC_DATA && window.LC_DATA.gebaeude;
@@ -905,7 +907,7 @@
   function winkelArt() {
     const arten = [["spitzer Winkel", () => r(10, 85)], ["rechter Winkel", () => 90], ["stumpfer Winkel", () => r(95, 175)], ["gestreckter Winkel", () => 180], ["überstumpfer Winkel", () => r(190, 350)]];
     const [name, gen] = pick(arten); const w = gen();
-    return { frage: `Die Rutsche im Mega-Turm hat einen Winkel von ${w}°. Was für ein Winkel ist das?`, antwort: name, falsch: shuffle(arten.filter(a => a[0] !== name).map(a => a[0])).slice(0, 3), pruef: "text",
+    return { frage: `Der Kran auf der Baustelle dreht seinen Arm um ${w}°. Was für ein Winkel ist das?`, antwort: name, falsch: shuffle(arten.filter(a => a[0] !== name).map(a => a[0])).slice(0, 3), pruef: "text",
       tipp: `Spitz: kleiner als 90°. Recht: genau 90°. Stumpf: zwischen 90° und 180°. Gestreckt: 180°. Überstumpf: mehr als 180°.` };
   }
   function linien() {
