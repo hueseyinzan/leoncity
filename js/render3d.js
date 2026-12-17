@@ -3834,8 +3834,8 @@
   const fahrzeugeOk = () => !!window.LC_FAHRZEUG && !FA.fehler && !!scene;
   // Fahrgefühl: kräftiger Anfahr-Schub (kick), starke Bremse, flinke Lenkung, leichtes Heck-Ausbrechen ab ca. halbem Tempo,
   // gefederte Karosserie (Neigen in Kurven, Eintauchen beim Bremsen), kurzer Turbo-Tritt beim Boost. Einheiten: Felder (12,5 m) pro Sekunde.
-  const PHYSIK_LAMBO = { vMax: 1.7, vBoost: 2.7, beschl: 2.3, kick: 1.3, bremse: 5.5, vRueck: 0.5, lenk: 2.45, lenkRate: 16, angRate: 13, griff: 8, griffDrift: 2.4,
-    driftAb: 0.52, driftSchwung: 1.25, rollWid: 0.4, rollK: 0.07, rollMax: 0.1, nickK: 0.016, nickMax: 0.065, feder: 150, daempf: 12, boostKick: 0.55, boostFov: 13, boostShake: 0.07,
+  const PHYSIK_LAMBO = { vMax: 1.7, vBoost: 2.7, beschl: 2.3, kick: 1.3, bremse: 5.5, vRueck: 0.5, lenk: 2.0, lenkRate: 6, angRate: 6, griff: 10, griffDrift: 4,
+    driftAb: 0.85, driftSchwung: 0.5, rollWid: 0.4, rollK: 0.035, rollMax: 0.05, nickK: 0.012, nickMax: 0.045, feder: 90, daempf: 16, boostKick: 0.55, boostFov: 13, boostShake: 0.07,
     tankAb: 2.0, tankAuf: 3.2, prall: 0.45, radLenk: 0.6 };
   const PHYSIK_BOARD = { vMax: 0.95, vBoost: 1.5, beschl: 1.9, kick: 1.0, bremse: 3.6, vRueck: 0.35, lenkRate: 14, angRate: 10, feder: 110, daempf: 11, boostKick: 0.3,
     boostShake: 0.05, tankAb: 2.0, tankAuf: 3.0, prall: 0.45 };
@@ -3956,7 +3956,9 @@
   // pro Bild, während Leon fährt: Linker Stick lenkt (vor = Gas, zurück = Bremse), Gas-/Boost-Knopf, Tasten W/A/S/D + Umschalt
   function fahrtSchritt(dt, t, welt) {
     const A0 = FA.aktiv, f = A0.f;
-    let sx = FR.ein.x, sy = 0;
+    // Stick sanfter: kleine Bewegungen in der Mitte zählen nicht, kleine Ausschläge lenken nur wenig (ruhiger geradeaus)
+    const sxRoh = FR.ein.x, sxB = Math.max(0, (Math.abs(sxRoh) - 0.12) / 0.88);
+    let sx = Math.sign(sxRoh) * Math.pow(Math.min(1, sxB), 1.6), sy = 0;
     for (const k in FR.tasten) { const v = TASTEN[k]; if (v && FR.tasten[k]) { sx += v[0]; if (v[1] < 0) sy = 1; if (v[1] > 0) sy = -1; } }
     if (FR.ein.y < -0.3) sy = Math.max(sy, Math.min(1, -FR.ein.y * 1.2));
     if (FR.ein.y > 0.35) sy = -FR.ein.y;
