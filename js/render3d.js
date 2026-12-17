@@ -1428,6 +1428,23 @@
     if (r > 0) { g.strokeStyle = "#ffffff"; g.lineWidth = 9; g.strokeRect(X(r), X(r), (N - 2 * r) * P, (N - 2 * r) * P); g.strokeStyle = "#ff8a5c"; g.setLineDash([P / 9, P / 9]); g.lineWidth = 6; g.strokeRect(X(r), X(r), (N - 2 * r) * P, (N - 2 * r) * P); g.setLineDash([]); }
     bodenTex.needsUpdate = true;
   }
+  // ---------- Gelände: Höhe des Sandbodens (Dünen auf den gesperrten Feldern) ----------
+  // Einmal pro Änderung als Raster abgetastet (1/16 Feld), pro Abfrage nur bilinear gelesen: billig, keine Speicher-Anlagen.
+  const GEL = { h: null, x0: -1.3, s: 1 / 16, n: 0 };
+  function gelaendeAbtasten(fn) {
+    const n = Math.ceil((N + 2.6) / GEL.s) + 1, h = new Float32Array(n * n);
+    let max = 0;
+    // feines Raster (1/16 Feld, das Dünen-Netz hat 1/8): bilinear gelesen liegt es höchstens Bruchteile eines Millimeters daneben, dazu 4 mm Luft
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const y = fn(GEL.x0 + i * GEL.s, GEL.x0 + j * GEL.s); h[j * n + i] = y > 0.002 ? y + 0.004 : 0; if (y > max) max = y; }
+    GEL.h = max > 0.002 ? h : null; GEL.n = n;
+  }
+  function gelaende(x, z) {
+    const h = GEL.h; if (!h) return 0;
+    const u = (x - GEL.x0) / GEL.s, v = (z - GEL.x0) / GEL.s, i = Math.floor(u), j = Math.floor(v), n = GEL.n;
+    if (i < 0 || j < 0 || i >= n - 1 || j >= n - 1) return 0;
+    const fx = u - i, fz = v - j, o = j * n + i;
+    return (h[o] * (1 - fx) + h[o + 1] * fx) * (1 - fz) + (h[o + n] * (1 - fx) + h[o + n + 1] * fx) * fz;
+  }
   // Zaun-Pfosten und Dünenhügel im abgesperrten Gebiet
   let zaun = null, duenenInsel = null;
   function sperrDeko(welt) {
@@ -1439,6 +1456,7 @@
       if (duenenInsel.userData.lcuTeil === "duenen") { duenenInsel.geometry.dispose(); duenenInsel.material.dispose(); }
       duenenInsel = null;
     }
+    GEL.h = null;   // Gelände wieder flach (wird unten neu abgetastet, falls es Dünen gibt)
     if (r <= 0) return;
     const pf = []; const a = r, b = N - r;
     for (let s = a; s <= b + 1e-6; s += 0.5) pf.push([s, a], [s, b], [a, s], [b, s]);
@@ -1446,8 +1464,23 @@
     pf.forEach(([x, z], i) => zaun.setMatrixAt(i, mx(x, 0.045, z, 0.014, 0.09, 0.014)));   // Absperr-Poller ca. 1,1 m
     zaun.castShadow = true; scene.add(zaun);
     const k = new Kit(), rz = rng(31);
-    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (welt.gesperrt(i, j) && !welt.strasse(i, j)) for (let q = 0; q < 2; q++) if (rz() < 0.6) k.geo(M.vc, G.halb, mx(i + 0.25 + rz() * 0.5, -0.01, j + 0.25 + rz() * 0.5, 0.35 + rz() * 0.2, 0.07 + rz() * 0.06, 0.18 + rz() * 0.1, 0, rz() * 3), q ? "#ffdb8a" : "#ffd27a");
+    const hk = [];   // Halbkugel-Dünen (Rückfall ohne umgebung3d.js): [x, z, sx, sy, sz, drehung]
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (welt.gesperrt(i, j) && !welt.strasse(i, j)) for (let q = 0; q < 2; q++) if (rz() < 0.6) {
+      const d = [i + 0.25 + rz() * 0.5, j + 0.25 + rz() * 0.5, 0.35 + rz() * 0.2, 0.07 + rz() * 0.06, 0.18 + rz() * 0.1, rz() * 3]; hk.push(d);
+      k.geo(M.vc, G.halb, mx(d[0], -0.01, d[1], d[2], d[3], d[4], 0, d[5]), q ? "#ffdb8a" : "#ffd27a");
+    }
     duenenInsel = UG ? UG.duenen([{ zellen: UG.duenenZellen(welt, N), h: 0.11 }], { detail: UGD0() }) : k.bauen(false); scene.add(duenenInsel);
+    // Gelände-Höhe einmal abtasten (Fahrzeuge und Leon stehen auf den Dünen statt darin zu versinken)
+    try {
+      gelaendeAbtasten(duenenInsel.hoehe || ((x, z) => {
+        let y = 0;
+        for (const [hx, hz, sx, sy, sz, a] of hk) {
+          const wx = x - hx, wz = z - hz, lx = Math.cos(a) * wx - Math.sin(a) * wz, lz = Math.sin(a) * wx + Math.cos(a) * wz, q = 1 - (lx / sx) * (lx / sx) - (lz / sz) * (lz / sz);
+          if (q > 0) y = Math.max(y, -0.01 + sy * Math.sqrt(q));
+        }
+        return y;
+      }));
+    } catch (e) { GEL.h = null; }
   }
 
   function festlandBauen() {
@@ -1590,6 +1623,53 @@
     return k.nurGeo();
   }
   const palmenPos = [], lampenPos = [];
+  // ---------- Feste Hindernisse (Palmen, Laternen, Bänke, Beete, Brunnen, Ampeln, Wartehäuschen, Cafés, Fahnen, Grüppchen) ----------
+  // Einmal beim Aufbau gesammelt, in ein Raster (1 Feld) einsortiert; pro Abfrage nur die Einträge eines Feldes. Kreise oder Rechtecke.
+  // PROPS: [typ (0 Kreis, 1 Rechteck), x, z, r bzw. halbe Breite, - bzw. halbe Tiefe, Höhe]
+  const PROPS = [], PG = { x0: -2, n: N + 4, start: null, idx: null, neu: true };
+  function propKreis(x, z, r, h, im, i) { PROPS.push([0, x, z, r, r, h, im || null, i || 0]); PG.neu = true; }   // im/i: nur solange Instanz i gezeigt wird
+  function propBox(x, z, hx, hz, h) { PROPS.push([1, x, z, hx, hz, h, null, 0]); PG.neu = true; }
+  function propGitter() {
+    PG.neu = false;
+    const n = PG.n, zaehl = new Int32Array(n * n + 1), R0 = 0.06;   // R0: größter Fahrzeug-Rand, der bei der Abfrage dazukommt
+    const zellen = (q, f) => { const i0 = Math.max(0, Math.floor(q[1] - q[3] - R0 - PG.x0)), i1 = Math.min(n - 1, Math.floor(q[1] + q[3] + R0 - PG.x0)), j0 = Math.max(0, Math.floor(q[2] - q[4] - R0 - PG.x0)), j1 = Math.min(n - 1, Math.floor(q[2] + q[4] + R0 - PG.x0)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) f(j * n + i); };
+    PROPS.forEach(q => zellen(q, c => zaehl[c + 1]++));
+    for (let c = 0; c < n * n; c++) zaehl[c + 1] += zaehl[c];
+    const idx = new Int32Array(zaehl[n * n]), pos = zaehl.slice();
+    PROPS.forEach((q, k) => zellen(q, c => { idx[pos[c]++] = k; }));
+    PG.start = zaehl; PG.idx = idx;
+  }
+  // Punkt (x, z) mit Rand m in einem Hindernis? (für die Fahrzeuge)
+  function propTreffer(x, z, m) {
+    if (PG.neu) propGitter();
+    const i = Math.floor(x - PG.x0), j = Math.floor(z - PG.x0), n = PG.n; if (i < 0 || j < 0 || i >= n || j >= n) return false;
+    const c = j * n + i;
+    for (let a = PG.start[c], b = PG.start[c + 1]; a < b; a++) {
+      const q = PROPS[PG.idx[a]], dx = x - q[1], dz = z - q[2];
+      if (q[6] && q[7] >= q[6].count) continue;   // bei niedriger Qualität ausgeblendet
+      if (q[0] === 0 ? dx * dx + dz * dz < (q[3] + m) * (q[3] + m) : Math.abs(dx) < q[3] + m && Math.abs(dz) < q[4] + m) return true;
+    }
+    return false;
+  }
+  // Leon (Kreis, Radius rad) aus den Hindernissen schieben, außer er ist drüber (Sprung)
+  function propSchieben(p, rad, hh) {
+    if (PG.neu) propGitter();
+    const i = Math.floor(p.x - PG.x0), j = Math.floor(p.y - PG.x0), n = PG.n; if (i < 0 || j < 0 || i >= n || j >= n) return;
+    const c = j * n + i;
+    for (let a = PG.start[c], b = PG.start[c + 1]; a < b; a++) {
+      const q = PROPS[PG.idx[a]]; if (hh >= q[5] - 0.02 || (q[6] && q[7] >= q[6].count)) continue;
+      if (q[0] === 0) {
+        const dx = p.x - q[1], dz = p.y - q[2], d2 = dx * dx + dz * dz, rr = q[3] + rad;
+        if (d2 >= rr * rr) continue;
+        const d = Math.sqrt(d2); if (d > 1e-6) { p.x = q[1] + dx / d * rr; p.y = q[2] + dz / d * rr; } else p.x = q[1] + rr;
+      } else {
+        const cx = clamp(p.x, q[1] - q[3], q[1] + q[3]), cz = clamp(p.y, q[2] - q[4], q[2] + q[4]), dx = p.x - cx, dz = p.y - cz, d2 = dx * dx + dz * dz;
+        if (d2 >= rad * rad) continue;
+        if (d2 > 1e-9) { const d = Math.sqrt(d2), k = (rad - d) / d; p.x += dx * k; p.y += dz * k; }
+        else { const l = p.x - (q[1] - q[3]), r = q[1] + q[3] - p.x, o = p.y - (q[2] - q[4]), u = q[2] + q[4] - p.y, mn = Math.min(l, r, o, u); if (mn === l) p.x -= l + rad; else if (mn === r) p.x += r + rad; else if (mn === o) p.y -= o + rad; else p.y += u + rad; }
+      }
+    }
+  }
   let palmenIM = null, palmenK = [], palmenExtraAb = 0, lampenExtraAb = 0, lampenIM = null, lichtPfuetzen = null;
   // Punkte auf einem Ring rund um die Insel (Abstand "aus" außerhalb des Insel-Rands), freigehalten: Straßen/Brücken, Platz, Lambo, Fahne, Stege, Brunnen
   function ringPunkte(aus, schritt, versatz) {
@@ -1708,6 +1788,7 @@
   function brunnenBauen() {
     // zwei Brunnen: der große auf dem Platz vorne, ein kleiner an der Ost-Promenade; alle Fontänen in EINEM InstancedMesh
     const k = new Kit(), orte = [[4.5, N + 0.75, 1], [...BRUNNEN2(), 0.72]];
+    orte.forEach(([x, z, s]) => propKreis(x, z, 0.42 * s, 0.25));
     orte.forEach(([x, z, s]) => {
       k.zyl(M.weiss, 0.42 * s, 0.1, x, 0, z, 24); k.zyl(M.wasser, 0.37 * s, 0.102, x, 0, z, 24); k.zyl(M.weiss, 0.12 * s, 0.2, x, 0.05, z, 12); k.zyl(M.goldHell, 0.16 * s, 0.03, x, 0.25, z, 16);
       if (s < 1) { k.zyl(M.weiss, 0.05, 0.12, x, 0.28, z, 10); k.kugel(M.goldHell, 0.045, x, 0.44, z); }
@@ -1776,6 +1857,7 @@
     if (!UG) palmenPos.forEach(([x, z, s], i) => pm.setMatrixAt(i, mx(x, 0, z, s, s, s, 0, (x * 3.7 + z * 1.3) % TAU)));
     pm.castShadow = true; pm.receiveShadow = true; scene.add(pm);
     palmenIM = pm; palmenK = palmenPos.map(() => 1);
+    palmenPos.forEach(([x, z, s], i) => propKreis(x, z, 0.03 * s, 0.6, pm.count !== undefined ? pm : null, i));
     // Laternen entlang der Straßen auf der Insel
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
       if (!welt.strasse(i, j)) continue;
@@ -1812,6 +1894,7 @@
     });
     stange.castShadow = true;
     scene.add(stange); scene.add(kopf); scene.add(lichtPfuetzen); lampenIM = [stange, kopf, lichtPfuetzen];
+    lampenPos.forEach(([x, z, y0], i) => { if (!y0) propKreis(x, z, 0.016, 0.35, stange, i); });
     const gg = new THREE.BufferGeometry(); gg.setAttribute("position", new THREE.Float32BufferAttribute(glowPos, 3));
     lampGlow = new THREE.Points(gg, new THREE.PointsMaterial({ map: T.leucht, color: lin("#ffcf6b"), size: 0.9, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
     scene.add(lampGlow);
@@ -1831,7 +1914,7 @@
     baenke.push([4.5 - 0.75, N + 0.75, PI / 2], [4.5 + 0.75, N + 0.75, -PI / 2]);
     baenke.forEach(b => baenkeListe.push(b));
     const bIM = new THREE.InstancedMesh(bankG, M.vc, baenke.length);
-    baenke.forEach(([x, z, r], i) => bIM.setMatrixAt(i, mx(x, 0, z, 0.65, 0.65, 0.65, 0, r)));   // Sitzhöhe ca. 0,45 m
+    baenke.forEach(([x, z, r], i) => { bIM.setMatrixAt(i, mx(x, 0, z, 0.65, 0.65, 0.65, 0, r)); propKreis(x, z, 0.07, 0.1, bIM, i); });   // Sitzhöhe ca. 0,45 m
     bIM.castShadow = false; bIM.receiveShadow = true; scene.add(bIM);
     extraIM.push([bIM, baenke.length]);
     // Blumenbeet: weißer Rand, grüne Erde, bunte Blüten
@@ -1850,11 +1933,18 @@
       if (h) beete.push([i + 0.5, j + 0.065], [i + 0.5, j + 0.935]); else beete.push([i + 0.065, j + 0.5], [i + 0.935, j + 0.5]);
     }
     const fIM = new THREE.InstancedMesh(beetG, M.vc, beete.length);
+    beete.forEach(([x, z], i) => propKreis(x, z, 0.085, 0.06, fIM, i));
     beete.forEach(([x, z], i) => fIM.setMatrixAt(i, mx(x, 0, z, 1, 1, 1, 0, (x * 5 + z * 3) % TAU)));
     fIM.castShadow = false; fIM.receiveShadow = true; scene.add(fIM);
     if (UG) {   // Büsche, Hecken, Strandgras und Blumen aus js/umgebung3d.js
       const fr = (x, z) => !(Math.abs(x - 4.5) < 0.9 || Math.abs(z - 4.5) < 0.9) && ![[...LAMBO_P(), 0.9], [...FLAGGE_P(), 0.7], [...BRUNNEN2(), 0.75], [4.5, N + 0.75, 1.0]].some(([a, b, r]) => Math.hypot(x - a, z - b) < r);
-      try { scene.add(UG.pflanzen(UG.bepflanzen(welt, { N, detail: UGD0(), frei: fr, belegt: palmenPos.map(([x, z]) => [x, z, 0.1]).concat(beete.map(([x, z]) => [x, z, 0.1])) }), { detail: UGD0() })); } catch (e) { console.warn("LeonCity 3D Pflanzen:", e && e.message); }
+      try {
+        const liste = UG.bepflanzen(welt, { N, detail: UGD0(), frei: fr, belegt: palmenPos.map(([x, z]) => [x, z, 0.1]).concat(beete.map(([x, z]) => [x, z, 0.1])) });
+        scene.add(UG.pflanzen(liste, { detail: UGD0() }));
+        // Büsche und Hecken sind fest (Gras und Blumen nicht): Hecke 5 cm dick, Busch ca. 7 cm Radius
+        (liste.buesche || []).forEach(([x, z, sk]) => propKreis(x, z, 0.07 * (sk || 1), 0.08));
+        (liste.hecken || []).forEach(([x1, z1, x2, z2]) => propBox((x1 + x2) / 2, (z1 + z2) / 2, Math.abs(x2 - x1) / 2 + 0.02, Math.abs(z2 - z1) / 2 + 0.02, 0.075));
+      } catch (e) { console.warn("LeonCity 3D Pflanzen:", e && e.message); }
     }
     extraIM.push([fIM, beete.length]);
   }
@@ -1934,6 +2024,7 @@
     // --- Ampeln: weißer Mast, türkises Gehäuse, Taster für Fußgänger; das leuchtende Licht wandert (eigenes InstancedMesh) ---
     const lichtPos = [];
     ampeln.forEach(a => {
+      propKreis(a.px, a.pz, 0.015, 0.3);
       const ry = Math.atan2(a.nx, a.nz), B = mx(a.px, 0, a.pz, 1, 1, 1, 0, ry), T = (geo, mm, hex) => k.geo(M.vc, geo, B.clone().multiply(mm), hex);
       T(zylG(8), mx(0, 0.01, 0, 0.012, 0.02, 0.012), "#ffffff");
       T(zylG(6), mx(0, 0.14, 0, 0.0055, 0.26, 0.0055), "#ffffff");
@@ -1971,6 +2062,7 @@
       const oben = h ? !(i % 2) : !(j % 2);
       let x, z, ry;
       if (h) { x = i + 0.25; z = oben ? j + 0.035 : j + 0.965; ry = oben ? 0 : PI; } else { z = j + 0.25; x = oben ? i + 0.035 : i + 0.965; ry = oben ? PI / 2 : -PI / 2; }
+      { const cx = x + Math.sin(ry) * 0.065, cz = z + Math.cos(ry) * 0.065, quer = Math.abs(Math.sin(ry)) > 0.5; propBox(cx, cz, quer ? 0.08 : 0.155, quer ? 0.155 : 0.08, 0.21); }   // Wartehäuschen
       const B = mx(x, 0, z, 1, 1, 1, 0, ry), T = (geo, mm, hex) => k.geo(M.vc, geo, B.clone().multiply(mm), hex);
       for (const s of [-1, 1]) T(G.box, mx(s * 0.13, 0.1, 0.11, 0.008, 0.2, 0.008), "#ffffff");
       T(G.box, mx(0, 0.1, 0.006, 0.27, 0.17, 0.005), "#cfeff6");
@@ -1993,6 +2085,7 @@
     // --- Strand-Cafés zwischen Promenade und Palmen: Tisch, Stühle, gestreifter Sonnenschirm, Gäste ---
     const SCHIRM = ["#ff7fb0", "#16b5b0", "#ffc531", "#ff8a5c", "#5fa8d3"];
     ringPunkte(0.6, 3.2, 1.7).forEach(([x, z], n) => {
+      propKreis(x, z, 0.1, 0.2);   // Café-Tisch mit Stühlen und Schirm
       const sc = SCHIRM[n % SCHIRM.length];
       k.geo(M.vc, zylG(12), mx(x, 0.058, z, 0.034, 0.004, 0.034), "#ffffff");
       k.geo(M.vc, zylG(6), mx(x, 0.029, z, 0.004, 0.058, 0.004), "#ffffff"); k.geo(M.vc, zylG(10), mx(x, 0.002, z, 0.018, 0.004, 0.018), "#ffffff");
@@ -2012,6 +2105,7 @@
     // --- Stehende Grüppchen am Brunnen-Platz und an der Promenade (unterhalten sich) ---
     const gruppen = [[4.5 - 0.42, N + 1.15, 2], [4.5 + 0.5, N + 1.1, 3], [...BRUNNEN2().map((v, i) => v + (i ? 0.42 : 0.45)), 2], [1.0, -0.55, 2], [-0.55, 8.2, 2], [N + 0.55, 3.2, 2]];
     gruppen.forEach(([gx, gz, n]) => {
+      propKreis(gx, gz, 0.07, 0.14);
       for (let q = 0; q < n; q++) {
         const a = q / n * TAU + gx, px = gx + Math.sin(a) * 0.045, pz = gz + Math.cos(a) * 0.045;
         person(k, px, pz, Math.atan2(gx - px, gz - pz), false, r, 0, q === 2);
@@ -2043,6 +2137,7 @@
     orte.push([4.5 - 0.62, -1.0], [4.5 + 0.62, -1.0], [-1.0, 4.5 - 0.62], [-1.0, 4.5 + 0.62]);
     const k = new Kit(), pos = [], uv = [], idx = [];
     orte.forEach(([x, z], n) => {
+      propKreis(x, z, 0.012, 0.5);
       k.geo(M.vc, zylG(8), mx(x, 0.01, z, 0.012, 0.02, 0.012), "#ffffff");
       k.geo(M.vc, zylG(6, 0.6), mx(x, 0.26, z, 0.0045, 0.5, 0.0045), "#ffffff");
       k.geo(M.vc, G.kugelK, mx(x, 0.515, z, 0.009, 0.009, 0.009), "#ffc531");
@@ -2113,6 +2208,17 @@
   // Stadtautos aus js/fahrzeug3d.js (9 Typen, instanziert: 9 x 4 Draw Calls). Plätze 0..7: Autos auf der Insel (aus extras), ab 8: Brücken-Verkehr.
   const VK = { v: null, detail: "", inselN: 8, bruecke: 18, inselFarbe: [] };
   const INSEL_ARTEN = ["kompakt", "familie", "taxi", "cabrio", "kompakt", "familie", "taxi", "cabrio"];
+  // Halbmaße (Länge, Breite inkl. Spiegel) der Insel-Autos in Feld-Einheiten, mit kleinem Sicherheitsrand; [-1] = vorbeifahrender Lambo
+  const AUTO_MASSE = INSEL_ARTEN.map(() => [0.186, 0.089]), LAMBO_MASSE = [0.191, 0.081];
+  function autoMasseNeu() {
+    const T = window.LC_FAHRZEUG && LC_FAHRZEUG.stadtAutoTypen;
+    INSEL_ARTEN.forEach((art, i) => {
+      const sp = VK.v && T && T[art];
+      if (sp) { AUTO_MASSE[i][0] = sp.L * METER / 2 + 0.006; AUTO_MASSE[i][1] = (sp.B + 0.2) * METER / 2 + 0.004; }
+      else { AUTO_MASSE[i][0] = 0.186; AUTO_MASSE[i][1] = 0.089; }   // Rückfall: Kisten-Auto (0,36 x 0,17)
+    });
+  }
+  const autoMasse = i => i < 0 ? LAMBO_MASSE : AUTO_MASSE[Math.min(i, AUTO_MASSE.length - 1)];
   const BRUECKE_ARTEN = ["kompakt", "taxi", "bus", "familie", "eiswagen", "cabrio", "lieferwagen"];   // 7 Typen gesamt = 28 Draw Calls (Budget Lauf-Modus)
   function verkehrDetail() { let q = "hoch"; try { if (fx && fx.qualitaet) q = fx.qualitaet(); } catch (e) { } return UQ.an || q === "ultra" ? "ultra" : q === "niedrig" ? "niedrig" : "hoch"; }
   function stadtAutosBauen() {
@@ -2123,7 +2229,7 @@
       for (let i = 0; i < 36; i++) liste.push(arten[i % arten.length]);
       const v = LC_FAHRZEUG.stadtAutoInstanzen(liste, { meter: METER, detail: d });
       if (VK.v) VK.v.dispose();
-      VK.v = v; VK.detail = d; VK.inselFarbe = [];
+      VK.v = v; VK.detail = d; VK.inselFarbe = []; autoMasseNeu();
       scene.add(v.gruppe);
       v.nachtMats.forEach(m => { if (!nachtMats.includes(m)) nachtMats.push(m); });
       v.mats.forEach(m => { if (!alleMats.includes(m)) { m.userData.env = m.envMapIntensity; alleMats.push(m); } });
@@ -2132,13 +2238,19 @@
       letzteNacht = -1;
       if (verkehrIM) verkehrIM.visible = false;
       return true;
-    } catch (e) { console.warn("LeonCity 3D Stadtautos:", e && e.message); VK.v = null; return false; }
+    } catch (e) { console.warn("LeonCity 3D Stadtautos:", e && e.message); VK.v = null; autoMasseNeu(); return false; }
   }
   function verkehrBauen() {
     const farben = ["#ff5d5d", "#ffffff", "#ffd166", "#5fa8d3", "#16b5b0", "#ff9ec4", "#ffffff", "#7be08a"];
     const autos = [], L = -1.1 - BR_Z;
     // 18 Autos auf den Brücken, auf Ultra 36 (die zweite Hälfte fährt versetzt dazwischen)
-    for (let i = 0; i < 36; i++) autos.push({ bahn: i % 4, v: 0.7 + (i % 5) * 0.12, o: i < 18 ? i * 1.7 : (i - 18) * 1.7 + 0.85, c: new THREE.Color(farben[(i + (i >= 18 ? 3 : 0)) % farben.length]).convertSRGBToLinear() });
+    // Jede Spur fährt in einem Tempo und hat 9 feste Plätze (P / 9 = 2,3 Felder auseinander, länger als jeder Bus): so überholt
+    // nie ein Auto ein anderes und keins fährt in das vordere hinein. Die ersten 18 Autos nehmen jeden zweiten Platz, Ultra füllt auf.
+    const P = L + 1.5, rang = [0, 0, 0, 0], rang2 = [0, 0, 0, 0];
+    for (let i = 0; i < 36; i++) {
+      const b = i % 4, platz = i < 18 ? 2 * rang[b]++ : 2 * rang2[b]++ + 1;
+      autos.push({ bahn: b, v: 0.72 + b * 0.09, o: platz * P / 9 + b * 0.53, c: new THREE.Color(farben[(i + (i >= 18 ? 3 : 0)) % farben.length]).convertSRGBToLinear() });
+    }
     // Rückfall ohne fahrzeug3d.js: einfache Kisten-Autos
     const im = new THREE.InstancedMesh(autoGeo("#ffffff"), std({ vertexColors: true, roughness: 0.22, metalness: 0.35, envMapIntensity: 1.1 }), autos.length);   // eigenes Material: instanceColor
     autos.forEach((a, i) => im.setColorAt(i, a.c)); im.instanceColor.needsUpdate = true;
@@ -2150,12 +2262,14 @@
       const v = VK.v;
       autos.forEach((a, i) => {
         if (i >= VK.bruecke) return;
-        const s = ((t * a.v + a.o) % (L + 1.5)) - 0.5, rueck = a.bahn % 2;
+        // d = Abstand vom Inselende der Brücke (z bzw. x = -1,25). Die Autos bleiben auf der Brücke (Leon kommt nie dorthin)
+        // und werden an beiden Enden klein, statt auf der Insel aus dem Nichts aufzutauchen.
+        const P = L + 1.5, s = (t * a.v + a.o) % P, rueck = a.bahn % 2, d = rueck ? P - s : s, sk = clamp(Math.min(d, P - d) / 0.45, 0, 1);
         let x, z, r;
-        if (a.bahn < 2) { x = 4.5 + (rueck ? 0.17 : -0.17); z = rueck ? -1.2 - L + s : -1.2 - s; r = rueck ? -PI / 2 : PI / 2; }
-        else { z = 4.5 + (rueck ? -0.17 : 0.17); x = rueck ? -1.2 - L + s : -1.2 - s; r = rueck ? 0 : PI; }
-        if (v) v.setze(VK.inselN + i, x, 0.136, z, r + PI / 2);   // Front der neuen Autos zeigt nach +z
-        else { m4.copy(mx(x, 0.14, z, 1, 1, 1, 0, r)); im.setMatrixAt(i, m4); }
+        if (a.bahn < 2) { x = 4.5 + (rueck ? 0.17 : -0.17); z = -1.25 - d; r = rueck ? -PI / 2 : PI / 2; }
+        else { z = 4.5 + (rueck ? -0.17 : 0.17); x = -1.25 - d; r = rueck ? 0 : PI; }
+        if (v) v.setze(VK.inselN + i, x, 0.136, z, r + PI / 2, sk);   // Front der neuen Autos zeigt nach +z
+        else { m4.copy(mx(x, 0.14, z, sk, sk, sk, 0, r)); im.setMatrixAt(i, m4); }
       });
       if (v) v.fertig(); else im.instanceMatrix.needsUpdate = true;
     });
@@ -2204,11 +2318,15 @@
       const key = a.lambo ? "lambo" : a.farbe;
       if (p.key !== key) { p.m.geometry = autoGeo("#" + (a.farbe || "ffffff"), a.lambo); p.m.material = a.lambo ? M.vcMatt : M.vcGlanz; p.key = key; p.x = a.x; p.z = a.y; }
       const dx = a.x - p.x, dz = a.y - p.z;
-      if (Math.abs(dx) + Math.abs(dz) > 0.0005) p.r = Math.atan2(-dz, dx);
+      if (a.r !== undefined) p.r = a.r;   // Richtung kommt aus der Verkehrs-Logik (spiel.js)
+      else if (Math.abs(dx) + Math.abs(dz) > 0.0005) p.r = Math.atan2(-dz, dx);
       p.x = a.x; p.z = a.y;
       const raus = Math.max(0, -0.6 - Math.min(a.x, a.y), Math.max(a.x, a.y) - N - 0.6);
       p.m.visible = raus < 0.5; const s = a.lambo ? 0.88 : 1;   // Lambo 4,5 m lang wie die anderen Autos, aber flacher
-      p.an = raus < 0.25;   // für die Kollision mit Leon / seinem Fahrzeug
+      // für die Kollision mit Leon / seinem Fahrzeug: echte Maße des Autotyps, am Inselrand mitgeschrumpft
+      const mm = a.lambo ? LAMBO_MASSE : AUTO_MASSE[Math.min(i, AUTO_MASSE.length - 1)], sk = Math.max(0, 1 - raus * 2);
+      p.hl = (a.hl || mm[0]) * sk; p.hw = (a.hw || mm[1]) * sk;
+      p.an = raus < 0.45;
       // nach einem Stoß wackelt das Auto kurz (Gieren + kleiner Hüpfer), harmlos und lustig
       let wr = 0, wy = 0; if (p.wobT > 0) { p.wobT = Math.max(0, p.wobT - dt); const q = p.wobT / 0.7; wr = Math.sin(p.wobT * 30) * 0.12 * q; wy = Math.abs(Math.sin(p.wobT * 15)) * 0.012 * q; }
       p.m.position.set(a.x, 0.005 + wy, a.y); p.m.rotation.y = p.r + wr; p.m.scale.setScalar(s * (1 - raus * 2));
@@ -2237,6 +2355,7 @@
     if (!FAM.hue && LC_FAMILIE.hueseyin) {
       FAM.hue = LC_FAMILIE.hueseyin({ srgb: true }).aufGroesse(METER);
       FAM.hue.position.set(lx - 0.03, 0, lz - 0.15);   // auf der Stadtseite neben der Fahrertür
+      propKreis(lx - 0.03, lz - 0.15, 0.025, 0.15);
       FAM.hue.rotation.y = 0.5;
       FAM.hue.traverse(o => { if (o.isMesh) o.castShadow = true; });
       scene.add(FAM.hue); ks(FAM.hue, 0.045);
@@ -2918,7 +3037,7 @@
     const h = [];
     if (!ohneFahrzeug && FA.lamboF && !(FA.aktiv && FA.aktiv.art === "lambo")) {   // geparkter Lambo (man kann draufspringen)
       const p = FA.lamboF.position, y = FA.lamboF.yaw, ax = Math.abs(Math.sin(y)) * 0.18 + Math.abs(Math.cos(y)) * 0.08, az = Math.abs(Math.cos(y)) * 0.18 + Math.abs(Math.sin(y)) * 0.08;
-      h.push([p.x - ax, p.z - az, p.x + ax, p.z + az, 0.095]);
+      h.push([p.x - ax, p.z - az, p.x + ax, p.z + az, 0.095 + gelaende(p.x, p.z)]);
     }
     for (const [id, rec] of geb) { const [x, y] = id.split(",").map(Number); h.push([x + 0.06, y + 0.06, x + 0.94, y + 0.94, dachH(rec)]); }
     if (turmRec) h.push([TURM_F[0] + 0.08, TURM_F[1] + 0.08, TURM_F[0] + 0.92, TURM_F[1] + 0.92, 99]);
@@ -2937,6 +3056,7 @@
         if (mn === l) p.x = b[0] - L_R; else if (mn === r) p.x = b[2] + L_R; else if (mn === o) p.y = b[1] - L_R; else p.y = b[3] + L_R;
       }
     }
+    propSchieben(p, L_R, hh);   // Palmen, Bänke, Laternen, Beete, Brunnen ...
     // Inselrand: Leon bleibt auf dem Strand, nie im Wasser
     if (p.x < -RAND || p.x > N + RAND || p.y < -RAND || p.y > N + RAND) FR.amWasser = [clamp(p.x, -RAND - 0.08, N + RAND + 0.08), clamp(p.y, -RAND - 0.08, N + RAND + 0.08)];   // Wasserkante berührt
     p.x = clamp(p.x, -RAND, N + RAND); p.y = clamp(p.y, -RAND, N + RAND);
@@ -2945,10 +3065,10 @@
   }
   // Boden unter Leon: Straße/Sand = 0, auf einem Dach dessen Höhe (nur Flächen unterhalb von "von")
   function bodenUnter(x, z, von) {
-    const i = Math.floor(x), j = Math.floor(z), rec = geb.get(i + "," + j);
-    if (!rec || x < i + 0.04 || x > i + 0.96 || z < j + 0.04 || z > j + 0.96) return 0;
-    if (von < 0.02) return 0;
-    try { return flaecheBei(rec, x, z, von + 0.08); } catch (e) { return 0; }
+    const i = Math.floor(x), j = Math.floor(z), rec = geb.get(i + "," + j), g = gelaende(x, z);   // g: Sand/Dünen
+    if (!rec || x < i + 0.04 || x > i + 0.96 || z < j + 0.04 || z > j + 0.96) return g;
+    if (von < 0.02) return g;
+    try { return Math.max(g, flaecheBei(rec, x, z, von + 0.08)); } catch (e) { return g; }
   }
 
   // ---------- Springen, Doppelsprung, Sprint-Stoß ----------
@@ -3051,7 +3171,7 @@
     const b = bodenUnter(leon.pos.x, leon.pos.y, FR.h);
     if (FR.boden) {
       if (FR.h - b > 0.03) { FR.boden = false; FR.vy = 0; FR.luftT = 0; }   // über die Dachkante gelaufen
-      else { FR.h += (b - FR.h) * Math.min(1, dt * 18); FR.unten = b; }
+      else { FR.h = b > FR.h ? b : FR.h + (b - FR.h) * Math.min(1, dt * 18); FR.unten = b; }   // bergauf (Düne) sofort mit, nie im Sand
     }
     if (!FR.boden) {
       FR.luftT += dt; if (FR.sprungT >= 0) FR.sprungT += dt;
@@ -3177,7 +3297,7 @@
       im.setColorAt(0, FR.spur.farbe.set(lin("#e9a93c")));
     }
     const S = FR.spur;
-    if (FR.boden && FR.h < 0.005 && schritt > 0) {
+    if (FR.boden && FR.h < gelaende(leon.pos.x, leon.pos.y) + 0.005 && schritt > 0) {
       const i = Math.floor(leon.pos.x), j = Math.floor(leon.pos.y);
       const sand = !(welt && welt.strasse && i >= 0 && j >= 0 && i < N && j < N && welt.strasse(i, j));
       FR.spurWeg += schritt;
@@ -3185,7 +3305,7 @@
         FR.spurWeg = 0; FR.spurSeite = -FR.spurSeite;
         const a = Math.atan2(FR.vel.x, FR.vel.y), ox = Math.cos(a) * 0.009 * FR.spurSeite, oz = -Math.sin(a) * 0.009 * FR.spurSeite;
         if (S.liste.length >= SPUR_MAX) S.liste.shift();
-        S.liste.push({ x: leon.pos.x + ox, z: leon.pos.y + oz, a, t: 0 });
+        S.liste.push({ x: leon.pos.x + ox, z: leon.pos.y + oz, y: FR.unten, a, t: 0 });
       }
     }
     let n = 0;
@@ -3193,7 +3313,7 @@
     for (const f of S.liste) {
       const k = f.t / 6, sk = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
       S.e.set(-PI / 2, f.a + PI, 0, "YXZ"); S.q.setFromEuler(S.e);
-      S.p.set(f.x, 0.006, f.z); S.s.set(0.014 * sk, 0.022 * sk, 1);
+      S.p.set(f.x, 0.006 + (f.y || 0), f.z); S.s.set(0.014 * sk, 0.022 * sk, 1);
       S.m.compose(S.p, S.q, S.s); S.im.setMatrixAt(n, S.m);
       S.farbe.set(lin("#e9a93c")).lerp(lin("#fff0c8"), k); S.im.setColorAt(n, S.farbe);
       n++;
@@ -3672,7 +3792,7 @@
     get modus() { return FR.modus; },
     umschalten, springen, sprint: sprintStoss, rennenStart,
     pos: () => ({ x: leon.pos.x, y: leon.pos.y, h: FR.h }),
-    setzePos(x, y, h) { leon.pos.set(x, y); FR.h = h || 0; FR.vy = 0; FR.boden = true; FR.unten = FR.h; FR.hKam = FR.h; kollision(leon.pos, FR.h); },
+    setzePos(x, y, h) { leon.pos.set(x, y); FR.h = h || gelaende(x, y); FR.vy = 0; FR.boden = true; FR.unten = FR.h; FR.hKam = FR.h; kollision(leon.pos, FR.h); },
     // Einhängepunkt für Fahrzeuge (z. B. js/fahrzeug3d.js): Steuerung übernehmen und wieder abgeben
     steuerungAus(o) { o = o || {}; FR.fremd = { knopf: o.knopf || null, leonWeg: !!o.leonWeg }; FR.folgeObj = o.folge || null; FR.vel.set(0, 0); FR.dashT = 0; rennenAufraeumen(); freiZeigen(true); },
     steuerungAn() { FR.fremd = null; FR.folgeObj = null; if (leon.obj) leon.obj.visible = true; freiZeigen(true); },
@@ -3687,8 +3807,23 @@
     get fahrt() { return FA.aktiv ? { art: FA.aktiv.art, tempo: FA.aktiv.f.tempo, boost: FA.aktiv.f.boost } : null; },
     get lambo() { return FA.lamboF ? { x: FA.lamboF.position.x, z: FA.lamboF.position.z, yaw: FA.lamboF.yaw } : null; },
     _FR: FR, get _FA() { return FA; },
+    // Für die Verkehrs-Logik (spiel.js): 0 = Leon bzw. sein Fahrzeug, 1 = geparkter Lambo, als gedrehtes Rechteck (wiederverwendetes Objekt)
+    koerper(i) {
+      const k = KOERPER[i]; if (!k) return null;
+      if (i === 0) {
+        const A0 = FA.aktiv;
+        if (A0) { const f = A0.f, lam = A0.art === "lambo"; k.x = f.position.x; k.z = f.position.z; k.ux = Math.sin(f.yaw); k.uz = Math.cos(f.yaw); k.hl = lam ? LAMBO_L * 0.5 : BOARD_L * 0.5; k.hw = lam ? 0.077 : 0.03; return k; }
+        k.x = leon.pos.x; k.z = leon.pos.y; k.ux = 1; k.uz = 0; k.hl = k.hw = L_R + 0.004; return k;
+      }
+      const L0 = FA.lamboF; if (!L0 || (FA.aktiv && FA.aktiv.art === "lambo")) return null;
+      k.x = L0.position.x; k.z = L0.position.z; k.ux = Math.sin(L0.yaw); k.uz = Math.cos(L0.yaw); k.hl = LAMBO_L * 0.5; k.hw = 0.077; return k;
+    },
+    // Test-Hilfe: feste Hindernisse und Gelände-Höhe
+    get _props() { return PROPS; }, _gelaende: (x, z) => gelaende(x, z),
+    // Test-Hilfe: andere Autotypen auf die Insel-Spuren setzen (baut die instanzierten Stadtautos neu)
+    _inselArten(liste) { if (liste) liste.forEach((a, i) => { if (i < INSEL_ARTEN.length) INSEL_ARTEN[i] = a; }); VK.detail = ""; if (scene) { stadtAutosBauen(); if (VK.v) VK.v.anzahl(VK.inselN + VK.bruecke); } VK.inselFarbe = []; return INSEL_ARTEN.slice(0, 4); },
     // Test-Hilfe: Abstände zum Verkehr (abst < 0 = Überlappung), Zahl der Stöße
-    get _verkehr() { return { minAbst: VKOL.minAbst, bonks: VKOL.bonks, ueberlapp: VKOL.ueberlapp, autos: autoPool.filter(p => p.an).map(p => ({ x: p.x, z: p.z, r: p.r })), reset() { VKOL.minAbst = 9; VKOL.bonks = 0; VKOL.ueberlapp = 0; } }; }
+    get _verkehr() { return { minAbst: VKOL.minAbst, bonks: VKOL.bonks, ueberlapp: VKOL.ueberlapp, autos: autoPool.filter(p => p.an).map(p => ({ x: p.x, z: p.z, r: p.r, hl: p.hl, hw: p.hw })), reset() { VKOL.minAbst = 9; VKOL.bonks = 0; VKOL.ueberlapp = 0; } }; }
   };
 
   // ---------- Fahrzeuge (js/fahrzeug3d.js): Hüseyins Lambo parkt an der Promenade, Leons Hoverboard ab Stufe 3 ----------
@@ -3711,7 +3846,7 @@
     const ex = Math.max(0, -x - (RAND - 0.6), x - N - (RAND - 0.6)), ez = Math.max(0, -z - (RAND - 0.6), z - N - (RAND - 0.6));
     if (ex > 0 && ez > 0 && Math.hypot(ex, ez) > 0.5) return true;
     for (const b of FA.hind || hindernisse(true)) if (x > b[0] - 0.06 && x < b[2] + 0.06 && z > b[1] - 0.06 && z < b[3] + 0.06) return true;
-    return false;
+    return propTreffer(x, z, 0.03);   // Palmen, Laternen, Bänke, Beete, Brunnen, Ampeln, Wartehäuschen, Cafés ...
   }
   function schildModell(txt) {
     const g = new THREE.Group();
@@ -3731,7 +3866,7 @@
       FA.lambo = LC_FAHRZEUG.lambo({ laenge: LAMBO_L }); scene.add(FA.lambo);
       // flach halten: höchstens 1,15 m hoch (gemessen, nur die Höhe wird angepasst)
       { const bx = new THREE.Box3().setFromObject(FA.lambo), hh = bx.max.y - Math.max(0, bx.min.y); if (hh > 1.2 * METER && hh < 1) { LAMBO_HY = 1.15 * METER / hh; FA.lambo.scale.y *= LAMBO_HY; } }
-      FA.lamboF = LC_FAHRZEUG.fahrer({ fahrzeug: FA.lambo, effekte: fx, boden: () => 0, kollisionTest: kollisionFahrzeug, scene, physik: PHYSIK_LAMBO });
+      FA.lamboF = LC_FAHRZEUG.fahrer({ fahrzeug: FA.lambo, effekte: fx, boden: gelaende, kollisionTest: kollisionFahrzeug, scene, physik: PHYSIK_LAMBO });
       FA.lamboF.on("crash", e => bonk(e.x, e.z, 0.06, e.wucht, false));
       FA.lamboF.setze(lx, lz, PI / 2); FA.lambo.licht(false); ks(FA.lambo, 0.2);
       FA.schild = schildModell("Hüseyins Lambo"); FA.schild.position.set(lx - 0.05, 0, lz + 0.2); FA.schild.scale.setScalar(0.4); scene.add(FA.schild);
@@ -3765,7 +3900,7 @@
       } else {
         if (!FA.board) {
           FA.board = LC_FAHRZEUG.hoverboard({ laenge: BOARD_L }); scene.add(FA.board);
-          FA.boardF = LC_FAHRZEUG.fahrer({ fahrzeug: FA.board, effekte: fx, boden: () => 0, kollisionTest: kollisionFahrzeug, scene, physik: PHYSIK_BOARD });
+          FA.boardF = LC_FAHRZEUG.fahrer({ fahrzeug: FA.board, effekte: fx, boden: gelaende, kollisionTest: kollisionFahrzeug, scene, physik: PHYSIK_BOARD });
           FA.boardF.on("crash", e => bonk(e.x, e.z, 0.05, e.wucht * 0.8, true));
         }
         FA.board.visible = true; FA.boardF.setze(leon.pos.x, leon.pos.y, leon.blick); ks(FA.board, 0.06);
@@ -3801,7 +3936,7 @@
     kollision(leon.pos, 0);
     motor(false);
     FA.aktiv = null; FA.gas = FA.boost = false;
-    FR.h = 0; FR.boden = true; FR.vy = 0; FR.unten = 0; FR.hKam = 0; leon.blick = yaw;
+    FR.h = gelaende(leon.pos.x, leon.pos.y); FR.boden = true; FR.vy = 0; FR.unten = FR.h; FR.hKam = FR.h; leon.blick = yaw;
     FR.yaw = yaw + PI; FR.letzteDreh = tJetzt; FR.camPos.copy(camera.position); FR.camZiel.set(leon.pos.x, LEON_H * 0.8, leon.pos.y);
     FR.fovIst = 0; fovSetzen(0);
     if (leon.obj) leon.obj.visible = true;
@@ -3833,7 +3968,7 @@
     f.update(dt, clamp(sx, -1, 1), sy, (FA.boost || FA.turboT > 0 || FR.tasten.shift) && apiOffen());
     FA.hind = null;
     if (f.boost > 0.05 && boostVor <= 0.05) sfx("dash");
-    leon.pos.set(f.position.x, f.position.z); FR.h = 0; FR.unten = 0;
+    leon.pos.set(f.position.x, f.position.z); FR.h = FR.unten = gelaende(f.position.x, f.position.z);
     FA.weg += f.tempo * dt;
     if (A0.art === "lambo" && !FA.gemeldet && FA.weg > 4) { FA.gemeldet = true; if (FR.api && FR.api.fahrt) FR.api.fahrt("lambo"); }
     f.kamera(camera, dt, A0.art === "board" ? { abstand: 8, hoehe: 2.8 } : {});
@@ -3854,8 +3989,9 @@
   // ---------- Verkehr: Leon (zu Fuß oder im Fahrzeug) und Stadtautos fahren nicht durcheinander durch ----------
   // Stadtautos (autoPool) als gedrehte Rechtecke; Leon als Kreis, Lambo/Board als gedrehtes Rechteck (Trennachsen-Test).
   // Der Spieler wird hinausgeschoben (die Stadtautos fahren auf Schienen), bei Schwung gibt es ein harmloses "BONK!".
-  const VK_HL = 0.19, VK_HW = 0.08;   // Stadtauto: ca. 4,7 m x 2 m
+  // Maße je Auto: p.hl / p.hw (echter Autotyp aus js/fahrzeug3d.js, siehe AUTO_MASSE)
   const VKOL = { cd: 0, hupT: 0, minAbst: 9, bonks: 0, ueberlapp: 0 };
+  const KOERPER = [{ x: 0, z: 0, ux: 1, uz: 0, hl: 0, hw: 0 }, { x: 0, z: 0, ux: 1, uz: 0, hl: 0, hw: 0 }];
   const VK_ERG = { tiefe: 0, nx: 0, nz: 0, abst: 0 };
   // Rechteck A (Mitte ax/az, Längsachse ux/uz, Halbmaße ahl/ahw) gegen Stadtauto p. Schreibt nach VK_ERG: tiefe > 0 = Überlappung, n zeigt von p zu A.
   function vkSat(ax, az, ux, uz, ahl, ahw, p) {
@@ -3864,7 +4000,7 @@
     for (let i = 0; i < 4; i++) {
       const nx = i === 0 ? ux : i === 1 ? -uz : i === 2 ? bx : -bz, nz = i === 0 ? uz : i === 1 ? ux : i === 2 ? bz : bx;
       const rA = ahl * Math.abs(ux * nx + uz * nz) + ahw * Math.abs(-uz * nx + ux * nz);
-      const rB = VK_HL * Math.abs(bx * nx + bz * nz) + VK_HW * Math.abs(-bz * nx + bx * nz);
+      const rB = p.hl * Math.abs(bx * nx + bz * nz) + p.hw * Math.abs(-bz * nx + bx * nz);
       const dn = dx * nx + dz * nz, ov = rA + rB - Math.abs(dn);
       if (-ov > abst) abst = -ov;
       if (ov < best) { best = ov; const sg = dn < 0 ? -1 : 1; bnx = nx * sg; bnz = nz * sg; }
@@ -3875,9 +4011,9 @@
   function vkKreis(cx, cz, rad, p) {
     const bx = Math.cos(p.r), bz = -Math.sin(p.r), dx = cx - p.x, dz = cz - p.z;
     const lu = dx * bx + dz * bz, lv = -dx * bz + dz * bx;
-    const qu = clamp(lu, -VK_HL, VK_HL), qv = clamp(lv, -VK_HW, VK_HW), eu = lu - qu, ev = lv - qv, d = Math.hypot(eu, ev);
+    const qu = clamp(lu, -p.hl, p.hl), qv = clamp(lv, -p.hw, p.hw), eu = lu - qu, ev = lv - qv, d = Math.hypot(eu, ev);
     if (d > 1e-6) { VK_ERG.abst = d - rad; VK_ERG.tiefe = rad - d; const nu = eu / d, nv = ev / d; VK_ERG.nx = nu * bx - nv * bz; VK_ERG.nz = nu * bz + nv * bx; return; }
-    const pu = VK_HL - Math.abs(lu), pv = VK_HW - Math.abs(lv);   // Mitte im Auto: zur nächsten Seite hinaus
+    const pu = p.hl - Math.abs(lu), pv = p.hw - Math.abs(lv);   // Mitte im Auto: zur nächsten Seite hinaus
     if (pu < pv) { const sg = lu < 0 ? -1 : 1; VK_ERG.tiefe = pu + rad; VK_ERG.nx = bx * sg; VK_ERG.nz = bz * sg; }
     else { const sg = lv < 0 ? -1 : 1; VK_ERG.tiefe = pv + rad; VK_ERG.nx = -bz * sg; VK_ERG.nz = bx * sg; }
     VK_ERG.abst = -VK_ERG.tiefe;
@@ -3885,13 +4021,14 @@
   function verkehrKollision(dt) {
     VKOL.cd -= dt; VKOL.hupT -= dt;
     const A0 = FA.aktiv;
-    if (!A0 && (FR.fremd || FR.h > 0.1)) return;   // über dem Autodach (Sprung) oder fremd gesteuert: keine Kollision
-    for (let i = 0; i < autoPool.length; i++) {
-      const p = autoPool[i]; if (!p.an) continue;
+    if (!A0 && (FR.fremd || FR.h - gelaende(leon.pos.x, leon.pos.y) > 0.1)) return;   // über dem Autodach (Sprung) oder fremd gesteuert: keine Kollision
+    for (let it = 0; it < 2 * autoPool.length; it++) {   // zweiter Durchgang: zwischen zwei Autos (oder Auto und Haus) sauber heraus
+      const i = it % autoPool.length, p = autoPool[i]; if (!p.an || p.hl < 0.01) continue;
+      const zaehlen = it >= autoPool.length;
       if (A0) {
         const f = A0.f, lam = A0.art === "lambo", hl = lam ? LAMBO_L * 0.5 : BOARD_L * 0.5, hw = lam ? 0.077 : 0.03;
         const ux = Math.sin(f.yaw), uz = Math.cos(f.yaw);
-        if (Math.abs(f.position.x - p.x) > 0.5 || Math.abs(f.position.z - p.z) > 0.5) continue;
+        if (Math.abs(f.position.x - p.x) > 0.6 || Math.abs(f.position.z - p.z) > 0.6) continue;
         vkSat(f.position.x, f.position.z, ux, uz, hl, hw, p);
         if (VK_ERG.tiefe > 0) {
           const nx = VK_ERG.nx, nz = VK_ERG.nz, schieb = VK_ERG.tiefe + 0.002;
@@ -3907,10 +4044,10 @@
           }
           vkSat(f.position.x, f.position.z, ux, uz, hl, hw, p);
         }
-        if (VK_ERG.abst < VKOL.minAbst) VKOL.minAbst = VK_ERG.abst;
-        if (VK_ERG.abst < -0.01) VKOL.ueberlapp++;
+        if (zaehlen && VK_ERG.abst < VKOL.minAbst) VKOL.minAbst = VK_ERG.abst;
+        if (zaehlen && VK_ERG.abst < -0.01) VKOL.ueberlapp++;
       } else {
-        if (Math.abs(leon.pos.x - p.x) > 0.4 || Math.abs(leon.pos.y - p.z) > 0.4) continue;
+        if (Math.abs(leon.pos.x - p.x) > 0.45 || Math.abs(leon.pos.y - p.z) > 0.45) continue;
         vkKreis(leon.pos.x, leon.pos.y, L_R, p);
         if (VK_ERG.tiefe > 0) {
           const nx = VK_ERG.nx, nz = VK_ERG.nz, schieb = VK_ERG.tiefe + 0.001;
@@ -3928,8 +4065,8 @@
           }
           vkKreis(leon.pos.x, leon.pos.y, L_R, p);
         }
-        if (VK_ERG.abst < VKOL.minAbst) VKOL.minAbst = VK_ERG.abst;
-        if (VK_ERG.abst < -0.01) VKOL.ueberlapp++;
+        if (zaehlen && VK_ERG.abst < VKOL.minAbst) VKOL.minAbst = VK_ERG.abst;
+        if (zaehlen && VK_ERG.abst < -0.01) VKOL.ueberlapp++;
       }
     }
   }
@@ -4230,7 +4367,7 @@
 
   // ---------- Schnittstelle ----------
   Object.assign(R, {
-    init, groesse, szene, iso, feldAn, zentriere, cam, zeichneGebaeude, zeichneTurm, kran, th, tw,
+    init, groesse, szene, autoMasse, iso, feldAn, zentriere, cam, zeichneGebaeude, zeichneTurm, kran, th, tw,
     pick, pan: (dx, dy) => schiebe(dx, dy), panEnde, flugZu: (x, y, z) => { if (freiAktiv()) umschalten("stadt"); flugZu(x + 0.5, y + 0.5, z); }, ist3d: true, frei,
     setzePR, info: () => ({ ultra: { an: UQ.an, faehig: UQ.faehig, grund: UQ.grund, gpu: UQ.gpu, fest: UQ.fest, fxUltra: UQ.fxUltra, zurueck: UQ.zurueck }, fps: Math.round(fpsJetzt), fpsLog: fpsLog.slice(), pr: PR, drawCalls: renderer ? renderer.info.render.calls : 0, dreiecke: renderer ? renderer.info.render.triangles : 0, geometrien: renderer ? renderer.info.memory.geometries : 0, texturen: renderer ? renderer.info.memory.textures : 0, effekte: fx ? (() => { try { return fx.info(); } catch (e) { return null; } })() : null, deko: { q: dekoQ, palmen: palmenIM ? palmenIM.count + "/" + palmenPos.length : 0, extras: extraIM.map(([m, v]) => m.count + "/" + v).join(" "), schilder: AT.slots.size } }),
     debugZeit: null, leon, _szene: () => scene, _renderZaehler: () => renderZaehler

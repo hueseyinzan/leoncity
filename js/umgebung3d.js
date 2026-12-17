@@ -608,6 +608,37 @@
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (welt.gesperrt && welt.gesperrt(i, j) && !welt.strasse(i, j)) z.push([i, j]);
     return z;
   }
+  // Ein Dünenfeld: Rechteck (x0..x1, z0..z1), Netz-Auflösung nx/nz und Höhenfunktion hoehe(x, z) -> { y, m, k }
+  function duenenFeld(fd, st) {
+    const h = fd.h || 0.4;
+    if (fd.zellen) {
+      if (!fd.zellen.length) return null;
+      const set = new Set(fd.zellen.map(([i, j]) => i + "," + j)), y0 = fd.y0 !== undefined ? fd.y0 : -0.012;
+      let i0 = 1e9, j0 = 1e9, i1 = -1e9, j1 = -1e9; fd.zellen.forEach(([i, j]) => { i0 = Math.min(i0, i); j0 = Math.min(j0, j); i1 = Math.max(i1, i); j1 = Math.max(j1, j); });
+      const zelle = (i, j) => set.has(i + "," + j) ? 1 : 0;
+      const maske = (x, z) => { const u = x - 0.5, v = z - 0.5, i = Math.floor(u), j = Math.floor(v), fx = u - i, fz = v - j; return (zelle(i, j) * (1 - fx) + zelle(i + 1, j) * fx) * (1 - fz) + (zelle(i, j + 1) * (1 - fx) + zelle(i + 1, j + 1) * fx) * fz; };
+      const res = sel(st, [5, 8, 11]);
+      return { x0: i0, z0: j0, x1: i1 + 1, z1: j1 + 1, nx: (i1 + 1 - i0) * res, nz: (j1 + 1 - j0) * res, hoehe: (x, z) => {
+        let m = sstep(0.32, 0.92, maske(x, z));
+        const rr = Math.min(x - i0, z - j0, i1 + 1 - x, j1 + 1 - z); m *= sstep(0, 0.12, rr);
+        if (m <= 0) return { y: y0, m: 0, k: 0.75 };   // keine Düne hier (gleiches Ergebnis, nur schneller)
+        const df = duenenForm(x, z);
+        return { y: y0 + h * m * (0.3 + 0.7 * df.h), m, k: 0.35 + 0.65 * df.kamm * m + (1 - m) * 0.4 };
+      } };
+    }
+    const R = fd.r || 3, y0 = fd.y0 !== undefined ? fd.y0 : -0.15, nn = sel(st, [24, 36, 48]);
+    return { x0: fd.x - R, z0: fd.z - R, x1: fd.x + R, z1: fd.z + R, nx: nn, nz: nn, hoehe: (x, z) => {
+      const d = Math.hypot(x - fd.x, z - fd.z) / R, m = 1 - sstep(0.5, 1, d);
+      if (m <= 0) return { y: y0 - 0.05, m: 0, k: 0.75 };   // außerhalb (gleiches Ergebnis, nur schneller)
+      const df = duenenForm(x, z);
+      return { y: y0 + h * m * (0.25 + 0.75 * df.h) - (1 - m) * 0.05, m, k: 0.35 + 0.65 * df.kamm * m + (1 - m) * 0.4 };
+    } };
+  }
+  // Höhe der Dünen-Oberfläche an (x, z) (höchstes Feld; -1e9 außerhalb aller Felder). Zum Vorab-Abtasten, nicht pro Bild gedacht.
+  function duenenHoehe(felder, opts) {
+    const st = stufe(opts || {}), qs = felder.map(fd => duenenFeld(fd, st)).filter(Boolean);
+    return (x, z) => { let y = -1e9; for (const q of qs) if (x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1) y = Math.max(y, q.hoehe(x, z).y); return y; };
+  }
   function duenenGeo(felder, st) {
     const P = [], C = [], U = [], I = []; let n = 0;
     const cHell = F("#ffffff"), cTief = F("#f7e2b8");
@@ -623,28 +654,7 @@
         I.push(a, c, b, b, c, d);
       }
     };
-    felder.forEach(fd => {
-      const h = fd.h || 0.4;
-      if (fd.zellen) {
-        if (!fd.zellen.length) return;
-        const set = new Set(fd.zellen.map(([i, j]) => i + "," + j)), y0 = fd.y0 !== undefined ? fd.y0 : -0.012;
-        let i0 = 1e9, j0 = 1e9, i1 = -1e9, j1 = -1e9; fd.zellen.forEach(([i, j]) => { i0 = Math.min(i0, i); j0 = Math.min(j0, j); i1 = Math.max(i1, i); j1 = Math.max(j1, j); });
-        const zelle = (i, j) => set.has(i + "," + j) ? 1 : 0;
-        const maske = (x, z) => { const u = x - 0.5, v = z - 0.5, i = Math.floor(u), j = Math.floor(v), fx = u - i, fz = v - j; return (zelle(i, j) * (1 - fx) + zelle(i + 1, j) * fx) * (1 - fz) + (zelle(i, j + 1) * (1 - fx) + zelle(i + 1, j + 1) * fx) * fz; };
-        const res = sel(st, [5, 8, 11]);
-        netz(i0, j0, i1 + 1, j1 + 1, (i1 + 1 - i0) * res, (j1 + 1 - j0) * res, (x, z) => {
-          let m = sstep(0.32, 0.92, maske(x, z)); const df = duenenForm(x, z);
-          const rr = Math.min(x - i0, z - j0, i1 + 1 - x, j1 + 1 - z); m *= sstep(0, 0.12, rr);
-          return { y: y0 + h * m * (0.3 + 0.7 * df.h), m, k: 0.35 + 0.65 * df.kamm * m + (1 - m) * 0.4 };
-        });
-      } else {
-        const R = fd.r || 3, y0 = fd.y0 !== undefined ? fd.y0 : -0.15, nn = sel(st, [24, 36, 48]);
-        netz(fd.x - R, fd.z - R, fd.x + R, fd.z + R, nn, nn, (x, z) => {
-          const d = Math.hypot(x - fd.x, z - fd.z) / R, m = 1 - sstep(0.5, 1, d), df = duenenForm(x, z);
-          return { y: y0 + h * m * (0.25 + 0.75 * df.h) - (1 - m) * 0.05, m, k: 0.35 + 0.65 * df.kamm * m + (1 - m) * 0.4 };
-        });
-      }
-    });
+    felder.forEach(fd => { const q = duenenFeld(fd, st); if (q) netz(q.x0, q.z0, q.x1, q.z1, q.nx, q.nz, q.hoehe); });
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2));
     g.setIndex(n > 65535 ? new THREE.Uint32BufferAttribute(I, 1) : new THREE.Uint16BufferAttribute(I, 1));
@@ -658,7 +668,8 @@
     const dm = new THREE.MeshStandardMaterial(p); dm.onBeforeCompile = sh => nachtEinbauen(sh, 1); dm.customProgramCacheKey = () => "lcuNacht";
     const mesh = new THREE.Mesh(duenenGeo(felder, st), dm);
     mesh.name = "LC_Duenen"; mesh.receiveShadow = true; mesh.castShadow = st > 0;
-    mesh.neu = f => { mesh.geometry.dispose(); mesh.geometry = duenenGeo(f, st); };
+    mesh.neu = f => { mesh.geometry.dispose(); mesh.geometry = duenenGeo(f, st); mesh.hoehe = duenenHoehe(f, opts); };
+    mesh.hoehe = duenenHoehe(felder, opts);   // (x, z) -> Höhe der Oberfläche (für Fahrzeuge und Leon)
     return melden("duenen", mesh);
   }
 
@@ -907,7 +918,7 @@
 
   window.LC_UMGEBUNG = {
     version: "1.0", METER: 0.08,
-    texturen, material, boden, palmen, palmeGeo, beetGeo, pflanzen, bepflanzen, duenen, duenenZellen, strand,
+    texturen, material, boden, palmen, palmeGeo, beetGeo, pflanzen, bepflanzen, duenen, duenenZellen, duenenHoehe, strand,
     update, tageszeit, wind, info,
     BUDGET: { ultra: { drawCalls: 40, dreiecke: 250000 }, hoch: { drawCalls: 20, dreiecke: 125000 }, niedrig: { drawCalls: 10, dreiecke: 62000 } }
   };

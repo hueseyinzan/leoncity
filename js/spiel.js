@@ -22,6 +22,150 @@
   ];
   const leute = Array.from({ length: 12 }, (_, i) => ({ quer: i % 2 === 0, s: (i * 0.83) % N, v: (0.25 + (i % 4) * 0.07) * (i % 3 ? 1 : -1), spur: i % 2 ? 4.2 : 4.8, farbe: ["ff5d8f", "16b5b0", "ffd166", "5fa8d3", "7be08a", "ff8a5c"][i % 6] }));
 
+  // ---------- Verkehr auf der Insel (2D und 3D) ----------
+  // Jedes Fahrzeug ist ein gedrehtes Rechteck (Mitte x/z, Längsachse ux/uz, Halbmaße hl/hw) in Feld-Einheiten, mit den echten Maßen
+  // des Autotyps (R.autoMasse, aus js/fahrzeug3d.js). Leon (zu Fuß, im Lambo, auf dem Board) und der geparkte Lambo kommen dazu.
+  // Ein Auto schaut in seinen "Fahrschlauch" (eigene Breite + Breite des anderen), bremst weich davor und hält einen sicheren Abstand;
+  // eine harte Grenze pro Bild verhindert jede Überlappung, egal wie groß dt ist. An der Kreuzung fährt immer nur eine Richtung
+  // (quer oder längs). Wartet ein Auto lange vor Leon, fährt es vorsichtig über die Gegenspur herum – nur wenn dort Platz ist.
+  // Keine Speicher-Anlagen pro Bild: Körper und Ausgabe-Objekte werden wiederverwendet.
+  const VK_K = Array.from({ length: 12 }, () => ({ x: 0, z: 0, ux: 1, uz: 0, hl: 0.1, hw: 0.1, art: 0, a: null, quer: false }));   // art: 0 Stadtauto, 1 Leon/sein Fahrzeug, 2 geparkter Lambo
+  let vkN = 0;
+  const VK_AUS = [], VK_L = { x: 0, y: 0, r: 0, farbe: "26272b", lambo: true }, VKS = { art: -1, k: null };
+  const VK_MASSE_2D = [0.17, 0.085], VK_LAMBO_2D = [0.19, 0.09];
+  const KR0 = 3.97, KR1 = 5.03, STR0 = 4.16, STR1 = 4.84;   // Kreuzung (Feld 4,4 mit Rand), erlaubter Bereich für die Autokanten beim Ausweichen
+  const vkProj = (k, nx, nz) => k.hl * Math.abs(k.ux * nx + k.uz * nz) + k.hw * Math.abs(k.uz * nx - k.ux * nz);
+  function vkKoerper(x, z, ux, uz, hl, hw, art, a, quer) { const k = VK_K[vkN++]; k.x = x; k.z = z; k.ux = ux; k.uz = uz; k.hl = hl; k.hw = hw; k.art = art; k.a = a; k.quer = quer; return k; }
+  // kleinster Abstand nach vorn (Richtung d, Seitenachse n) zu einem Körper im Fahrschlauch; VKS.art/k = wer im Weg ist
+  function vkVorn(a, cx, cz, dx, dz, nx, nz, ahl, ahw, ohne) {
+    let best = 9; VKS.art = -1; VKS.k = null;
+    for (let i = 0; i < vkN; i++) {
+      const k = VK_K[i]; if (k.a === a || k === ohne) continue;
+      const rx = k.x - cx, rz = k.z - cz, u = rx * dx + rz * dz; if (u <= 0) continue;
+      if (Math.abs(rx * nx + rz * nz) >= ahw + vkProj(k, nx, nz) + 0.012) continue;
+      const g = u - ahl - vkProj(k, dx, dz);
+      if (g < best) { best = g; VKS.art = k.art; VKS.k = k; }
+    }
+    return best;
+  }
+  // ist der Bereich u in [u0, u1] (entlang d), Seite +-ahw um (cx, cz) frei? (m = Sicherheitsrand)
+  function vkFrei(a, cx, cz, dx, dz, nx, nz, u0, u1, ahw, m, ohne) {
+    for (let i = 0; i < vkN; i++) {
+      const k = VK_K[i]; if (k.a === a || k === ohne) continue;
+      const rx = k.x - cx, rz = k.z - cz, u = rx * dx + rz * dz, eU = vkProj(k, dx, dz);
+      if (u + eU < u0 - m || u - eU > u1 + m) continue;
+      if (Math.abs(rx * nx + rz * nz) < ahw + vkProj(k, nx, nz) + m) return false;
+    }
+    return true;
+  }
+  // Kreuzung von einem Fahrzeug der anderen Richtung belegt?
+  function vkKreuzungBelegt(quer, a) {
+    for (let i = 0; i < vkN; i++) {
+      const k = VK_K[i]; if (k.art !== 0 || k.a === a || k.quer === quer) continue;
+      const ex = vkProj(k, 1, 0), ez = vkProj(k, 0, 1);
+      if (k.x + ex > KR0 && k.x - ex < KR1 && k.z + ez > KR0 && k.z - ez < KR1) return true;
+    }
+    return false;
+  }
+  // ein Fahrzeug einen Schritt fahren lassen (Spur-Auto oder der vorbeifahrende Lambo). Gibt die zurückgelegte Strecke zurück.
+  function vkFahren(a, k, dt, vMax, darfAusweichen) {
+    const dx = a.quer ? a.dir : 0, dz = a.quer ? 0 : a.dir, nx = a.quer ? 0 : 1, nz = a.quer ? 1 : 0;
+    const ahl = vkProj(k, dx, dz), ahw = vkProj(k, nx, nz);
+    // 1) seitlich: ausweichen / zurück in die Spur, nur wenn der neue Platz frei ist
+    if (darfAusweichen) {
+      const dA = (a.ausZiel || 0) - (a.aus || 0);
+      if (Math.abs(dA) > 1e-4) {
+        const d = Math.sign(dA) * Math.min(Math.abs(dA), dt * 0.35);
+        if (vkFrei(a, k.x + nx * d, k.z + nz * d, dx, dz, nx, nz, -ahl, ahl, ahw, 0.012, null)) { a.aus = (a.aus || 0) + d; k.x += nx * d; k.z += nz * d; a.latV = d / dt; }
+        else a.latV = 0;
+      } else a.latV = 0;
+    }
+    // 2) nach vorn: weich bremsen vor dem, was im Fahrschlauch ist; an der Kreuzung Vorfahrt für die, die schon drin sind
+    let g = vkVorn(a, k.x, k.z, dx, dz, nx, nz, ahl, ahw, null), art = VKS.art; const wer = VKS.k;
+    const p = a.quer ? k.x : k.z, rein = a.dir > 0 ? KR0 : KR1, gk = (rein - p) * a.dir - ahl;
+    if (gk > -0.002 && gk < g && vkKreuzungBelegt(a.quer, a)) { g = gk; art = 0; }
+    const spieler = art >= 1;
+    const halt = spieler ? 0.07 + 0.45 * ahl + (art === 1 && VKF.fahrt ? 0.05 : 0) : 0.05, weg = 0.35 + 1.2 * ahl;
+    const kZ = Math.max(0, Math.min(1, (g - halt) / weg));
+    a.k += (kZ - a.k) * (1 - Math.exp(-dt * (kZ < a.k ? 7 : 1.5)));
+    let schritt = dt * vMax * a.k * (Math.abs(a.aus || 0) > 0.02 ? 0.6 : 1);   // beim Umfahren vorsichtig
+    schritt = Math.min(schritt, Math.max(0, g - (spieler ? 0.03 : 0.02)));   // harte Grenze: nie hinein, auch nicht bei großem dt
+    a.blockiert = art; a.wer = wer; a.kZ = kZ;
+    a.hupe -= dt; if (spieler && kZ < 0.6 && a.hupe <= 0) { a.hupe = 4; A.sfx("hupe"); }
+    k.x += dx * schritt; k.z += dz * schritt;
+    return schritt;
+  }
+  const VKF = { fahrt: null };
+  const vkSpurPos = a => a.dir > 0 ? a.s - 1 : N + 1 - a.s;
+  function vkKopf(a, m, p, l) {   // Rechteck eines Autos (mit leichter Gier beim Ausweichen)
+    const c = Math.cos(a.gier || 0), s = Math.sin(a.gier || 0), dx = a.quer ? a.dir : 0, dz = a.quer ? 0 : a.dir, nx = a.quer ? 0 : 1, nz = a.quer ? 1 : 0;
+    return vkKoerper(a.quer ? p : l, a.quer ? l : p, dx * c + nx * s, dz * c + nz * s, m[0], m[1], 0, a, a.quer);
+  }
+  function vkMasse(i) { const m = R.autoMasse && R.autoMasse(i); return m || (i < 0 ? VK_LAMBO_2D : VK_MASSE_2D); }
+  function verkehrSchritt(dt) {
+    if (!autoSpuren) autoSpuren = AUTO_SPUREN.map(a => Object.assign({ s: (t * a.v + a.ab) % (N + 2), k: 1, hupe: 0, aus: 0, ausZiel: 0, warte: 0, gier: 0, latV: 0 }, a));
+    const lang = N + 2;
+    // Körper sammeln: Spieler (und geparkter Lambo) aus der 3D-Welt, dann die Autos
+    vkN = 0; VKF.fahrt = R.frei && R.frei.aktiv ? R.frei.fahrt : null;
+    if (R.frei && R.frei.aktiv && R.frei.koerper) for (let i = 0; i < 2; i++) { const q = R.frei.koerper(i); if (q) vkKoerper(q.x, q.z, q.ux, q.uz, q.hl, q.hw, i === 0 ? 1 : 2, null, false); }
+    for (let i = 0; i < autoSpuren.length; i++) { const a = autoSpuren[i]; a.m = vkMasse(i); a.kp = vkKopf(a, a.m, vkSpurPos(a), a.lage + a.aus); }
+    if (lambo) { if (lambo.k == null) { lambo.k = 1; lambo.hupe = 0; lambo.dir = 1; lambo.lage = 4.5; lambo.aus = 0; lambo.gier = 0; } lambo.m = vkMasse(-1); lambo.kp = vkKopf(lambo, lambo.m, lambo.s, 4.5); }
+    // Spur-Autos
+    for (let ai = 0; ai < autoSpuren.length; ai++) {
+      const a = autoSpuren[ai], k = a.kp, warteVorher = a.warte;
+      // Ausweichen planen: nur vor Leon / dem geparkten Lambo, nach ca. 2,5 s Warten, wenn auf der Gegenspur genug Platz ist
+      if (a.warte > 2.5 && a.wer && a.wer.art >= 1 && Math.abs(a.ausZiel) < 1e-3) {
+        const w = a.wer, nx = a.quer ? 0 : 1, nz = a.quer ? 1 : 0, dx = a.quer ? a.dir : 0, dz = a.quer ? 0 : a.dir;
+        const pl = w.x * nx + w.z * nz, eL = vkProj(w, nx, nz), ahw = vkProj(k, nx, nz), ahl = vkProj(k, dx, dz), need = ahw + eL + 0.05;
+        let sd = Math.abs(a.lage - pl) < 0.01 ? (a.lage < 4.5 ? 1 : -1) : (a.lage > pl ? 1 : -1);
+        for (let v = 0; v < 2; v++, sd = -sd) {
+          const ziel = pl + sd * need;
+          if (ziel - ahw < STR0 || ziel + ahw > STR1) continue;
+          const wu = (w.x - k.x) * dx + (w.z - k.z) * dz, cx = a.quer ? k.x : ziel, cz = a.quer ? ziel : k.z;
+          if (!vkFrei(a, cx, cz, dx, dz, nx, nz, -ahl, wu + vkProj(w, dx, dz) + 2 * ahl + 2.2, ahw, 0.03, w)) continue;
+          a.ausZiel = ziel - a.lage; a.vorbei = (a.quer ? w.x : w.z) + a.dir * (vkProj(w, dx, dz) + ahl + 0.06); a.ausT = 0; break;
+        }
+      }
+      // zurück in die Spur: an Leon vorbei, Leon ist weg, oder es klemmt zu lange (Gegenverkehr)
+      if (Math.abs(a.ausZiel) > 1e-3) {
+        a.ausT = (a.ausT || 0) + dt;
+        const p = a.quer ? k.x : k.z, dx = a.quer ? a.dir : 0, dz = a.quer ? 0 : a.dir, nx = a.quer ? 0 : 1, nz = a.quer ? 1 : 0;
+        const cx = a.quer ? k.x : a.lage, cz = a.quer ? a.lage : k.z, ahl = vkProj(k, dx, dz);
+        const vorbei = (p - a.vorbei) * a.dir > 0, leer = vkFrei(a, cx, cz, dx, dz, nx, nz, -ahl, ahl + 1.2, vkProj(k, nx, nz), 0.02, null);
+        if (vorbei || leer || (a.k < 0.05 && a.blockiert === 0 && a.ausT > 4)) a.ausZiel = 0;
+      }
+      const schritt = vkFahren(a, k, dt, a.v, true);
+      a.s += schritt;
+      // Gier beim seitlichen Fahren (sieht aus wie Lenken), höchstens ca. 17 Grad
+      const gz = Math.max(-0.3, Math.min(0.3, 0.8 * Math.atan2(a.latV, Math.max(0.12, schritt / Math.max(dt, 1e-4)))));
+      a.gier += ((Math.abs(a.latV) > 1e-3 ? gz : 0) - a.gier) * (1 - Math.exp(-dt * 6));
+      // warten (nur vor Leon / dem geparkten Lambo zählt das zum Ausweichen)
+      a.warte = a.kZ < 0.15 && a.blockiert >= 1 ? warteVorher + dt : Math.max(0, warteVorher - dt * 0.5);
+      // am Ende der Runde von vorn beginnen, aber nur wenn der Startplatz frei ist
+      if (a.s >= lang) {
+        const p0 = a.dir > 0 ? -1 : N + 1, cx = a.quer ? p0 : a.lage, cz = a.quer ? a.lage : p0, dx = a.quer ? a.dir : 0, dz = a.quer ? 0 : a.dir, nx = a.quer ? 0 : 1, nz = a.quer ? 1 : 0;
+        if (vkFrei(a, cx, cz, dx, dz, nx, nz, -a.m[0], a.m[0], a.m[1], 0.06, null)) { a.s -= lang; a.aus = a.ausZiel = 0; a.gier = 0; a.warte = 0; const pp = vkSpurPos(a); k.x = a.quer ? pp : a.lage; k.z = a.quer ? a.lage : pp; }
+        else a.s = lang;
+      }
+    }
+    // der vorbeifahrende Lambo (Hüseyins Bote): fährt auf der Mittellinie, wartet vor Leon
+    if (lambo) {
+      const k = lambo.kp;
+      if (lambo.s <= -1 && !vkFrei(lambo, k.x, k.z, lambo.quer ? 1 : 0, lambo.quer ? 0 : 1, lambo.quer ? 0 : 1, lambo.quer ? 1 : 0, -lambo.m[0], lambo.m[0], lambo.m[1], 0.06, null)) { /* Startplatz belegt: kurz warten */ }
+      else lambo.s += vkFahren(lambo, k, dt, 1.4, false);
+      if (lambo.quer) { lambo.x = lambo.s; lambo.y = 4.5; } else { lambo.x = 4.5; lambo.y = lambo.s; }
+      if (lambo.s > N + 1) lambo = null;
+    }
+    // Ausgabe (wiederverwendete Objekte)
+    let n = 0;
+    for (; n < autoSpuren.length; n++) {
+      const a = autoSpuren[n], o = VK_AUS[n] || (VK_AUS[n] = { x: 0, y: 0, r: 0, farbe: a.farbe, hl: 0, hw: 0 });
+      o.x = a.kp.x; o.y = a.kp.z; o.r = Math.atan2(-a.kp.uz, a.kp.ux); o.farbe = a.farbe; o.hl = a.m[0]; o.hw = a.m[1];
+    }
+    VK_AUS.length = n;
+    if (lambo) { VK_L.x = lambo.x; VK_L.y = lambo.y; VK_L.r = Math.atan2(-lambo.kp.uz, lambo.kp.ux); VK_L.hl = lambo.m[0]; VK_L.hw = lambo.m[1]; VK_AUS.push(VK_L); }
+    return VK_AUS;
+  }
   // ---------- Kapitel 2: zwei Inseln ----------
   // S.felder = LeonCity (wie immer), S.gold = { felder, rad: { stufe }, ... } = Goldstrand-Insel, S.ort = "stadt" | "gold".
   // F() = Felder der Insel, auf der Leon gerade ist. Münzen verdienen beide Inseln immer.
@@ -858,39 +1002,12 @@
       }
       naechsterLambo -= dt;
       if (!lambo && naechsterLambo <= 0) { lambo = { s: -1, quer: Math.random() < 0.5 }; naechsterLambo = 40 + Math.random() * 40; A.sfx("lambo"); }
-      if (lambo) { const lb = R.frei && R.frei.aktiv ? R.frei.pos() : null, lv = lb ? ((lambo.quer ? lb.x : lb.y) - lambo.s) : 9, ls = lb ? Math.abs((lambo.quer ? lb.y : lb.x) - 4.5) : 9;
-        const lf2 = lb && R.frei.fahrt, lh = lf2 ? 0.62 : 0.5;   // fährt Leon selbst, hält der Lambo mehr Abstand
-        const lk = ls < (lf2 ? 0.44 : 0.36) && lv > -0.15 && lv < lh + 0.7 ? Math.max(0, Math.min(1, (lv - lh) / 0.6)) : 1; lambo.k = (lambo.k == null ? 1 : lambo.k); lambo.k += (lk - lambo.k) * Math.min(1, dt * (lk < lambo.k ? 8 : 1.5));
-        if (lk < 0.6 && !(lambo.hupe > 0)) { lambo.hupe = 4; A.sfx("hupe"); } lambo.hupe = (lambo.hupe || 0) - dt;
-        lambo.s += dt * 1.4 * lambo.k; if (lambo.quer) { lambo.x = lambo.s; lambo.y = 4.5; } else { lambo.x = 4.5; lambo.y = lambo.s; } if (lambo.s > N + 1) lambo = null; }
       naechsterTipp -= dt;
       if (naechsterTipp <= 0) { naechsterTipp = 300; const tl = S.gold && D.tippsGold ? D.tipps.concat(D.tippsGold) : D.tipps; if ($("#blatt").hidden && $("#mathe").hidden && S.tut >= 4) sprich("yagmur", tl[(S.tipp = ((S.tipp || 0) + 1)) % tl.length], 5000); }
 
       leute.forEach(p => { p.s += p.v * dt; if (p.s > N) p.s = 0; if (p.s < 0) p.s = N; if (p.quer) { p.x = p.s; p.y = p.spur; } else { p.x = p.spur; p.y = p.s; } });
-      // Autos fahren ihre Runde; steht Leon (Lauf-Modus) auf der Spur, bremsen sie vor ihm und hupen kurz
-      if (!autoSpuren) autoSpuren = AUTO_SPUREN.map(a => Object.assign({ s: (t * a.v + a.ab) % (N + 2), k: 1, hupe: 0 }, a));
-      const lp = R.frei && R.frei.aktiv ? R.frei.pos() : null, lf = lp && R.frei.fahrt;   // lf: Leon fährt (Lambo/Board) -> mehr Abstand
-      const bSeit = lf ? (lf.art === "lambo" ? 0.42 : 0.36) : 0.34, bHalt = lf ? (lf.art === "lambo" ? 0.6 : 0.48) : 0.45;
-      const bremse = (quer, lage, pos, dir) => {
-        if (!lp) return 1;
-        const seit = Math.abs(quer ? lp.y - lage : lp.x - lage), vor = ((quer ? lp.x : lp.y) - pos) * dir;
-        return seit < bSeit && vor > -0.15 && vor < bHalt + 0.7 ? Math.max(0, Math.min(1, (vor - bHalt) / 0.55)) : 1;
-      };
-      const autos = autoSpuren.map(a => {
-        const pos = a.dir > 0 ? a.s - 1 : N - a.s, b = bremse(a.quer, a.lage + (a.aus || 0), pos, a.dir);
-        a.k += (b - a.k) * Math.min(1, dt * (b < a.k ? 8 : 1.5));
-        a.hupe -= dt; if (b < 0.6 && a.hupe <= 0) { a.hupe = 4; A.sfx("hupe"); }
-        // Wartet ein Auto lange vor Leon, lenkt es vorsichtig um ihn herum und danach zurück in die Spur
-        a.warte = b < 0.15 ? (a.warte || 0) + dt : Math.max(0, (a.warte || 0) - dt * 0.5);
-        if (a.warte > 2.5 && lp) { const d = a.lage - (a.quer ? lp.y : lp.x); a.ausZiel = (d >= 0 ? 1 : -1) * Math.min(0.55, Math.max(0, bSeit + 0.06 - Math.abs(d))); }
-        else if (a.warte < 0.1 || !lp) a.ausZiel = 0;
-        const dA = (a.ausZiel || 0) - (a.aus || 0), weicht = Math.abs(dA) > 0.01 && a.warte > 2.5;
-        a.aus = (a.aus || 0) + Math.sign(dA) * Math.min(Math.abs(dA), dt * 0.3);
-        a.s = (a.s + dt * (weicht ? Math.max(a.v * a.k, 0.3) : a.v * a.k)) % (N + 2);
-        const p = a.dir > 0 ? a.s - 1 : N - a.s, l = a.lage + a.aus;
-        return a.quer ? { x: p, y: l, farbe: a.farbe } : { x: l, y: p, farbe: a.farbe };
-      });
-      if (lambo) autos.push({ x: lambo.x, y: lambo.y, farbe: "26272b", lambo: true });
+      // Autos fahren ihre Runde, halten Abstand zu Leon und zueinander (siehe verkehrSchritt)
+      const autos = verkehrSchritt(dt);
 
       const ctx = R.ctx;
       ctx.save();
@@ -1147,7 +1264,9 @@
     startTastatur();
     zeigeStart();
     requestAnimationFrame(schleife);
-    window.LC_DEBUG = { get S() { return S; }, plusMuenzen: n => plusMuenzen(n), zeit: x => { t = x; }, get autos() { return autoSpuren; }, reise: z => reise(z), kapitel2: () => kapitel2Feier() };
+    window.LC_DEBUG = { get S() { return S; }, plusMuenzen: n => plusMuenzen(n), zeit: x => { t = x; }, get autos() { return autoSpuren; }, get lambo() { return lambo; }, neuerLambo: quer => { lambo = { s: -1, quer: !!quer }; naechsterLambo = 999; return lambo; }, keinLambo: () => { lambo = null; naechsterLambo = 999; },
+    autoDazu: (i, s) => { if (!autoSpuren || autoSpuren.length >= 8) return null; const a = Object.assign({}, autoSpuren[i], { s, k: 1, aus: 0, ausZiel: 0, warte: 0, gier: 0, latV: 0, hupe: 0 }); autoSpuren.push(a); return autoSpuren.length - 1; },
+    autosZurueck: () => { if (autoSpuren) autoSpuren.length = AUTO_SPUREN.length; }, reise: z => reise(z), kapitel2: () => kapitel2Feier() };
   }
   document.fonts && document.fonts.ready ? document.fonts.ready.then(los) : los();
 })();

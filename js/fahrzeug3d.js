@@ -767,6 +767,29 @@
         kollision(x + fwd.x * fe + bx, z + fwd.y * fe + bz) || kollision(x + fwd.x * fe - bx, z + fwd.y * fe - bz) ||
         kollision(x - fwd.x * fe + bx, z - fwd.y * fe + bz) || kollision(x - fwd.x * fe - bx, z - fwd.y * fe - bz);
     }
+    // Gelände unter Mitte, Front, Heck und beiden Seiten; Höhe weich nachgeführt, aber nie unter der Oberfläche
+    const hang = { y: null, n: 0, r: 0 };
+    fz.rotation.order = "YXZ";
+    function bodenLage(dt) {
+      const px = position.x, pz = position.z, fL = L * 0.47, fB = halbB * 1.15;
+      const hV = boden(px + fwd.x * fL, pz + fwd.y * fL) || 0, hH = boden(px - fwd.x * fL, pz - fwd.y * fL) || 0;
+      const hR = boden(px + lat.x * fB, pz + lat.y * fB) || 0, hL = boden(px - lat.x * fB, pz - lat.y * fB) || 0;
+      // Neigung (Nicken/Rollen) weich nachführen
+      const k = dt > 0 ? 1 - Math.exp(-dt * 10) : 1;
+      hang.n += (Math.atan2(hV - hH, 2 * fL) - hang.n) * k; hang.r += (Math.atan2(hR - hL, 2 * fB) - hang.r) * k;
+      // Höhe: die geneigte Unterseite muss an Mitte, Front, Heck, Seiten und allen vier Ecken über dem Boden liegen
+      const tn = Math.tan(hang.n), tr = Math.tan(hang.r);
+      let soll = boden(px, pz) || 0;
+      for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) {
+        if (!a && !c) continue;
+        const h = a && !c ? (a > 0 ? hV : hH) : c && !a ? (c > 0 ? hR : hL) : (boden(px + fwd.x * fL * a + lat.x * fB * c, pz + fwd.y * fL * a + lat.y * fB * c) || 0);
+        const y = h - tn * fL * a - tr * fB * c; if (y > soll) soll = y;
+      }
+      if (hang.y === null || dt <= 0) hang.y = soll;
+      hang.y += (soll - hang.y) * (1 - Math.exp(-dt * 14));
+      if (hang.y < soll) hang.y = soll;   // bergauf sofort mit: nie im Sand
+      position.y = hang.y;
+    }
     function update(dt, sx, sy, boost) {
       dt = klemme(dt || 0, 0, 0.05); if (dt <= 0) return api;
       szeneSichern();
@@ -826,10 +849,10 @@
         }
       }
       vF = vel.dot(fwd);
-      // Boden
-      position.y = boden(position.x, position.z) || 0;
+      // Boden: das Fahrzeug liegt auf dem Gelände auf (Dünen, Sand) und neigt sich mit dem Hang; nie darin versunken
+      bodenLage(dt);
       // Darstellung
-      fz.position.copy(position); fz.rotation.y = yaw;
+      fz.position.copy(position); fz.rotation.y = yaw; fz.rotation.x = -hang.n; fz.rotation.z = hang.r;
       const beschl = (vF - vFalt) / dt; vFalt = vF;
       const rollZiel = klemme(-angV * vF / L * P.rollK, -P.rollMax, P.rollMax) * (board ? 2.2 : 1), nickZiel = klemme(-beschl / L * P.nickK, -P.nickMax, P.nickMax);
       if (P.feder > 0) {   // gefederte Karosserie: neigt sich in Kurven, taucht beim Bremsen ein, schwingt kurz nach
@@ -895,7 +918,7 @@
       }
       return cam;
     }
-    function setze(x, z, w) { position.set(x, boden(x, z) || 0, z); if (w !== undefined) yaw = w; vel.set(0, 0); vF = 0; angV = 0; kam.neu = true; fz.position.copy(position); fz.rotation.y = yaw; ["b", 2, 3].forEach(i => spuren.punkt(i, 0, 0, 0, false)); }
+    function setze(x, z, w) { position.set(x, boden(x, z) || 0, z); if (w !== undefined) yaw = w; vel.set(0, 0); vF = 0; angV = 0; kam.neu = true; fwd.set(Math.sin(yaw), Math.cos(yaw)); lat.set(Math.cos(yaw), -Math.sin(yaw)); hang.y = null; hang.n = hang.r = 0; bodenLage(0); fz.position.copy(position); fz.rotation.y = yaw; fz.rotation.x = -hang.n; fz.rotation.z = hang.r; ["b", 2, 3].forEach(i => spuren.punkt(i, 0, 0, 0, false)); }
     const api = {
       update, kamera, setze,
       on(n, f) { (hoerer[n] = hoerer[n] || []).push(f); return api; },
