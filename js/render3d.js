@@ -3155,7 +3155,7 @@
     const wx = cy * ix - sy * -iy, wz = -sy * ix - cy * -iy;   // rechts = (cos, -sin), vorwärts (von der Kamera weg) = (-sin, -cos)
     const tempo = VS * (m === 0 ? 0 : m < 0.7 ? lerp(0.55, 1.3, (m - 0.12) / 0.58) : lerp(1.35, 2.1, (m - 0.7) / 0.3));
     const wl = Math.hypot(wx, wz) || 1;
-    let k = 1 - Math.exp(-dt * (m ? 9 : 14));
+    let k = 1 - Math.exp(-dt * (m ? 5 : 7));   // weich anlaufen und ausrollen
     FR.dashCd = Math.max(0, FR.dashCd - dt); FR.padT = Math.max(0, FR.padT - dt); FR.padCd = Math.max(0, FR.padCd - dt);
     if (!FR.boden) k *= FR.padT > 0 ? 0.08 : 0.35;   // in der Luft lenkt man nur ein bisschen
     if (FR.dashT > 0) {
@@ -3398,7 +3398,7 @@
     const L = leon.teile; if (!L) return;
     if (FA.aktiv) { leon.obj.visible = false; leon.obj.position.set(leon.pos.x, 0, leon.pos.y); if (FR.staub) FR.staub.update(dt); return; }
     const sp = FR.vel.length();
-    if (sp > 0.08 * VS && FR.padT <= 0) { const soll = Math.atan2(FR.vel.x, FR.vel.y); let dd = soll - leon.blick; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); leon.blick += dd * Math.min(1, dt * 12); }
+    if (sp > 0.08 * VS && FR.padT <= 0) { const soll = Math.atan2(FR.vel.x, FR.vel.y); let dd = soll - leon.blick; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); leon.blick += dd * Math.min(1, dt * 8); }   // sanft umdrehen
     const fig = L.fremdObj || L.fig;
     fig.rotation.y = leon.blick + (FR.dreh >= 0 ? glatt(clamp(FR.dreh / 0.45, 0, 1)) * TAU : 0);
     const luft = !FR.boden;
