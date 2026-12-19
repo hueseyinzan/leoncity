@@ -3153,9 +3153,9 @@
     if (m < 0.12) { ix = 0; iy = 0; m = 0; } else if (m > 1) { ix /= m; iy /= m; m = 1; }
     const sy = Math.sin(FR.yaw), cy = Math.cos(FR.yaw);
     const wx = cy * ix - sy * -iy, wz = -sy * ix - cy * -iy;   // rechts = (cos, -sin), vorwärts (von der Kamera weg) = (-sin, -cos)
-    const tempo = VS * (m === 0 ? 0 : m < 0.7 ? lerp(0.55, 1.3, (m - 0.12) / 0.58) : lerp(1.35, 2.1, (m - 0.7) / 0.3));
+    const tempo = VS * (m === 0 ? 0 : m < 0.7 ? lerp(0.6, 1.45, (m - 0.12) / 0.58) : lerp(1.5, 2.4, (m - 0.7) / 0.3));
     const wl = Math.hypot(wx, wz) || 1;
-    let k = 1 - Math.exp(-dt * (m ? 5 : 7));   // weich anlaufen und ausrollen
+    let k = 1 - Math.exp(-dt * (m ? 6 : 8));   // weich anlaufen und ausrollen
     FR.dashCd = Math.max(0, FR.dashCd - dt); FR.padT = Math.max(0, FR.padT - dt); FR.padCd = Math.max(0, FR.padCd - dt);
     if (!FR.boden) k *= FR.padT > 0 ? 0.08 : 0.35;   // in der Luft lenkt man nur ein bisschen
     if (FR.dashT > 0) {
@@ -3186,11 +3186,16 @@
     if (FR.dreh >= 0) { FR.dreh += dt; if (FR.dreh > 0.5) FR.dreh = -1; }
     // Kamera dreht sich sanft hinter Leon, wenn er nach vorne läuft
     const sp = FR.vel.length();
+    // weich wie eine Kamerafahrt: die Drehgeschwindigkeit selbst wird geglättet (kein Ruckeln beim Nachdrehen)
+    let zielV = 0;
     if (sp > 0.3 * VS && iy < 0.3 && tJetzt - FR.letzteDreh > 0.5) {
       const hinten = Math.atan2(-FR.vel.x, -FR.vel.y);
       let d = hinten - FR.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
-      FR.yaw += d * Math.min(1, dt * (1.3 * Math.max(0, -iy) + 0.15 * Math.abs(ix)) * Math.min(1, sp / VS));   // vorwärts zügig hinterher, seitwärts nur ganz sanft (sonst dreht sich alles im Kreis)
+      zielV = clamp(d * (1.4 * Math.max(0, -iy) + 0.15 * Math.abs(ix)) * Math.min(1, sp / VS), -1.5, 1.5);   // vorwärts zügig hinterher, seitwärts nur ganz sanft
     }
+    if (tJetzt - FR.letzteDreh <= 0.5) FR.yawV = 0;   // Finger wischt: Kamera gehört dem Finger
+    FR.yawV = (FR.yawV || 0) + (zielV - (FR.yawV || 0)) * (1 - Math.exp(-dt * 3));
+    FR.yaw += FR.yawV * dt;
     folgeKamera(dt, sp);
     // Übersicht folgt Leon still mit, damit der Wechsel zur Stadt passt
     ziel.set(clamp(leon.pos.x, -0.4, N + 0.4), 0, clamp(leon.pos.y, -0.4, N + 0.4)); blick.copy(ziel);
@@ -3216,7 +3221,7 @@
     const vx = fo ? 0 : FR.vel.x, vz = fo ? 0 : FR.vel.y, vl = Math.hypot(vx, vz), vk = vl > 1e-4 ? Math.min(0.1, vl * 0.22) / vl : 0;
     FR.vorX += (vx * vk - FR.vorX) * (1 - Math.exp(-dt * 2.2)); FR.vorZ += (vz * vk - FR.vorZ) * (1 - Math.exp(-dt * 2.2));
     kamTmp.set(zx + FR.vorX, LEON_H * 0.8 + FR.hKam, zz + FR.vorZ);
-    FR.camZiel.lerp(kamTmp, 1 - Math.exp(-dt * 11));
+    FR.camZiel.lerp(kamTmp, 1 - Math.exp(-dt * 9));
     const cp = Math.cos(FR.pitch);
     kamDir.set(cp * Math.sin(FR.yaw), Math.sin(FR.pitch), cp * Math.cos(FR.yaw));
     let d = FR.distIst;
