@@ -3149,7 +3149,7 @@
     if (m < 0.12) { ix = 0; iy = 0; m = 0; } else if (m > 1) { ix /= m; iy /= m; m = 1; }
     const sy = Math.sin(FR.yaw), cy = Math.cos(FR.yaw);
     const wx = cy * ix - sy * -iy, wz = -sy * ix - cy * -iy;   // rechts = (cos, -sin), vorwärts (von der Kamera weg) = (-sin, -cos)
-    const tempo = VS * (m === 0 ? 0 : m < 0.7 ? lerp(0.6, 1.5, (m - 0.12) / 0.58) : lerp(1.6, 3.0, (m - 0.7) / 0.3));
+    const tempo = VS * (m === 0 ? 0 : m < 0.7 ? lerp(0.6, 1.5, (m - 0.12) / 0.58) : lerp(1.6, 2.5, (m - 0.7) / 0.3));
     const wl = Math.hypot(wx, wz) || 1;
     let k = 1 - Math.exp(-dt * (m ? 9 : 14));
     FR.dashCd = Math.max(0, FR.dashCd - dt); FR.padT = Math.max(0, FR.padT - dt); FR.padCd = Math.max(0, FR.padCd - dt);
@@ -3185,7 +3185,7 @@
     if (sp > 0.3 * VS && iy < 0.3 && tJetzt - FR.letzteDreh > 0.5) {
       const hinten = Math.atan2(-FR.vel.x, -FR.vel.y);
       let d = hinten - FR.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
-      FR.yaw += d * Math.min(1, dt * 3.2 * (0.6 + Math.max(0, -iy)) * Math.min(1, sp / VS));   // flott hinter Leon
+      FR.yaw += d * Math.min(1, dt * (1.8 * Math.max(0, -iy) + 0.25 * Math.abs(ix)) * Math.min(1, sp / VS));   // vorwärts zügig hinterher, seitwärts nur ganz sanft (sonst dreht sich alles im Kreis)
     }
     folgeKamera(dt, sp);
     // Übersicht folgt Leon still mit, damit der Wechsel zur Stadt passt
