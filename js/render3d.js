@@ -2794,8 +2794,9 @@
       const mobil = ios || /Android|Mobile/i.test(ua);
       const stark = /Apple (M\d|GPU)|RTX|GeForce|Radeon|Intel.*Arc|Adreno[^0-9]*(7[3-9]\d|[89]\d\d)|Mali-G(7[1-9]|[89]\d)|Immortalis/i.test(UQ.gpu);
       const desktop = !mobil && (!window.matchMedia || matchMedia("(pointer: fine)").matches);
-      f = (ios && dpr >= 3) || stark || desktop;
-      UQ.grund = f ? (ios && dpr >= 3 ? "iOS hohe Pixeldichte" : stark ? "starke GPU" : "Desktop") : "zu schwach";
+      // Handys und Tablets bleiben auf „hoch“: Ultra (SSAO, Lichtstrahlen) wirkte auf dem iPhone milchig, krümelig und machte das Bild unscharf
+      f = !mobil && (stark || desktop);
+      UQ.grund = f ? (stark ? "starke GPU" : "Desktop") : mobil ? "Handy: hoch" : "zu schwach";
     } catch (e) { f = false; UQ.grund = "Fehler"; }
     return UQ.faehig = f;
   }
@@ -4420,6 +4421,7 @@
     const box = o => { const b = new THREE.Box3().setFromObject(o); return { lang: +((Math.max(b.max.x - b.min.x, b.max.z - b.min.z)) / METER).toFixed(2), hoch: +((b.max.y - Math.max(0, b.min.y)) / METER).toFixed(2) }; };
     return { meterProEinheit: 1 / METER, leon: box(leon.teile.fremdObj || leon.teile.fig), person: box(pers), auto: box(auto), lambo: box(FA.lambo) };
   };
+  R._test = { fx: () => fx, setzePR: v => setzePR(v), get pr() { return PR; } };   // nur für Tests
   R.ultra = { get an() { return UQ.an; }, faehig: () => ultraFaehig(), setzen: (an, fest) => ultraSetzen(an, fest === undefined ? true : fest), auto() { UQ.fest = false; UQ.faehig = null; return ultraSetzen(ultraFaehig(), false); } };
   R.intro = { get aktiv() { return INTRO.aktiv; }, ende: introEnde, neu() { INTRO.gespielt = false; try { sessionStorage.removeItem("lcIntro"); } catch (e) { } } };
   Object.defineProperty(R, "monster3d", { get() { return !!renderer && !!scene && monsterModelleOk(); }, configurable: true });
