@@ -3182,10 +3182,10 @@
     if (FR.dreh >= 0) { FR.dreh += dt; if (FR.dreh > 0.5) FR.dreh = -1; }
     // Kamera dreht sich sanft hinter Leon, wenn er nach vorne läuft
     const sp = FR.vel.length();
-    if (sp > 0.4 * VS && iy < 0.3 && tJetzt - FR.letzteDreh > 1.0) {
+    if (sp > 0.3 * VS && iy < 0.3 && tJetzt - FR.letzteDreh > 0.5) {
       const hinten = Math.atan2(-FR.vel.x, -FR.vel.y);
       let d = hinten - FR.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
-      FR.yaw += d * Math.min(1, dt * 1.3 * (0.45 + Math.max(0, -iy)) * Math.min(1, sp / VS));
+      FR.yaw += d * Math.min(1, dt * 3.2 * (0.6 + Math.max(0, -iy)) * Math.min(1, sp / VS));   // flott hinter Leon
     }
     folgeKamera(dt, sp);
     // Übersicht folgt Leon still mit, damit der Wechsel zur Stadt passt
@@ -3212,7 +3212,7 @@
     const vx = fo ? 0 : FR.vel.x, vz = fo ? 0 : FR.vel.y, vl = Math.hypot(vx, vz), vk = vl > 1e-4 ? Math.min(0.1, vl * 0.22) / vl : 0;
     FR.vorX += (vx * vk - FR.vorX) * (1 - Math.exp(-dt * 2.2)); FR.vorZ += (vz * vk - FR.vorZ) * (1 - Math.exp(-dt * 2.2));
     kamTmp.set(zx + FR.vorX, LEON_H * 0.8 + FR.hKam, zz + FR.vorZ);
-    FR.camZiel.lerp(kamTmp, 1 - Math.exp(-dt * 7));
+    FR.camZiel.lerp(kamTmp, 1 - Math.exp(-dt * 11));
     const cp = Math.cos(FR.pitch);
     kamDir.set(cp * Math.sin(FR.yaw), Math.sin(FR.pitch), cp * Math.cos(FR.yaw));
     let d = FR.distIst;
