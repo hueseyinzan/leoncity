@@ -1351,11 +1351,22 @@
       mess.fps = mess.n * 1000 / (jetzt - mess.t0); mess.t0 = jetzt; mess.n = 0; mess.fenster++;
       mess.log.push(Math.round(mess.fps)); if (mess.log.length > 20) mess.log.shift();
       if (mess.fenster < 2 || document.hidden) return;
-      // Ultra wird immer bewacht (auch wenn von außen gesetzt): unter 45 fps zurück auf „hoch“, dann normal automatisch weiter
-      if (stufe === "ultra") { if (opt.fpsWache !== false && mess.fps < 45) { qualitaet("hoch"); auto = true; mess.fenster = 0; mess.runter = (mess.runter || 0) + 1; } return; }
+      // Hat die letzte Absenkung etwas gebracht? Wenn nicht (z. B. iPhone-Stromsparmodus deckelt auf 30 fps), die schöne Grafik zurück
+      if (mess.probe) {
+        const pr = mess.probe; mess.probe = null;
+        if (mess.fps < pr.fps * 1.15 + 2) { qualitaet(pr.stufe); auto = true; mess.fenster = 0; mess.langsamN = 0; mess.deckel = true; return; }
+      }
+      const tief = grenze => !mess.deckel && mess.fps < grenze;   // nach einer nutzlosen Absenkung nicht mehr absenken (sonst Hin und Her)
+      // Ultra wird immer bewacht (auch wenn von außen gesetzt): unter 45 fps (zwei Messungen lang) zurück auf „hoch“
+      if (stufe === "ultra") {
+        if (opt.fpsWache !== false && tief(45)) { if (++mess.langsamN >= 2) { mess.probe = { stufe: "ultra", fps: mess.fps }; qualitaet("hoch"); auto = true; mess.fenster = 0; mess.langsamN = 0; mess.runter = (mess.runter || 0) + 1; } }
+        else mess.langsamN = 0;
+        return;
+      }
       if (!auto) return;
       const i = REIHE.indexOf(stufe);
-      if (mess.fps < (stufe === "hoch" ? 45 : 33) && i > 0) { qualitaet(REIHE[i - 1]); auto = true; mess.fenster = 0; }
+      if (tief(stufe === "hoch" ? 45 : 33) && i > 0) { if (++mess.langsamN >= 2) { mess.probe = { stufe, fps: mess.fps }; qualitaet(REIHE[i - 1]); auto = true; mess.fenster = 0; mess.langsamN = 0; } }
+      else mess.langsamN = 0;
     }
 
     // ---------- Bildschleife ----------

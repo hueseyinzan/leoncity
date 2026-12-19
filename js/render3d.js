@@ -2871,6 +2871,7 @@
   }
 
   // Leistungs-Messung: bei Ruckeln Pixeldichte senken
+  const PRP = { probe: null, langsam: 0, deckel: false };
   const fpsLog = []; let messStart = 0, messFrames = 0, fpsJetzt = 60, renderZaehler = 0;
   function leistung(jetzt) {
     if (!messStart) { messStart = jetzt; messFrames = 0; return; }
@@ -2879,8 +2880,11 @@
       fpsJetzt = messFrames * 1000 / (jetzt - messStart); fpsLog.push(Math.round(fpsJetzt)); if (fpsLog.length > 30) fpsLog.shift();
       messStart = jetzt; messFrames = 0;
       if (UQ.an) { ultraWache(fpsJetzt); return; }
-      if (!prFest && fpsJetzt < 40 && PR > 1) { setzePR(PR > 1.5 ? 1.5 : 1); }
-      else if (!prFest && fpsJetzt > 57 && PR < Math.min(2, DPR) && prStart) { /* hoch nur einmal zu Beginn */ }
+      if (UQ.zurueck && UQ.faehig && !UQ.fest && window.LC_EFFEKTE && LC_EFFEKTE.aktuelleStufe === "ultra") { ultraSetzen(true); return; }   // Absenkung hat nichts gebracht: Ultra zurück
+      // Schärfe senken nur, wenn es zwei Messungen lang ruckelt – und zurück, wenn es nichts gebracht hat (z. B. Stromsparmodus mit 30 fps)
+      if (PRP.probe) { const p = PRP.probe; if (++p.n >= 2) { PRP.probe = null; if (fpsJetzt < p.fps * 1.15 + 2) { setzePR(p.pr); PRP.deckel = true; } } }
+      else if (!prFest && !PRP.deckel && fpsJetzt < 40 && PR > 1) { if (++PRP.langsam >= 2) { PRP.probe = { pr: PR, fps: fpsJetzt, n: 0 }; PRP.langsam = 0; setzePR(PR > 1.5 ? 1.5 : 1); } }
+      else PRP.langsam = 0;
     }
   }
 
