@@ -1343,7 +1343,7 @@
       if (S.ultra) mess.fenster = 0;     // nach dem Umschalten erst messen, dann ggf. zurück
       return stufe;
     }
-    const mess = { t0: 0, n: 0, fps: 60, log: [], fenster: 0 };
+    const mess = { t0: 0, n: 0, fps: 60, log: [], fenster: 0, flott: 0, hoch: 0, langsamN: 0 };
     function autoQualitaet(jetzt) {
       if (!mess.t0) { mess.t0 = jetzt; mess.n = 0; return; }
       mess.n++;
@@ -1365,6 +1365,9 @@
       }
       if (!auto) return;
       const i = REIHE.indexOf(stufe);
+      // läuft es wieder flüssig, eine Stufe zurück nach oben (höchstens zweimal, nie über „hoch“)
+      if (mess.fps >= 55 && i < REIHE.indexOf("hoch") && (mess.hoch || 0) < 2) { if (++mess.flott >= 4) { mess.flott = 0; mess.hoch = (mess.hoch || 0) + 1; mess.probe = null; qualitaet(REIHE[i + 1]); auto = true; mess.fenster = 0; } return; }
+      mess.flott = 0;
       if (tief(stufe === "hoch" ? 45 : 33) && i > 0) { if (++mess.langsamN >= 2) { mess.probe = { stufe, fps: mess.fps }; qualitaet(REIHE[i - 1]); auto = true; mess.fenster = 0; mess.langsamN = 0; } }
       else mess.langsamN = 0;
     }

@@ -2871,7 +2871,8 @@
   }
 
   // Leistungs-Messung: bei Ruckeln Pixeldichte senken
-  const PRP = { probe: null, langsam: 0, deckel: false };
+  const PRP = { probe: null, langsam: 0, deckel: false, flott: 0, hoch: 0 };
+  const prMin = () => DPR >= 2 ? 1.5 : 1;   // auf Handys mit scharfem Bildschirm nie ganz unscharf
   const fpsLog = []; let messStart = 0, messFrames = 0, fpsJetzt = 60, renderZaehler = 0;
   function leistung(jetzt) {
     if (!messStart) { messStart = jetzt; messFrames = 0; return; }
@@ -2883,8 +2884,12 @@
       if (UQ.zurueck && UQ.faehig && !UQ.fest && window.LC_EFFEKTE && LC_EFFEKTE.aktuelleStufe === "ultra") { ultraSetzen(true); return; }   // Absenkung hat nichts gebracht: Ultra zurück
       // Schärfe senken nur, wenn es zwei Messungen lang ruckelt – und zurück, wenn es nichts gebracht hat (z. B. Stromsparmodus mit 30 fps)
       if (PRP.probe) { const p = PRP.probe; if (++p.n >= 2) { PRP.probe = null; if (fpsJetzt < p.fps * 1.15 + 2) { setzePR(p.pr); PRP.deckel = true; } } }
-      else if (!prFest && !PRP.deckel && fpsJetzt < 40 && PR > 1) { if (++PRP.langsam >= 2) { PRP.probe = { pr: PR, fps: fpsJetzt, n: 0 }; PRP.langsam = 0; setzePR(PR > 1.5 ? 1.5 : 1); } }
-      else PRP.langsam = 0;
+      else if (!prFest && !PRP.deckel && fpsJetzt < 32 && PR > prMin()) { PRP.flott = 0; if (++PRP.langsam >= 2) { PRP.probe = { pr: PR, fps: fpsJetzt, n: 0 }; PRP.langsam = 0; setzePR(Math.max(prMin(), PR > 1.5 ? 1.5 : 1)); } }
+      else {
+        PRP.langsam = 0;
+        // läuft es wieder flüssig (z. B. Handy abgekühlt), wird das Bild wieder scharf
+        if (!prFest && fpsJetzt >= 50 && PR < Math.min(2, DPR) && PRP.hoch < 3) { if (++PRP.flott >= 4) { PRP.flott = 0; PRP.hoch++; setzePR(Math.min(2, DPR, PR + 0.5)); } } else PRP.flott = 0;
+      }
     }
   }
 
@@ -3153,7 +3158,7 @@
     if (m < 0.12) { ix = 0; iy = 0; m = 0; } else if (m > 1) { ix /= m; iy /= m; m = 1; }
     const sy = Math.sin(FR.yaw), cy = Math.cos(FR.yaw);
     const wx = cy * ix - sy * -iy, wz = -sy * ix - cy * -iy;   // rechts = (cos, -sin), vorwärts (von der Kamera weg) = (-sin, -cos)
-    const tempo = VS * (m === 0 ? 0 : m < 0.7 ? lerp(0.6, 1.45, (m - 0.12) / 0.58) : lerp(1.5, 2.4, (m - 0.7) / 0.3));
+    const tempo = VS * (m === 0 ? 0 : m < 0.7 ? lerp(0.65, 1.55, (m - 0.12) / 0.58) : lerp(1.6, 2.6, (m - 0.7) / 0.3));
     const wl = Math.hypot(wx, wz) || 1;
     let k = 1 - Math.exp(-dt * (m ? 6 : 8));   // weich anlaufen und ausrollen
     FR.dashCd = Math.max(0, FR.dashCd - dt); FR.padT = Math.max(0, FR.padT - dt); FR.padCd = Math.max(0, FR.padCd - dt);
