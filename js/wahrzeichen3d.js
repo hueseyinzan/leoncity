@@ -490,79 +490,146 @@
     }
   }
 
+  // ---------- Hilfen für runde Fronten und schräge Flächen ----------
+  // Kreis-Ausschnitt eines Zylinders: Winkel t0 ab +z, in Richtung +x (wie THREE.CylinderGeometry), offen = ohne Deckel
+  const sektorG = (n, t0, tl, offen) => gc("sek" + n + "_" + t0.toFixed(3) + "_" + tl.toFixed(3) + (offen ? "o" : ""), () => { const g = new T3.CylinderGeometry(1, 1, 1, n, 1, !!offen, t0, tl); g.translate(0, 0.5, 0); return g; });
+  function sektor(k, m, r, h, x, y0, z, t0, tl, offen, n) { return k.geo(m, sektorG(n || k.seg + 6, t0, tl, offen), mx(x, y0, z, r, h, r)); }
+  // Punkt im gedrehten Rahmen (rx, ry wie mx): lokales y = Achse der Scheibe, lokales -z = "oben" auf der Scheibe
+  function rahmenP(x, y, z, rx, ry) { const m = mx(x, y, z, 1, 1, 1, rx, ry, 0); return (a, b, c) => new T3.Vector3(a, b, c).applyMatrix4(m); }
+  function teilIn(k, L, m, geo, a, b, c, sx, sy, sz, rx, ry) { const p = L(a, b, c); return k.geo(m, geo, mx(p.x, p.y, p.z, sx, sy, sz, rx, ry)); }
+  // Lichterkette mit Durchhang von a nach b
+  function lichterkette(k, n, a, b, sag, r) {
+    const p = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t];
+    for (let i = 0; i < n; i++) { const q = p((i + 0.5) / n); k.kugel(MM.birne(), r || 0.007, q[0], q[1], q[2], 1, 1, 6); }
+    if (k.D >= 1) for (let i = 0; i < 4; i++) { const P = p(i / 4), Q = p((i + 1) / 4); rohr(k, MM.weiss(), P[0], P[1], P[2], Q[0], Q[1], Q[2], 0.0016, 4); }
+  }
+
   // =====================================================================
-  // Kino: Lichterbaldachin "Heute: Terminal", Leuchtschild KINO, Riesen-Popcorn
+  // Kino Cinemix: großer Multiplex mit runder Glasfront, goldenem Lichter-Baldachin,
+  // Plakatwand, rotem Teppich und Riesen-Popcorn auf dem Dach
   // =====================================================================
   function kino(k, def, lvl) {
-    const D = k.D, w = 0.68, d = 0.58, x0 = -0.06, z0 = -0.09, H = 0.3 + 0.07 * (lvl - 1), y0 = 0.04;
-    const rosa = "#ffd6ea", lila = "#b48cff", pink = "#ff5d8f";
+    const D = k.D, y0 = 0.04, rosa = "#ffd6ea", lila = "#c9b2ff", pink = "#ff5d8f", rot = "#ff3d5a";
     sockel(k, "#fff3fa");
-    k.box(F(rosa), w, H, d, x0, y0, z0);
-    const zv = z0 + d / 2, xr = x0 + w / 2;
-    // Lila Lisenen und Goldkanten (Art-déco)
-    const nl = D ? 6 : 4;
-    for (let i = 0; i < nl; i++) { const t = i / (nl - 1); k.box(F(lila), 0.03, H, 0.012, x0 - w / 2 + 0.015 + t * (w - 0.03), y0, zv + 0.004); k.box(F(lila), 0.012, H, 0.03, xr + 0.004, y0, z0 - d / 2 + 0.015 + t * (d - 0.03)); }
-    k.box(MM.gold(), w + 0.03, 0.02, d + 0.03, x0, y0 + H, z0);
-    if (D >= 1) { k.box(F(lila), w + 0.016, 0.03, d + 0.016, x0, y0 + H - 0.05, z0); for (let i = 0; i < 5; i++) k.box(MM.goldHell(), 0.04, 0.05 + (i === 2 ? 0.04 : 0), 0.012, x0 - 0.12 + i * 0.06, y0 + H + 0.02, zv - 0.01); }
-    // Eingang: Glastüren, rosa Teppich, Kordel-Pfosten
-    k.box(MM.fenster(), 0.26, 0.13, 0.012, x0, y0 + 0.002, zv + 0.008);
-    for (let i = 0; i < 3; i++) k.box(MM.gold(), 0.008, 0.13, 0.016, x0 - 0.13 + i * 0.13, y0, zv + 0.01);
-    k.box(F(pink), 0.16, 0.004, 0.24, x0, y0, zv + 0.12);
-    if (D >= 1) for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const x = x0 + s * 0.11, z = zv + 0.04 + i * 0.08; k.zyl(MM.gold(), 0.006, 0.05, x, y0, z, 6); k.kugel(MM.gold(), 0.009, x, y0 + 0.055, z); if (i < 2) k.box(F(pink), 0.004, 0.004, 0.08, x, y0 + 0.042, z + 0.04); }
-    // Baldachin mit Lichterrand und Leuchttafel "Heute: Terminal"
-    const by = y0 + 0.16, bt = 0.13, bb = w + 0.04;
-    const bh = 0.075;
-    k.box(MM.weiss(), bb, bh, bt, x0, by, zv + bt / 2);
-    k.box(F(pink), bb + 0.01, 0.012, bt + 0.01, x0, by + bh, zv + bt / 2);
-    const tafel = mat("kinotafel", { map: texAus("kinotafel", 1024, 128, (g, W, Hh) => {
-      g.fillStyle = "#fffaf0"; g.fillRect(0, 0, W, Hh);
-      g.fillStyle = "#ffe0ef"; g.fillRect(0, 0, W, 14); g.fillRect(0, Hh - 14, W, 14);
-      g.font = `700 70px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle";
-      g.fillStyle = "#9b6bff"; g.fillText("HEUTE:", 190, 68);
-      g.fillStyle = "#ff3d7f"; g.fillText("TERMINAL", 600, 68);
-      g.fillStyle = "#ffc531"; for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(880 + i * 40, 68, 10, 0, TAU); g.fill(); }
-    }), roughness: 0.4, emissive: "#ffffff", nacht: 1.0, nachtBasis: 0.2 });
-    tafel.emissiveMap = tafel.map;
-    k.ebene(tafel, bb - 0.05, 0.055, x0, by + bh / 2, zv + bt + 0.002, 0);
-    const nb = [8, 14, 24][D];
-    birnen(k, nb, x0 - bb / 2 + 0.01, by - 0.004, zv + bt + 0.004, x0 + bb / 2 - 0.01, by - 0.004, zv + bt + 0.004, 0.006);
-    if (D >= 1) birnen(k, nb, x0 - bb / 2 + 0.01, by + bh + 0.016, zv + bt + 0.004, x0 + bb / 2 - 0.01, by + bh + 0.016, zv + bt + 0.004, 0.006);
-    // Plakatkästen neben dem Eingang (nur Schrift, keine Bilder)
-    const plakat = mat("kinoplakat", { map: texAus("kinoplakat", 256, 384, (g, W, Hh) => {
-      const lg = g.createLinearGradient(0, 0, 0, Hh); lg.addColorStop(0, "#9ff0ff"); lg.addColorStop(1, "#d9c8ff");
-      g.fillStyle = lg; g.fillRect(0, 0, W, Hh);
-      g.fillStyle = "rgba(255,255,255,.55)"; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(30 + (i * 67) % 200, 40 + (i * 113) % 300, 6 + (i % 3) * 3, 0, TAU); g.fill(); }
-      g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#ffffff"; g.strokeStyle = "rgba(155,107,255,.8)"; g.lineWidth = 8;
-      g.font = `700 54px ${FONT}`; g.strokeText("Leons", 128, 120); g.fillText("Leons", 128, 120);
-      g.font = `700 36px ${FONT}`; g.strokeText("Lieblings-", 128, 190); g.fillText("Lieblings-", 128, 190); g.strokeText("film", 128, 236); g.fillText("film", 128, 236);
-      g.fillStyle = "#ff3d7f"; g.font = `700 30px ${FONT}`; g.fillText("HEUTE", 128, 320);
+    // Kinosaal-Block hinten (wird mit der Stufe höher)
+    const H = 0.34 + 0.06 * (lvl - 1), bw = 0.82, bd = 0.4, bx = -0.04, bz = -0.24, xr = bx + bw / 2, zv = bz + bd / 2;
+    k.box(F(rosa), bw, H, bd, bx, y0, bz);
+    k.box(F(lila), bw + 0.008, 0.035, bd + 0.008, bx, y0 + H - 0.065, bz);
+    k.box(MM.gold(), bw + 0.024, 0.02, bd + 0.024, bx, y0 + H, bz);
+    if (D >= 1) for (let i = 0; i < 7; i++) k.box(MM.goldHell(), 0.035, 0.03 + (i === 3 ? 0.05 : i % 2 ? 0.015 : 0.03), 0.012, bx - 0.24 + i * 0.08, y0 + H + 0.02, zv - 0.01);   // Art-déco-Zacken
+    // Plakatwand an der rechten Seite (nur gemalte Fantasie-Filme)
+    const plakat = mat("kpPlakat", { map: texAus("kpPlakat", 768, 384, (g, W, Hh) => {
+      const filme = [["#9ff0ff", "#d9c8ff", "WELTALL"], ["#c8ffe0", "#fff3a0", "DINO-PARK"], ["#ffd1e6", "#ffe6b0", "TERMINAL"]];
+      filme.forEach(([a, b, titel], i) => {
+        const x = i * 256;
+        g.fillStyle = "#ffc531"; g.fillRect(x + 6, 6, 244, Hh - 12);
+        const lg = g.createLinearGradient(0, 20, 0, Hh - 20); lg.addColorStop(0, a); lg.addColorStop(1, b);
+        g.fillStyle = lg; g.fillRect(x + 18, 18, 220, Hh - 36);
+        g.fillStyle = "rgba(255,255,255,.7)"; for (let j = 0; j < 7; j++) { g.beginPath(); g.arc(x + 40 + (j * 61) % 180, 40 + (j * 97) % 200, 4 + (j % 3) * 2, 0, TAU); g.fill(); }
+        if (i === 0) { g.fillStyle = "#ff9ec4"; g.beginPath(); g.arc(x + 128, 150, 56, 0, TAU); g.fill(); g.strokeStyle = "#ffffff"; g.lineWidth = 10; g.beginPath(); g.ellipse(x + 128, 150, 92, 22, -0.3, 0, TAU); g.stroke(); }
+        if (i === 1) { g.fillStyle = "#5fd36b"; g.beginPath(); g.ellipse(x + 120, 175, 62, 40, 0, 0, TAU); g.fill(); g.beginPath(); g.ellipse(x + 175, 118, 26, 20, 0, 0, TAU); g.fill(); g.fillRect(x + 160, 120, 22, 60); g.fillStyle = "#ffffff"; g.beginPath(); g.arc(x + 182, 112, 6, 0, TAU); g.fill(); }
+        if (i === 2) { g.fillStyle = "#ffffff"; g.beginPath(); g.ellipse(x + 128, 150, 80, 16, 0, 0, TAU); g.fill(); g.beginPath(); g.moveTo(x + 110, 150); g.lineTo(x + 150, 92); g.lineTo(x + 165, 92); g.lineTo(x + 145, 150); g.fill(); g.beginPath(); g.moveTo(x + 112, 150); g.lineTo(x + 150, 206); g.lineTo(x + 165, 206); g.lineTo(x + 145, 150); g.fill(); g.fillRect(x + 50, 132, 14, 22); }
+        g.textAlign = "center"; g.textBaseline = "middle"; g.font = `700 ${titel.length > 7 ? 38 : 44}px ${FONT}`;
+        g.lineWidth = 8; g.strokeStyle = "rgba(155,107,255,.85)"; g.strokeText(titel, x + 128, 290); g.fillStyle = "#ffffff"; g.fillText(titel, x + 128, 290);
+        g.fillStyle = "#ff3d7f"; g.font = `700 26px ${FONT}`; g.fillText("BALD", x + 128, 336);
+      });
     }), roughness: 0.4, emissive: "#ffffff", nacht: 0.8, nachtBasis: 0.12 });
     plakat.emissiveMap = plakat.map;
-    for (const s of [-1, 1]) { const x = x0 + s * 0.25; k.box(MM.gold(), 0.085, 0.12, 0.01, x, y0 + 0.02, zv + 0.004); k.ebene(plakat, 0.07, 0.105, x, y0 + 0.08, zv + 0.0095, 0); }
-    // Senkrechtes Leuchtschild "KINO" an der Ecke
-    let vx = xr + 0.02, vz = zv - 0.04;
-    const vh = H * 0.62 + 0.1, vy = y0 + H - vh * 0.5 + 0.08;
-    const kinoSchild = mat("kinoschild", { map: texAus("kinoschild", 128, 512, (g, W, Hh) => {
+    const reihen = lvl >= 3 ? 2 : 1;
+    for (let r = 0; r < reihen; r++) {
+      const py = y0 + 0.05 + r * 0.19;
+      k.box(MM.gold(), 0.012, 0.16, 0.3, xr + 0.004, py, -0.275);
+      k.ebene(plakat, 0.28, 0.14, xr + 0.0105, py + 0.08, -0.275, PI / 2);
+    }
+    if (D >= 1) birnen(k, D === 2 ? 12 : 7, xr + 0.012, y0 + 0.215 + (reihen - 1) * 0.19, -0.42, xr + 0.012, y0 + 0.215 + (reihen - 1) * 0.19, -0.13, 0.006);
+    // Senkrechtes Leuchtschild "KINO" vorne an der rechten Seite
+    const kinoSchild = mat("kpSchild", { map: texAus("kpSchild", 128, 512, (g, W, Hh) => {
       g.fillStyle = "#ffc531"; rund(g, 0, 0, W, Hh, 28); g.fillStyle = "#ff3d7f"; rund(g, 10, 10, W - 20, Hh - 20, 22);
       g.font = `700 100px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#ffffff";
       "KINO".split("").forEach((c, i) => g.fillText(c, W / 2, 70 + i * 122));
     }), roughness: 0.4, emissive: "#ffffff", nacht: 1.2, nachtBasis: 0.22 });
     kinoSchild.emissiveMap = kinoSchild.map;
-    const q = Math.SQRT1_2, bx_ = vx + 0.03, bz_ = vz + 0.03;
-    k.box(MM.gold(), 0.1, vh + 0.02, 0.026, bx_, vy - 0.01, bz_, PI / 4);
-    k.ebene(kinoSchild, 0.085, vh, bx_ + q * 0.0135, vy + vh / 2, bz_ + q * 0.0135, PI / 4);
-    if (D >= 1) { const n = D === 2 ? 10 : 6; for (let i = 0; i < n; i++) { const y = vy + (i + 0.5) / n * vh; for (const o of [-1, 1]) k.kugel(MM.birne(), 0.006, bx_ + q * 0.016 + o * q * 0.047, y, bz_ + q * 0.016 - o * q * 0.047, 1, 1, 6); } }
-    vx = bx_ - 0.02; vz = bz_;
-    k.kugel(MM.gold(), 0.016, vx + 0.02, vy + vh + 0.02, vz);
-    // Filmrolle an der Fassade
-    if (D >= 1) {
-      const rx_ = x0 - 0.17, ry_ = y0 + H - 0.1;
-      k.torus(MM.gold(), 0.05, 0.008, rx_, ry_, zv + 0.012, 0, 0);
-      k.geo(MM.goldHell(), k.G.zyl(18), mx(rx_, ry_, zv + 0.006, 0.048, 0.008, 0.048, PI / 2));
-      for (let i = 0; i < 5; i++) { const a = i / 5 * TAU; k.geo(MM.tuerkisHell(), k.G.zyl(10), mx(rx_ + Math.cos(a) * 0.027, ry_ + Math.sin(a) * 0.027, zv + 0.011, 0.012, 0.004, 0.012, PI / 2)); }
+    const vh = H * 0.62 + 0.12, vy = y0 + H + 0.12 - vh, vz = -0.085;
+    k.box(MM.gold(), 0.026, vh + 0.02, 0.1, xr + 0.017, vy - 0.01, vz);
+    k.ebene(kinoSchild, 0.085, vh, xr + 0.031, vy + vh / 2, vz, PI / 2);
+    if (D >= 1) { const n = D === 2 ? 10 : 6; for (let i = 0; i < n; i++) { const y = vy + (i + 0.5) / n * vh; for (const o of [-1, 1]) k.kugel(MM.birne(), 0.006, xr + 0.032, y, vz + o * 0.047, 1, 1, 6); } }
+    k.kugel(MM.gold(), 0.016, xr + 0.017, vy + vh + 0.025, vz);
+    // Foyer mit runder Glasfront (zeigt zur Kamera)
+    const R = 0.385, fz = zv, Hf = 0.19 + 0.02 * (lvl - 1), t0 = -PI / 2, tl = PI, nS = D ? 28 : 16;
+    const glas = mat("kpGlas", { color: "#a8ecff", roughness: 0.05, metalness: 0.35, transparent: true, opacity: 0.4, depthWrite: false, emissive: "#ffe6a8", emissiveIntensity: 0.05, nacht: 0.7, nachtBasis: 0.05, envMapIntensity: 1.3 });
+    sektor(k, F(pink), R + 0.008, 0.022, 0, y0, fz, t0, tl, false, nS);
+    sektor(k, F("#fff6fb"), R - 0.004, 0.003, 0, y0 + 0.022, fz, t0, tl, false, nS);
+    // innen: Popcorn-Theke, Leuchttafel, Popcorn-Maschine
+    k.box(MM.weiss(), 0.3, 0.06, 0.06, -0.05, y0 + 0.025, fz + 0.09);
+    k.box(F(pink), 0.302, 0.012, 0.062, -0.05, y0 + 0.085, fz + 0.09);
+    k.box(MM.licht(), 0.26, 0.05, 0.006, -0.05, y0 + 0.12, fz + 0.004);
+    k.box(F(rot), 0.05, 0.05, 0.05, 0.13, y0 + 0.025, fz + 0.07); k.box(MM.glas(), 0.05, 0.05, 0.05, 0.13, y0 + 0.075, fz + 0.07);
+    for (let i = 0; i < (D ? 6 : 3); i++) k.kugel(F("#fff6c9"), 0.01, 0.12 + (i % 3) * 0.01, y0 + 0.085 + Math.floor(i / 3) * 0.012, fz + 0.065 + (i % 2) * 0.01, 1, 1, 6);
+    sektor(k, glas, R, Hf - 0.022, 0, y0 + 0.022, fz, t0, tl, true, nS);
+    const nm = [5, 9, 13][D];
+    for (let i = 0; i <= nm; i++) { const a = t0 + i / nm * tl; k.box(MM.gold(), 0.012, Hf - 0.022, 0.012, Math.sin(a) * R, y0 + 0.022, fz + Math.cos(a) * R, a); }
+    sektor(k, MM.gold(), R + 0.003, 0.008, 0, y0 + Hf * 0.58, fz, t0, tl, true, nS);
+    // Eingangstüren mit Goldrahmen in der Mitte der Rundung
+    { const a = PI / 4, x = Math.sin(a) * (R + 0.004), z = fz + Math.cos(a) * (R + 0.004); k.box(MM.gold(), 0.14, 0.012, 0.014, x, y0 + 0.13, z, a); for (const o of [-1, 0, 1]) k.box(MM.gold(), 0.01, 0.11, 0.016, x + Math.cos(a) * o * 0.065, y0 + 0.022, z - Math.sin(a) * o * 0.065, a); }
+    // Dach und goldener Baldachin mit Glühbirnen
+    sektor(k, MM.weiss(), R + 0.03, 0.022, 0, y0 + Hf, fz, t0, tl, false, nS);
+    sektor(k, MM.gold(), R + 0.04, 0.05, 0, y0 + Hf + 0.022, fz, t0, tl, false, nS);
+    sektor(k, F(pink), R + 0.043, 0.012, 0, y0 + Hf + 0.041, fz, t0, tl, true, nS);
+    sektor(k, F(rosa), R + 0.022, 0.005, 0, y0 + Hf + 0.072, fz, t0, tl, false, nS);
+    const nb = [10, 18, 30][D], Rb = R + 0.046;
+    for (let i = 0; i < nb; i++) { const a = t0 + (i + 0.5) / nb * tl; k.kugel(MM.birne(), 0.007, Math.sin(a) * Rb, y0 + Hf + 0.031, fz + Math.cos(a) * Rb, 1, 1, 6); if (D >= 1) k.kugel(MM.birne(), 0.007, Math.sin(a) * Rb, y0 + Hf + 0.063, fz + Math.cos(a) * Rb, 1, 1, 6); }
+    // Leuchttafel "HEUTE: TERMINAL" vorne am Baldachin
+    const tafel = mat("kpTafel", { map: texAus("kpTafel", 1024, 160, (g, W, Hh) => {
+      g.fillStyle = "#fffaf0"; g.fillRect(0, 0, W, Hh);
+      g.fillStyle = "#ffe0ef"; g.fillRect(0, 0, W, 16); g.fillRect(0, Hh - 16, W, 16);
+      g.font = `700 80px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillStyle = "#9b6bff"; g.fillText("HEUTE:", 200, 84);
+      g.fillStyle = "#ff3d7f"; g.fillText("TERMINAL", 620, 84);
+      g.fillStyle = "#ffc531"; for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(900 + i * 40, 84, 11, 0, TAU); g.fill(); }
+    }), roughness: 0.4, emissive: "#ffffff", nacht: 1.0, nachtBasis: 0.2 });
+    tafel.emissiveMap = tafel.map;
+    { const a = PI / 4, Rt = R + 0.07, x = Math.sin(a) * Rt, z = fz + Math.cos(a) * Rt; k.box(MM.goldHell(), 0.32, 0.066, 0.014, x, y0 + Hf + 0.014, z, a); k.ebene(tafel, 0.3, 0.05, x + Math.sin(a) * 0.0075, y0 + Hf + 0.047, z + Math.cos(a) * 0.0075, a); }
+    // Lounge mit zweiter Glasrunde (ab Stufe 3)
+    let yTop = y0 + Hf + 0.077;
+    if (lvl >= 3) {
+      const R2 = R * 0.62, h2 = 0.07 + 0.012 * (lvl - 3);
+      sektor(k, F(rosa), R2, 0.012, 0, yTop, fz, t0, tl, false, nS);
+      sektor(k, glas, R2 - 0.004, h2, 0, yTop + 0.012, fz, t0, tl, true, nS);
+      for (let i = 0; i <= 6; i++) { const a = t0 + i / 6 * tl; k.box(MM.gold(), 0.01, h2, 0.01, Math.sin(a) * R2, yTop + 0.012, fz + Math.cos(a) * R2, a); }
+      sektor(k, MM.gold(), R2 + 0.012, 0.016, 0, yTop + 0.012 + h2, fz, t0, tl, false, nS);
+      yTop += 0.028 + h2;
     }
-    // Riesen-Popcorn auf dem Dach
-    const s = 0.85 + 0.06 * lvl, px = x0 - 0.06, pz = z0 - 0.02, py = y0 + H + 0.02;
+    // Name auf dem Dach
+    { const a = PI / 4, rr = lvl >= 3 ? R * 0.3 : R * 0.5; k.schild("Cinemix", pink, Math.sin(a) * rr, yTop, fz + Math.cos(a) * rr, 0.34, a, { verh: 0.22 }); }
+    // Filmrolle oben an der Fassade (ab Stufe 2)
+    if (lvl >= 2 && D >= 1) {
+      const rx_ = bx - 0.3, ry_ = y0 + H - 0.075;
+      k.torus(MM.gold(), 0.045, 0.008, rx_, ry_, zv + 0.012, 0, 0);
+      k.geo(MM.goldHell(), k.G.zyl(18), mx(rx_, ry_, zv + 0.004, 0.043, 0.008, 0.043, PI / 2));
+      for (let i = 0; i < 5; i++) { const a = i / 5 * TAU; k.geo(MM.tuerkisHell(), k.G.zyl(10), mx(rx_ + Math.cos(a) * 0.024, ry_ + Math.sin(a) * 0.024, zv + 0.01, 0.011, 0.004, 0.011, PI / 2)); }
+    }
+    // Roter Teppich vom Foyer bis zur Ecke, mit goldenen Kordel-Pfosten
+    {
+      const a0 = PI / 4, ax = Math.sin(a0) * R, az = fz + Math.cos(a0) * R, ex = 0.45, ez = 0.45, dx = ex - ax, dz = ez - az, L = Math.hypot(dx, dz), ang = Math.atan2(dx, dz);
+      k.box(F(rot), 0.11, 0.005, L + 0.02, ax + dx / 2, y0, az + dz / 2, ang);
+      if (D >= 1) for (const s of [-1, 1]) {
+        const nx = Math.cos(ang) * 0.072 * s, nz = -Math.sin(ang) * 0.072 * s, n = 3, P = [];
+        for (let i = 0; i < n; i++) { const t = 0.2 + i * 0.33; const x = ax + dx * t + nx, z = az + dz * t + nz; P.push([x, z]); k.zyl(MM.gold(), 0.005, 0.05, x, y0, z, 6); k.kugel(MM.gold(), 0.009, x, y0 + 0.055, z, 1, 1, 8); }
+        for (let i = 0; i < n - 1; i++) rohr(k, F(rot), P[i][0], y0 + 0.044, P[i][1], P[i + 1][0], y0 + 0.044, P[i + 1][1], 0.003, 4);
+      }
+      if (lvl >= 4 && D >= 1) for (let i = 0; i < 4; i++) { const t = 0.15 + i * 0.24, s = i % 2 ? 1 : -1; k.geo(MM.goldHell(), sternG(), mx(ax + dx * t + Math.cos(ang) * 0.03 * s, y0 + 0.007, az + dz * t - Math.sin(ang) * 0.03 * s, 0.016, 0.016, 0.02, -PI / 2, ang)); }
+    }
+    // Popcorn-Wagen am Teppich (ab Stufe 2)
+    if (lvl >= 2) {
+      const cx = 0.1, cz = 0.4;
+      k.box(MM.weiss(), 0.08, 0.06, 0.05, cx, y0 + 0.015, cz); k.box(F(rot), 0.082, 0.014, 0.052, cx, y0 + 0.04, cz);
+      for (const o of [-1, 1]) k.geo(F("#ff9ec4"), k.G.zyl(10), mx(cx + o * 0.03, y0 + 0.015, cz + 0.026, 0.014, 0.006, 0.014, PI / 2));
+      k.box(MM.glas(), 0.06, 0.04, 0.04, cx, y0 + 0.075, cz);
+      for (let i = 0; i < (D ? 5 : 2); i++) k.kugel(F("#fff6c9"), 0.011, cx - 0.02 + (i % 3) * 0.02, y0 + 0.087 + Math.floor(i / 3) * 0.012, cz + (i % 2 ? 0.008 : -0.008), 1, 1, 6);
+      k.dach(F(pink), 0.1, 0.035, 0.07, cx, y0 + 0.115, cz);
+    }
+    // Riesen-Popcorn auf dem Saal-Dach
+    const s = 0.85 + 0.06 * lvl, px = bx - 0.16, pz = bz - 0.03, py = y0 + H + 0.02;
     const tuete = mat("popcorn", { map: texAus("popcornStreifen", 128, 16, (g, W) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? "#ffffff" : "#ff3d7f"; g.fillRect(i * W / 8, 0, W / 8, 16); } }), roughness: 0.45 });
     k.geo(tuete, k.G.zylT(D ? 24 : 12, 1.35), mx(px, py, pz, 0.1 * s, 0.2 * s, 0.1 * s));
     k.zyl(MM.weiss(), 0.137 * s, 0.012, px, py + 0.2 * s - 0.006, pz, D ? 24 : 12);
@@ -572,18 +639,387 @@
       k.kugel(F(i % 4 === 0 ? "#fff0a8" : "#fff9e8"), (0.026 + (i % 3) * 0.006) * s, px + Math.cos(a) * rr, py + 0.2 * s + hh, pz + Math.sin(a) * rr, 0.85, 1, D ? 8 : 6);
     }
     k.funkel.push([px, py + 0.33 * s, pz]);
-    // Kassenhäuschen
-    if (D >= 1) { const tx = 0.33, tz = 0.32; k.box(F(rosa), 0.08, 0.08, 0.08, tx, y0, tz); k.box(MM.fenster(), 0.06, 0.04, 0.084, tx, y0 + 0.04, tz); k.box(MM.fenster(), 0.084, 0.04, 0.06, tx, y0 + 0.04, tz); k.halb(MM.gold(), 0.05, tx, y0 + 0.08, tz, 0.8); k.kugel(MM.goldHell(), 0.01, tx, y0 + 0.125, tz); }
-    // Scheinwerfer (ultra): zwei leuchtende Lichtkegel in den Himmel
-    if (D >= 2) {
-      const strahl = mat("kinostrahl", { color: "#e8dcff", emissive: "#d9c8ff", emissiveIntensity: 0.6, transparent: true, opacity: 0.1, depthWrite: false, side: T3.DoubleSide, roughness: 1, nacht: 1.2, nachtBasis: 0.4 });
-      [[-0.4, 0.38, 0.25], [-0.4, -0.38, -0.3]].forEach(([x, z, nz]) => { k.zyl(MM.weiss(), 0.025, 0.03, x, y0, z, 10); k.geo(strahl, k.G.kegel(12), mx(x + nz * 0.25, y0 + 0.03 + 0.35, z, 0.05, -0.7, 0.05, 0, 0, nz)); });
-      // goldene Sterne im Weg
-      for (let i = 0; i < 4; i++) k.geo(MM.goldHell(), k.G.kegel(5), mx(x0 - 0.3 + i * 0.075, y0 + 0.001, zv + 0.1 + (i % 2) * 0.05, 0.022, 0.003, 0.022));
+    // Riesige 3D-Brille auf dem Dach (ab Stufe 4)
+    if (lvl >= 4) {
+      const gx = bx + 0.2, gz = bz, gy = y0 + H + 0.06;
+      k.box(MM.weiss(), 0.2, 0.012, 0.012, gx, gy + 0.05, gz);
+      for (const o of [-1, 1]) { k.box(MM.weiss(), 0.085, 0.06, 0.014, gx + o * 0.05, gy, gz); k.box(mat(o < 0 ? "kpBrilleR" : "kpBrilleB", { color: o < 0 ? "#ff6f9c" : "#4fe0d8", roughness: 0.2, emissive: o < 0 ? "#ff6f9c" : "#4fe0d8", emissiveIntensity: 0.2, nacht: 0.8, nachtBasis: 0.2 }), 0.07, 0.045, 0.016, gx + o * 0.05, gy + 0.008, gz); }
+      k.zyl(MM.goldHell(), 0.006, 0.06, gx, y0 + H, gz, 6);
     }
-    k.palme(-0.42, 0.4, 0.42, 0.04);
-    if (lvl >= 4) k.palme(0.42, -0.42, 0.42, 0.04);
+    // Scheinwerfer: Lichtkegel in den Himmel
+    if (D >= 2 || (D >= 1 && lvl >= 4)) {
+      const strahl = mat("kinostrahl", { color: "#e8dcff", emissive: "#d9c8ff", emissiveIntensity: 0.6, transparent: true, opacity: 0.1, depthWrite: false, side: T3.DoubleSide, roughness: 1, nacht: 1.2, nachtBasis: 0.4 });
+      [[0.3, -0.38, 0.3], [-0.38, -0.38, -0.3]].forEach(([x, z, nz]) => { k.zyl(MM.weiss(), 0.025, 0.03, x, y0 + H + 0.02, z, 10); k.geo(strahl, k.G.kegel(12), mx(x + nz * 0.25, y0 + H + 0.05 + 0.35, z, 0.05, -0.7, 0.05, 0, 0, nz)); });
+    }
+    k.palme(-0.42, 0.41, 0.42, y0);
+    if (lvl >= 3) k.palme(0.43, -0.43, 0.36, y0);
     if (lvl >= 5) krone(k, py + 0.36 * s, 0.9);
+  }
+
+  // =====================================================================
+  // Tennisplatz: türkiser Platz mit weißen Linien, Netz, Ballmaschine, Schiedsrichter-Stuhl,
+  // ab Stufe 2 Tribüne, ab 3 Flutlicht, ab 4 Anzeigetafel und Sonnendach, Stufe 5 goldener Pokal
+  // =====================================================================
+  function sonnenschirmH(k, x, z, yb, h, farbe, r) {
+    k.zyl(MM.weiss(), 0.004, h, x, yb, z, 6);
+    k.kegel(F(farbe), r || 0.085, 0.035, x, yb + h - 0.01, z, k.D ? 10 : 6);
+  }
+  function tennisplatz(k, def, lvl) {
+    const D = k.D, y0 = 0.04, cw = 0.86, cd = 0.5, cz = 0.09, ball = "#e8ff4a";
+    sockel(k, "#e9fbf3");
+    const platz = mat("tennisPlatz", { map: texAus("tennisPlatz", 512, 320, (g, W, Hh) => {
+      g.fillStyle = "#6fdc7a"; g.fillRect(0, 0, W, Hh);
+      const x0 = 44, y0_ = 36, w = W - 88, h = Hh - 72;
+      g.fillStyle = "#22bfb3"; g.fillRect(x0, y0_, w, h);
+      g.fillStyle = "#3fd3c6"; g.fillRect(x0 + w * 0.23, y0_ + h * 0.125, w * 0.54, h * 0.75);
+      g.strokeStyle = "#ffffff"; g.lineWidth = 5;
+      g.strokeRect(x0, y0_, w, h);
+      g.beginPath(); g.moveTo(x0, y0_ + h * 0.125); g.lineTo(x0 + w, y0_ + h * 0.125); g.moveTo(x0, y0_ + h * 0.875); g.lineTo(x0 + w, y0_ + h * 0.875);
+      g.moveTo(x0 + w * 0.23, y0_ + h * 0.125); g.lineTo(x0 + w * 0.23, y0_ + h * 0.875); g.moveTo(x0 + w * 0.77, y0_ + h * 0.125); g.lineTo(x0 + w * 0.77, y0_ + h * 0.875);
+      g.moveTo(x0 + w * 0.23, y0_ + h / 2); g.lineTo(x0 + w * 0.77, y0_ + h / 2);
+      g.moveTo(x0, y0_ + h / 2); g.lineTo(x0 + 12, y0_ + h / 2); g.moveTo(x0 + w, y0_ + h / 2); g.lineTo(x0 + w - 12, y0_ + h / 2);
+      g.stroke();
+    }), roughness: 0.85 });
+    k.box(F("#ffffff"), cw + 0.02, 0.006, cd + 0.02, 0, y0, cz);
+    k.ebene(platz, cw, cd, 0, y0 + 0.0065, cz, 0, -PI / 2);
+    // Netz (Gitter-Textur) mit weißem Band und Pfosten
+    const netz = mat("tennisNetz", { map: texAus("tennisNetz", 256, 64, (g, W, Hh) => {
+      g.clearRect(0, 0, W, Hh); g.fillStyle = "rgba(255,255,255,.95)";
+      for (let x = 0; x < W; x += 8) g.fillRect(x, 0, 2, Hh);
+      for (let y = 10; y < Hh; y += 8) g.fillRect(0, y, W, 2);
+      g.fillRect(0, 0, W, 10);
+    }), roughness: 0.8, alphaTest: 0.4, side: T3.DoubleSide });
+    const nh = 0.055, nb = cd - 0.02;
+    k.ebene(netz, nb, nh, 0, y0 + 0.0065 + nh / 2, cz, PI / 2);
+    for (const s of [-1, 1]) { k.zyl(MM.weiss(), 0.008, nh + 0.012, 0, y0, cz + s * (nb / 2 + 0.006), 8); k.kugel(MM.goldHell(), 0.009, 0, y0 + nh + 0.014, cz + s * (nb / 2 + 0.006), 1, 1, 8); }
+    // Bälle auf dem Platz
+    [[0.22, 0.2], [0.3, -0.05], [-0.15, 0.25], [0.12, -0.08], [-0.28, -0.04]].slice(0, D ? 5 : 2).forEach(([x, z]) => k.kugel(F(ball), 0.009, x, y0 + 0.016, z, 1, 1, 8));
+    // Ballmaschine hinten links, zielt übers Netz
+    {
+      const mx_ = -0.36, mz = cz - 0.08;
+      k.box(F("#ff7fb0"), 0.07, 0.05, 0.06, mx_, y0 + 0.014, mz);
+      k.box(MM.weiss(), 0.072, 0.008, 0.062, mx_, y0 + 0.064, mz);
+      for (const o of [-1, 1]) k.geo(F("#ffffff"), k.G.zyl(10), mx(mx_ - 0.02, y0 + 0.014, mz + o * 0.031, 0.014, 0.006, 0.014, PI / 2));
+      k.konus(mat("tennisTrichter", { color: "#bff6ff", roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.45, depthWrite: false }), 0.022, 1.7, 0.05, mx_, y0 + 0.072, mz, 12);
+      const nbB = D ? 6 : 3;
+      for (let i = 0; i < nbB; i++) { const a = i * 2.1; k.kugel(F(ball), 0.01, mx_ + Math.cos(a) * 0.014 * (i % 2 + 0.3), y0 + 0.09 + Math.floor(i / 3) * 0.014, mz + Math.sin(a) * 0.014 * (i % 2 + 0.3), 1, 1, 8); }
+      rohr(k, MM.tuerkis(), mx_ + 0.02, y0 + 0.045, mz, mx_ + 0.09, y0 + 0.07, mz, 0.011, D ? 10 : 6);
+      k.kugel(F(ball), 0.009, mx_ + 0.2, y0 + 0.13, mz + 0.02, 1, 1, 8);   // fliegender Ball
+      if (D >= 1) k.kugel(F(ball), 0.009, mx_ + 0.31, y0 + 0.15, mz + 0.03, 1, 1, 8);
+    }
+    // Schiedsrichter-Stuhl vorne am Netz
+    {
+      const sx = 0, sz = cz + cd / 2 + 0.06;
+      for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.box(MM.weiss(), 0.008, 0.13, 0.008, sx + a * 0.022, y0, sz + b * 0.018);
+      k.box(F("#4fe0d8"), 0.056, 0.01, 0.046, sx, y0 + 0.13, sz);
+      k.box(F("#4fe0d8"), 0.056, 0.045, 0.008, sx, y0 + 0.14, sz + 0.02);
+      if (D >= 1) for (let i = 0; i < 3; i++) k.box(MM.weiss(), 0.05, 0.005, 0.006, sx, y0 + 0.03 + i * 0.035, sz - 0.019);
+      sonnenschirmH(k, sx, sz, y0 + 0.14, 0.12, "#ffd84a", 0.06);
+    }
+    // Bank und Zaun (weiße Pfosten, türkise Latte) an der linken Seite
+    k.box(MM.weiss(), 0.16, 0.008, 0.04, 0.24, y0 + 0.03, cz + cd / 2 + 0.06);
+    for (const o of [-1, 1]) k.box(MM.weiss(), 0.008, 0.03, 0.03, 0.24 + o * 0.07, y0, cz + cd / 2 + 0.06);
+    if (D >= 1) { k.box(F("#ff9ec4"), 0.05, 0.03, 0.025, 0.2, y0 + 0.038, cz + cd / 2 + 0.06); k.kugel(F(ball), 0.008, 0.27, y0 + 0.046, cz + cd / 2 + 0.06, 1, 1, 6); }
+    const fy = 0.13, fn = D ? 7 : 4;
+    for (let i = 0; i < fn; i++) { const t = i / (fn - 1); k.zyl(MM.weiss(), 0.006, fy, -0.45, y0, -0.45 + t * 0.9, 6); }
+    k.box(F("#4fe0d8"), 0.008, 0.012, 0.9, -0.45, y0 + fy - 0.012, 0);
+    if (D >= 1) k.box(F("#c8f5ec"), 0.004, fy - 0.03, 0.9, -0.45, y0 + 0.01, 0);
+    // Tribüne hinten (ab Stufe 2), mit Sonnendach ab Stufe 4
+    if (lvl >= 2) {
+      const tz = -0.33, stufen = lvl >= 3 ? 3 : 2, farben = ["#ff7fb0", "#4fe0d8", "#ffd84a", "#b48cff", "#7fd6ff"];
+      for (let i = 0; i < stufen; i++) {
+        const zz = tz + 0.05 - i * 0.045, hh = 0.03 + i * 0.03;
+        k.box(MM.weiss(), 0.66, hh, 0.045, 0.02, y0, zz);
+        if (D >= 1) for (let j = 0; j < 9; j++) k.box(F(farben[(i + j) % farben.length]), 0.05, 0.014, 0.03, -0.27 + j * 0.073, y0 + hh, zz);
+      }
+      if (D >= 1) for (let j = 0; j < 4; j++) { const x = -0.22 + j * 0.15, i = j % stufen, zz = tz + 0.05 - i * 0.045, hh = 0.03 + i * 0.03; k.kugel(F(farben[j + 1]), 0.014, x, y0 + hh + 0.03, zz, 1.2); k.kugel(F("#ffd9b8"), 0.011, x, y0 + hh + 0.058, zz); }
+      if (lvl >= 4) {
+        const yd = y0 + 0.24;
+        for (const x of [-0.3, 0.34]) k.zyl(MM.goldHell(), 0.007, yd - y0, x, y0, tz - 0.08, 6);
+        k.box(F("#ffffff"), 0.72, 0.012, 0.2, 0.02, yd, tz - 0.01, 0, -0.18);
+        for (let j = 0; j < 8; j++) k.halb(F(j % 2 ? "#ffffff" : "#4fe0d8"), 0.045, -0.3 + j * 0.091, yd - 0.004, tz + 0.09, 0.6, 8);
+      }
+    }
+    // Flutlicht (ab Stufe 3)
+    if (lvl >= 3) for (const [x, z] of [[0.44, -0.2], [-0.44, 0.42]]) {
+      const ry = Math.atan2(-x, cz - z);
+      k.zyl(MM.weiss(), 0.009, 0.42, x, y0, z, 6);
+      k.box(MM.gold(), 0.08, 0.05, 0.022, x, y0 + 0.42, z, ry);
+      k.box(MM.licht(), 0.07, 0.04, 0.006, x + Math.sin(ry) * 0.012, y0 + 0.425, z + Math.cos(ry) * 0.012, ry);
+    }
+    // Anzeigetafel (ab Stufe 4) bzw. Namensschild
+    { const gross = lvl >= 4, sb = gross ? 0.22 : 0.2, sy0 = y0 + (gross ? 0.16 : 0.08);
+      for (const o of [-1, 1]) k.box(MM.weiss(), 0.01, sy0 - y0, 0.01, (gross ? 0.33 : 0.3) + o * sb * 0.4, y0, -0.44);
+      k.schild(gross ? "Leon 6:4" : "Tennis", "#16b5b0", gross ? 0.33 : 0.3, sy0, -0.44, sb, 0, { verh: gross ? 0.3 : 0.28 }); }
+    // Goldener Pokal (Stufe 5)
+    if (lvl >= 5) {
+      const px = 0.4, pz = 0.4;
+      k.box(MM.weiss(), 0.07, 0.04, 0.07, px, y0, pz);
+      k.zyl(MM.gold(), 0.012, 0.04, px, y0 + 0.04, pz, 8);
+      k.konus(MM.gold(), 0.02, 2.2, 0.07, px, y0 + 0.075, pz, 14);
+      for (const o of [-1, 1]) k.torus(MM.gold(), 0.016, 0.004, px + o * 0.04, y0 + 0.12, pz - o * 0.04, 0, PI / 4, 0, 10);
+      krone(k, y0 + 0.18, 0.7);
+    } else if (D >= 1) k.kuebel(0.4, 0.42, y0);
+  }
+
+  // =====================================================================
+  // Waffel-Hütte: Pastell-Kiosk, Riesen-Waffel mit Puderzucker, Erdbeeren und Sahne auf dem Dach
+  // =====================================================================
+  function waffelhuette(k, def, lvl) {
+    const D = k.D, y0 = 0.04, w = 0.46, d = 0.38, x0 = -0.08, z0 = -0.1, H = 0.2 + 0.025 * (lvl - 1);
+    const mint = "#c8f5e6", rosa = "#ffd1e6", pink = "#ff7fb0", gelb = "#ffd84a", erdbeer = "#ff3b5c";
+    sockel(k, "#fff6fb");
+    for (let i = 0; i < 6; i++) k.box(F(i % 2 ? "#ffffff" : rosa), 0.1, 0.006, 0.1, 0.36 - (i % 3) * 0.1, y0, 0.25 + Math.floor(i / 3) * 0.1);   // Kachel-Terrasse
+    // Hütte
+    k.box(F(mint), w, H, d, x0, y0, z0);
+    k.box(F(pink), w + 0.02, 0.035, d + 0.02, x0, y0, z0);
+    for (const [sx, sz] of [[-1, 1], [1, 1], [1, -1]]) k.box(MM.weiss(), 0.026, H, 0.026, x0 + sx * w / 2, y0, z0 + sz * d / 2);
+    const zv = z0 + d / 2, xr = x0 + w / 2;
+    // Verkaufsfenster vorne mit Theke, innen das Waffeleisen
+    k.box(F("#fff6c9"), w * 0.7, H * 0.44, 0.006, x0, y0 + H * 0.38, zv - 0.03);
+    k.box(F("#ffe58a"), 0.08, 0.02, 0.05, x0 - 0.05, y0 + H * 0.38, zv - 0.06);
+    k.box(F("#ffffff"), 0.08, 0.008, 0.05, x0 - 0.05, y0 + H * 0.38 + 0.03, zv - 0.06, 0, -0.5);
+    k.box(F(gelb), w * 0.8, 0.02, 0.07, x0, y0 + H * 0.36, zv + 0.03);
+    for (const o of [-1, 1]) k.box(F(mint), w * 0.15, H * 0.46, 0.02, x0 + o * w * 0.425, y0 + H * 0.36, zv - 0.01);
+    if (D >= 1) { k.zylE(F("#ffcf5a"), 0.026, 0.026, 0.008, x0 + 0.08, y0 + H * 0.36 + 0.02, zv + 0.03, 12); k.zylE(F("#ffffff"), 0.02, 0.02, 0.004, x0 + 0.08, y0 + H * 0.36 + 0.028, zv + 0.03, 12); k.kugel(F(erdbeer), 0.008, x0 + 0.08, y0 + H * 0.36 + 0.036, zv + 0.03, 1, 1, 6); }
+    // Seitenfenster mit Waffel-Auslage
+    k.box(MM.fenster(), 0.01, H * 0.4, d * 0.55, xr + 0.002, y0 + H * 0.4, z0);
+    k.box(F(gelb), 0.05, 0.012, d * 0.6, xr + 0.025, y0 + H * 0.36, z0);
+    if (D >= 1) for (let i = 0; i < 3; i++) k.zylE(F("#ffcf5a"), 0.02, 0.02, 0.006, xr + 0.03, y0 + H * 0.36 + 0.012, z0 - 0.07 + i * 0.07, 10);
+    // Markise: rosa-weiße Streifen (schräg)
+    const n = 7, sb = w / n;
+    for (let i = 0; i < n; i++) k.box(FG(i % 2 ? "#ffffff" : pink), sb, 0.012, 0.15, x0 - w / 2 + sb / 2 + i * sb, y0 + H - 0.03, zv + 0.065, 0, 0.35);
+    if (D >= 1) for (let i = 0; i < n; i++) k.kugel(F(i % 2 ? pink : "#ffffff"), 0.012, x0 - w / 2 + sb / 2 + i * sb, y0 + H - 0.075, zv + 0.135, 1, 1, 6);
+    // Dach mit Zuckerguss-Rand
+    const yd = y0 + H;
+    k.box(F(rosa), w + 0.05, 0.025, d + 0.05, x0, yd, z0);
+    const nz = [6, 10, 14][D];
+    for (let i = 0; i < nz; i++) { const t = (i + 0.5) / nz; k.kugel(MM.weiss(), 0.016, x0 - w / 2 - 0.02 + t * (w + 0.04), yd + 0.003, zv + 0.026, 1.1, 0.6, 8); k.kugel(MM.weiss(), 0.016, xr + 0.026, yd + 0.003, z0 - d / 2 - 0.02 + t * (d + 0.04), 1.1, 0.6, 8); }
+    // Sahne-Schild "Waffeln" vorne auf dem Dach: Sahnewolke + Erdbeere obendrauf
+    const sx = x0 + 0.1, sz = zv + 0.02;
+    k.schild("Waffeln", pink, sx, yd + 0.02, sz, 0.2, 0, { verh: 0.3 });
+    if (D >= 1) { for (let i = 0; i < 5; i++) k.kugel(MM.weiss(), 0.022 - Math.abs(i - 2) * 0.003, sx - 0.08 + i * 0.04, yd + 0.095 + (i === 2 ? 0.008 : 0), sz - 0.005, 0.8, 0.7, 8); k.kugel(F(erdbeer), 0.016, sx, yd + 0.125, sz, 1.15, 1, 8); k.kegel(F("#5fd36b"), 0.01, 0.012, sx, yd + 0.138, sz, 5); }
+    // Riesen-Waffel (rund, steht schräg auf dem Dach, wächst mit der Stufe)
+    const s = 0.85 + 0.07 * lvl, r = 0.15 * s, th = 0.035 * s, ry = PI / 4, rx = PI / 2 - 0.28;
+    const wx = x0 - 0.06, wz = z0 - 0.06, wy = yd + 0.035 + r * 0.98;
+    const waffel = mat("waffel", { map: texAus("waffelGitter", 256, 256, (g, W, Hh) => {
+      g.fillStyle = "#ffcf5a"; g.fillRect(0, 0, W, Hh);
+      const n = 8, c = W / n;
+      g.fillStyle = "#f7b93e"; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) g.fillRect(i * c + 5, j * c + 5, c - 10, c - 10);
+      g.fillStyle = "#ffe08a"; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) g.fillRect(i * c + 5, j * c + 5, c - 10, 4);
+      g.fillStyle = "rgba(255,255,255,.92)"; for (let i = 0; i < 160; i++) { const x = (i * 73.3) % W, y = (i * 41.7 + (i % 7) * 13) % Hh; g.beginPath(); g.arc(x, y, 1.5 + (i % 3), 0, TAU); g.fill(); }
+    }), roughness: 0.6 });
+    for (const o of [-1, 1]) k.box(MM.goldHell(), 0.012, r * 0.6, 0.012, wx + Math.cos(ry) * o * r * 0.5, yd + 0.025, wz - Math.sin(ry) * o * r * 0.5, ry);
+    k.box(MM.goldHell(), r * 1.4, 0.012, 0.05, wx, yd + 0.025, wz, ry);
+    k.geo(waffel, k.G.zyl(D ? 26 : 14), mx(wx, wy, wz, r, th, r, rx, ry, 0));
+    {
+      const L = rahmenP(wx, wy, wz, rx, ry), f = th + 0.004, vorn = L(0, th, 0);
+      k.torus(F("#ffe08a"), r, 0.008 * s, vorn.x, vorn.y, vorn.z, -0.28, ry, 0, D ? 26 : 14);
+      // Sahnehaube in der Mitte (wird mit der Stufe höher)
+      const nS = Math.min(4, 1 + Math.ceil(lvl / 2));
+      for (let i = 0; i < nS; i++) teilIn(k, L, MM.weiss(), k.G.kugel(D ? 12 : 8), 0, f + 0.012 + i * 0.016 * s, 0, (0.05 - i * 0.011) * s, 0.026 * s, (0.05 - i * 0.011) * s, rx, ry);
+      // Erdbeeren rundherum (rot mit grünem Blatt)
+      const nE = D ? 3 + Math.min(4, lvl) : 3;
+      for (let i = 0; i < nE; i++) {
+        const a = i / nE * TAU + 0.4, u = Math.cos(a) * r * 0.66, v = Math.sin(a) * r * 0.66;
+        teilIn(k, L, FG(erdbeer), k.G.kugel(8), u, f + 0.008, v, 0.022 * s, 0.014 * s, 0.028 * s, rx, ry);
+        if (D >= 1) teilIn(k, L, F("#5fd36b"), k.G.kegel(5), u, f + 0.012, v - 0.028 * s, 0.01 * s, 0.006, 0.01 * s, rx, ry);
+      }
+      if (D >= 2) for (let i = 0; i < 12; i++) { const a = i * 2.4, rr = r * (0.3 + (i % 4) * 0.15); teilIn(k, L, MM.weiss(), k.G.kugel(6), Math.cos(a) * rr, f, Math.sin(a) * rr, 0.004, 0.003, 0.004, rx, ry); }
+      const top = L(0, th * 0.5, -r); k.funkel.push([top.x, top.y + 0.04, top.z]);
+      if (lvl >= 5) krone(k, top.y + 0.01, 0.75);
+    }
+    // Tische mit Sonnenschirmen (mehr mit der Stufe)
+    const tische = [[0.3, 0.32], [0.33, 0.05], [0.08, 0.38], [-0.36, 0.34]].slice(0, D ? Math.min(4, 1 + Math.floor(lvl / 2) + (lvl >= 5 ? 1 : 0)) : 1);
+    tische.forEach(([tx, tz], i) => {
+      k.zyl(MM.weiss(), 0.04, 0.005, tx, 0.1, tz, 10); k.zyl(MM.weiss(), 0.005, 0.06, tx, 0.04, tz, 6);
+      sonnenschirm(k, tx, tz, 0.2, [pink, "#4fe0d8", gelb, "#b48cff"][i]);
+      if (D >= 1) { for (const o of [-1, 1]) k.zyl(F(i % 2 ? rosa : mint), 0.016, 0.04, tx + o * 0.06, 0.04, tz, 8); k.zylE(F("#ffcf5a"), 0.016, 0.016, 0.005, tx + 0.012, 0.105, tz, 10); }
+    });
+    // Lichterkette an der Markise (ab Stufe 3)
+    if (lvl >= 3) lichterkette(k, [6, 9, 12][D], [x0 - w / 2, yd - 0.01, zv + 0.15], [x0 + w / 2, yd - 0.01, zv + 0.15], 0.03);
+    // Riesen-Erdbeere auf dem Dach (ab Stufe 4)
+    if (lvl >= 4) { const ex = x0 + w / 2 - 0.06, ez = z0 - d / 2 + 0.07; k.kugel(FG(erdbeer), 0.05, ex, yd + 0.075, ez, 1.2); k.kegel(F("#5fd36b"), 0.035, 0.03, ex, yd + 0.13, ez, 6); if (D >= 1) for (let i = 0; i < 8; i++) { const a = i * 2.4, yy = yd + 0.04 + (i % 4) * 0.022; k.kugel(F("#fff3a0"), 0.004, ex + Math.cos(a) * 0.05, yy, ez + Math.sin(a) * 0.05, 1, 1, 6); } }
+    if (D >= 1) k.kuebel(-0.38, 0.12, y0, "#ffd1e6", "#5fd36b");
+    if (lvl >= 2) k.palme(-0.4, -0.4, 0.36, y0);
+  }
+
+  // =====================================================================
+  // Jugendstilbad: runde Badehalle mit Bogenfenstern, goldenem Schmuck und türkiser Glaskuppel,
+  // darunter das glitzernde Becken. Ab Stufe 2 Ecktürmchen, ab 3 Laterne, ab 4 Seitenflügel, Stufe 5 Krone
+  // =====================================================================
+  function jugendstilbad(k, def, lvl) {
+    const D = k.D, y0 = 0.04, cx = -0.04, cz = -0.04, R = 0.3, Hw = 0.14 + 0.02 * (lvl - 1), mint = "#c8f5ec", nS = [16, 28, 40][D];
+    const wand = mat("badWand", { color: "#fff4dc", roughness: 0.65, side: T3.DoubleSide });
+    const kuppelGlas = mat("badKuppel", { color: "#4fe0d8", roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.2, depthWrite: false, emissive: "#bff6ff", emissiveIntensity: 0.04, nacht: 0.6, nachtBasis: 0.04, envMapIntensity: 0.6 });
+    sockel(k, "#f4fbf8");
+    k.box(F("#ffffff"), 0.12, 0.006, 0.34, 0.3, y0, 0.3, PI / 4);   // Weg zum Eingang
+    // Boden innen, Becken mit Wasser und Mosaikrand
+    k.zyl(F("#9ff0e6"), R - 0.004, 0.006, cx, y0, cz, nS);
+    k.zyl(mat("badWasser", { color: "#12c2d4", roughness: 0.06, metalness: 0.1, emissive: "#46e3ea", emissiveIntensity: 0.12 }), R * 0.72, 0.03, cx, y0, cz, nS);
+    k.torus(MM.weiss(), R * 0.72, 0.012, cx, y0 + 0.03, cz, PI / 2, 0, 0, nS);
+    if (D >= 1) k.torus(MM.tuerkis(), R * 0.86, 0.008, cx, y0 + 0.006, cz, PI / 2, 0, 0, nS);
+    // Brunnen in der Mitte und Schwimmringe
+    k.zyl(MM.gold(), 0.03, 0.02, cx, y0 + 0.026, cz, 12); k.kegel(MM.gold(), 0.012, 0.05, cx, y0 + 0.044, cz, 8); k.kugel(MM.flach(), 0.016, cx, y0 + 0.1, cz);
+    if (D >= 1) { k.torus(F("#ff7fb0"), 0.03, 0.01, cx + 0.12, y0 + 0.034, cz + 0.06, PI / 2, 0, 0, 12); k.torus(F("#ffd84a"), 0.026, 0.009, cx - 0.08, y0 + 0.034, cz + 0.12, PI / 2, 0, 0, 12); }
+    if (D >= 2) for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; k.zyl(F("#ffffff"), 0.016, 0.004, cx + Math.cos(a) * R * 0.8, y0 + 0.006, cz + Math.sin(a) * R * 0.8, 8); }
+    // Runde Wand (doppelseitig, damit man durch die Kuppel hineinsieht)
+    sektor(k, F("#ffffff"), R + 0.012, 0.035, cx, y0, cz, 0, TAU, true, nS);
+    // hintere Hälfte massiv, vordere Hälfte große Bogenfenster aus Glas (man sieht das Becken)
+    sektor(k, wand, R, Hw, cx, y0, cz, PI * 0.75, PI, true, nS);
+    const glasWand = mat("badFenster", { color: "#bff6ff", roughness: 0.05, metalness: 0.2, envMapIntensity: 0.5, transparent: true, opacity: 0.16, depthWrite: false, emissive: "#ffe6a8", emissiveIntensity: 0, nacht: 0.5 });
+    sektor(k, glasWand, R - 0.002, Hw - 0.08, cx, y0 + 0.035, cz, -PI / 4, PI, true, nS);
+    sektor(k, F(mint), R + 0.005, 0.032, cx, y0 + Hw - 0.045, cz, 0, TAU, true, nS);
+    k.torus(MM.gold(), R + 0.01, 0.011, cx, y0 + Hw, cz, PI / 2, 0, 0, nS);
+    k.torus(MM.goldHell(), R + 0.008, 0.005, cx, y0 + Hw - 0.05, cz, PI / 2, 0, 0, nS);
+    const nf = 8, dA = PI / nf, ra = R * Math.sin(dA / 2) * 0.92, yA = y0 + Hw - 0.045 - ra;
+    for (let i = 0; i <= nf; i++) { const a = -PI / 4 + i * dA; k.box(MM.creme(), 0.022, Hw - 0.035, 0.024, cx + Math.sin(a) * R, y0 + 0.035, cz + Math.cos(a) * R, a); if (D >= 1) k.kugel(MM.gold(), 0.009, cx + Math.sin(a) * (R + 0.012), y0 + Hw - 0.058, cz + Math.cos(a) * (R + 0.012), 1, 1, 8); }
+    for (let i = 0; i < nf; i++) {
+      const a = -PI / 4 + (i + 0.5) * dA, rr = R * Math.cos(dA / 2) + 0.004, x = cx + Math.sin(a) * rr, z = cz + Math.cos(a) * rr;
+      k.geo(MM.gold(), k.G.bogen(D ? 14 : 8, 0.12, PI), mx(x, yA, z, ra, ra, ra, 0, a));
+      if (D >= 1) { k.box(MM.goldHell(), 0.006, yA - y0 - 0.035, 0.006, x, y0 + 0.035, z, a); k.box(MM.goldHell(), ra * 1.8, 0.005, 0.006, x, y0 + 0.035 + (yA - y0 - 0.035) * 0.5, z, a); }
+    }
+    // kleine Bogenfenster in der hinteren Wand (seitlich sichtbar)
+    for (const a of [PI * 0.75 + 0.3, PI * 1.75 - 0.3]) bogenFenster(k, MM.fenster(), cx + Math.sin(a) * R, y0 + 0.045, cz + Math.cos(a) * R, 0.055, Hw * 0.42, a, MM.gold());
+    // Türkise Glaskuppel mit goldenen Rippen
+    const yK = y0 + Hw + 0.004, sy = 0.85 + 0.07 * lvl;
+    k.halb(kuppelGlas, R + 0.01, cx, yK, cz, sy, D ? 28 : 16);
+    const nr = [3, 6, 8][D];
+    for (let i = 0; i < nr; i++) k.geo(MM.gold(), k.G.bogen(D ? 24 : 14, 0.018, PI), mx(cx, yK, cz, R + 0.012, (R + 0.012) * sy, R + 0.012, 0, i / nr * PI, 0));
+    if (D >= 1) k.torus(MM.goldHell(), (R + 0.012) * 0.87, 0.005, cx, yK + (R + 0.01) * sy * 0.5, cz, PI / 2, 0, 0, nS);
+    const yt = yK + (R + 0.01) * sy;
+    let ySpitze;
+    if (lvl >= 3) { k.zyl(MM.weiss(), 0.035, 0.04, cx, yt - 0.012, cz, 12); k.halb(MM.tuerkisHell(), 0.04, cx, yt + 0.028, cz, 1.1, 12); k.zyl(MM.gold(), 0.005, 0.05, cx, yt + 0.06, cz, 6); k.kugel(MM.gold(), 0.016, cx, yt + 0.115, cz); ySpitze = yt + 0.14; }
+    else { k.zyl(MM.gold(), 0.006, 0.05, cx, yt - 0.01, cz, 6); k.kugel(MM.gold(), 0.016, cx, yt + 0.05, cz); ySpitze = yt + 0.07; }
+    k.funkel.push([cx, ySpitze, cz]);
+    // Eingangsportal (zur Kamera) mit Goldbogen, Säulen, Treppe und Namensschild
+    {
+      const a = PI / 4, s = Math.sin(a), c = Math.cos(a), ph = Hw + 0.04, pr = R + 0.03, px = cx + s * pr, pz = cz + c * pr, fr = pr + 0.05;
+      k.box(MM.creme(), 0.18, ph, 0.1, px, y0, pz, a);
+      k.box(MM.gold(), 0.19, 0.012, 0.11, px, y0 + ph, pz, a);
+      k.geo(F(mint), k.G.zyl(D ? 16 : 10), mx(px, y0 + ph + 0.012, pz, 0.06, 0.06, 0.06, PI / 2, a));
+      k.geo(MM.gold(), k.G.bogen(D ? 16 : 10, 0.1, PI), mx(cx + s * (pr + 0.03), y0 + ph + 0.012, cz + c * (pr + 0.03), 0.062, 0.062, 0.062, 0, a));
+      bogenFenster(k, MM.fenster(), cx + s * fr, y0 + 0.012, cz + c * fr, 0.06, 0.055, a, MM.gold());
+      for (const o of [-1, 1]) { const qx = cx + s * fr + c * o * 0.078, qz = cz + c * fr - s * o * 0.078; k.zyl(MM.weiss(), 0.012, ph - 0.01, qx, y0, qz, 10); k.kugel(MM.gold(), 0.014, qx, y0 + ph, qz, 1, 1, 8); }
+      for (let i = 0; i < 2; i++) k.box(MM.weiss(), 0.17 - i * 0.03, 0.012, 0.035, cx + s * (fr + 0.035 - i * 0.02), y0 + i * 0.012, cz + c * (fr + 0.035 - i * 0.02), a);
+      k.schild("Jugendstilbad", "#16b5b0", cx + s * (fr + 0.004), y0 + 0.105, cz + c * (fr + 0.004), 0.27, a, { verh: 0.2, pw: 640, ph: 128 });
+    }
+    // Ecktürmchen mit Mini-Kuppeln (ab Stufe 2)
+    const tuerme = [[-0.36, 0.33], [0.33, -0.36]];
+    if (lvl >= 2) tuerme.forEach(([x, z]) => {
+      const th = Hw + 0.07;
+      k.zyl(MM.creme(), 0.065, th, x, y0, z, D ? 16 : 10);
+      k.torus(MM.gold(), 0.067, 0.007, x, y0 + th, z, PI / 2, 0, 0, D ? 16 : 10);
+      bogenFenster(k, MM.fenster(), x + Math.sin(PI / 4) * 0.064, y0 + th * 0.45, z + Math.cos(PI / 4) * 0.064, 0.03, th * 0.25, PI / 4, MM.gold());
+      k.halb(FG("#4fe0d8"), 0.068, x, y0 + th, z, 1.3, D ? 14 : 10);
+      k.zyl(MM.gold(), 0.004, 0.05, x, y0 + th + 0.08, z, 6); k.kugel(MM.gold(), 0.012, x, y0 + th + 0.135, z, 1, 1, 8);
+    });
+    // Seitenflügel zu den Türmchen (ab Stufe 4)
+    if (lvl >= 4) tuerme.forEach(([x, z]) => {
+      const mx_ = (x + cx) / 2, mz = (z + cz) / 2, L = Math.hypot(x - cx, z - cz) - 0.06, ang = Math.atan2(x - cx, z - cz), hh = Hw * 0.72;
+      k.box(MM.creme(), 0.11, hh, L, mx_, y0, mz, ang);
+      k.box(MM.gold(), 0.12, 0.01, L, mx_, y0 + hh, mz, ang);
+      k.box(F(mint), 0.112, 0.02, L, mx_, y0 + hh - 0.035, mz, ang);
+    });
+    // Lichterkette am Goldrand (ab Stufe 4)
+    if (lvl >= 4 && D >= 1) { const n = D === 2 ? 22 : 14; for (let i = 0; i < n; i++) { const a = PI / 4 - 1.6 + (i + 0.5) / n * 3.2; k.kugel(MM.birne(), 0.007, cx + Math.sin(a) * (R + 0.022), y0 + Hw + 0.004, cz + Math.cos(a) * (R + 0.022), 1, 1, 6); } }
+    // Garten
+    if (D >= 1) { k.kuebel(0.38, 0.16, y0, "#ffffff", "#5fd36b"); k.kuebel(0.16, 0.38, y0, "#ffffff", "#5fd36b"); }
+    if (lvl >= 3 && D >= 1) k.kuebel(0.42, 0.42, y0, "#ff9ec4", "#7be08a");
+    k.palme(-0.41, -0.41, 0.4, y0);
+    if (lvl >= 5) krone(k, ySpitze + 0.01, 0.85);
+  }
+
+  // =====================================================================
+  // Restaurant Bonami: freundliches Restaurant mit Terrasse, Sonnenschirmen, Lichterketten
+  // und einem großen Teller-Schild mit Messer und Gabel auf dem Dach
+  // =====================================================================
+  function restaurantBonamia(k, def, lvl) {
+    const D = k.D, y0 = 0.04, w = 0.5, d = 0.42, x0 = -0.18, z0 = -0.2, H = 0.2 + 0.03 * (lvl - 1);
+    const pfirsich = "#ffe6d6", koralle = "#ff8f7a", tuerkis = "#16b5b0";
+    sockel(k, "#fff6ec");
+    // Terrassenboden (helle Kacheln) vor und neben dem Haus
+    k.box(F("#fff1dc"), 0.86, 0.008, 0.44, 0.0, y0, 0.24);
+    k.box(F("#fff1dc"), 0.36, 0.008, 0.46, 0.25, y0, -0.2);
+    if (D >= 1) for (let i = 0; i < 8; i++) k.box(F("#ffe3c4"), 0.006, 0.0085, 0.42, -0.4 + i * 0.12, y0, 0.24);
+    // Haus
+    k.box(F(pfirsich), w, H, d, x0, y0, z0);
+    k.box(F(koralle), w + 0.016, 0.03, d + 0.016, x0, y0, z0);
+    const zv = z0 + d / 2, xr = x0 + w / 2;
+    k.box(MM.weiss(), w + 0.03, 0.022, d + 0.03, x0, y0 + H, z0);
+    k.box(F(koralle), w + 0.034, 0.014, d + 0.034, x0, y0 + H + 0.022, z0);
+    // Fenster mit Blumenkästen, Tür
+    const fen = [[x0 - 0.15, zv, 0], [x0 + 0.15, zv, 0], [xr, z0 - 0.08, PI / 2], [xr, z0 + 0.1, PI / 2]];
+    fen.forEach(([x, z, ry]) => {
+      bogenFenster(k, MM.fenster(), x, y0 + 0.06, z, 0.07, H * 0.38, ry, MM.weiss());
+      const s = Math.sin(ry), c = Math.cos(ry);
+      k.box(F(tuerkis), 0.08, 0.018, 0.022, x + s * 0.012, y0 + 0.045, z + c * 0.012, ry);
+      if (D >= 1) for (let i = 0; i < 4; i++) k.kugel(F(["#ff7fb0", "#ffd84a", "#ffffff", "#ff9ec4"][i]), 0.008, x + s * 0.014 + c * (-0.03 + i * 0.02), y0 + 0.068, z + c * 0.014 - s * (-0.03 + i * 0.02), 1, 1, 6);
+    });
+    k.box(F(tuerkis), 0.075, 0.13, 0.01, x0, y0, zv + 0.004);
+    k.box(MM.fenster(), 0.05, 0.06, 0.006, x0, y0 + 0.06, zv + 0.01);
+    k.kugel(MM.gold(), 0.006, x0 + 0.025, y0 + 0.06, zv + 0.012, 1, 1, 6);
+    // Markise über Tür und Fenstern (türkis-weiß gestreift)
+    const n = 8, sb = w / n;
+    for (let i = 0; i < n; i++) k.box(FG(i % 2 ? "#ffffff" : "#4fe0d8"), sb, 0.01, 0.11, x0 - w / 2 + sb / 2 + i * sb, y0 + H * 0.72, zv + 0.05, 0, 0.4);
+    if (D >= 1) for (let i = 0; i < n; i++) k.kugel(F(i % 2 ? "#4fe0d8" : "#ffffff"), 0.01, x0 - w / 2 + sb / 2 + i * sb, y0 + H * 0.72 - 0.038, zv + 0.1, 1, 1, 6);
+    // Obergeschoss mit Balkon (ab Stufe 3)
+    let yd = y0 + H + 0.036;
+    if (lvl >= 3) {
+      const w2 = w * 0.72, d2 = d * 0.7, h2 = 0.12 + 0.02 * (lvl - 3), x2 = x0 - 0.05, z2 = z0 - 0.04;
+      k.box(F(pfirsich), w2, h2, d2, x2, yd, z2);
+      for (const o of [-1, 1]) bogenFenster(k, MM.fenster(), x2 + o * 0.08, yd + 0.025, z2 + d2 / 2, 0.055, h2 * 0.45, 0, MM.weiss());
+      bogenFenster(k, MM.fenster(), x2 + w2 / 2, yd + 0.025, z2, 0.055, h2 * 0.45, PI / 2, MM.weiss());
+      k.box(MM.weiss(), w2 + 0.03, 0.02, d2 + 0.03, x2, yd + h2, z2);
+      // Balkongeländer vorne
+      k.box(MM.weiss(), w2 + 0.04, 0.008, 0.008, x2, yd + 0.05, zv - 0.01);
+      if (D >= 1) for (let i = 0; i < 9; i++) k.box(MM.weiss(), 0.005, 0.05, 0.005, x2 - w2 / 2 - 0.015 + i * (w2 + 0.03) / 8, yd, zv - 0.01);
+      yd += h2 + 0.02;
+    }
+    // Großes Teller-Schild mit Messer und Gabel auf dem Dach
+    {
+      const s = 0.9 + 0.05 * lvl, r = 0.085 * s, ry = PI / 4, rx = PI / 2 - 0.12, px = x0 - 0.02, pz = z0 - 0.02, py = yd + 0.02 + r;
+      k.box(MM.goldHell(), 0.012, r + 0.02, 0.012, px, yd, pz);
+      k.geo(MM.weiss(), k.G.zyl(D ? 28 : 16), mx(px, py, pz, r, 0.018, r, rx, ry, 0));
+      const L = rahmenP(px, py, pz, rx, ry), vorn = L(0, 0.018, 0);
+      k.torus(MM.gold(), r, 0.006, vorn.x, vorn.y, vorn.z, -0.12, ry, 0, D ? 28 : 16);
+      teilIn(k, L, F("#e8fbff"), k.G.zyl(D ? 24 : 14), 0, 0.018, 0, r * 0.68, 0.003, r * 0.68, rx, ry);
+      if (D >= 1) teilIn(k, L, F("#ffd1e6"), k.G.zyl(14), 0, 0.021, 0, r * 0.3, 0.002, r * 0.3, rx, ry);
+      // Gabel links
+      const g0 = -(r + 0.035), m = MM.goldHell();
+      teilIn(k, L, m, k.G.box, g0, 0.01, 0.04 * s, 0.016, 0.01, 0.13 * s, rx, ry);
+      teilIn(k, L, m, k.G.box, g0, 0.01, -0.035 * s, 0.04, 0.01, 0.018, rx, ry);
+      for (let i = 0; i < 4; i++) teilIn(k, L, m, k.G.box, g0 - 0.015 + i * 0.01, 0.01, -0.07 * s, 0.005, 0.008, 0.06 * s, rx, ry);
+      // Messer rechts
+      const m0 = r + 0.035;
+      teilIn(k, L, m, k.G.box, m0, 0.01, 0.05 * s, 0.018, 0.01, 0.11 * s, rx, ry);
+      teilIn(k, L, FG("#f4fbff"), k.G.box, m0 + 0.003, 0.01, -0.05 * s, 0.024, 0.008, 0.12 * s, rx, ry);
+      teilIn(k, L, FG("#f4fbff"), k.G.zyl(10), m0 + 0.003, 0.006, -0.11 * s, 0.012, 0.008, 0.012, rx, ry);
+      const t = L(0, 0.02, -r - 0.04); k.funkel.push([t.x, t.y, t.z]);
+      if (lvl >= 5) krone(k, t.y + 0.02, 0.75);
+    }
+    // Namensschild über der Markise
+    k.schild("Bonami", koralle, x0 + 0.02, y0 + H * 0.78 + 0.035, zv + 0.03, 0.28, 0, { verh: 0.26 });
+    // Terrasse: Tische mit Sonnenschirmen (mehr mit der Stufe)
+    const tische = [[0.22, 0.3], [-0.1, 0.32], [0.27, -0.08], [0.27, -0.33], [-0.36, 0.32]].slice(0, D ? Math.min(5, 1 + lvl) : 2);
+    const schirm = ["#ff7fb0", "#4fe0d8", "#ffd84a", "#b48cff", "#ff9f43"];
+    tische.forEach(([tx, tz], i) => {
+      k.zyl(MM.weiss(), 0.04, 0.005, tx, 0.1, tz, 12); k.zyl(MM.weiss(), 0.005, 0.06, tx, 0.04, tz, 6);
+      if (D >= 1) { k.zylE(MM.weiss(), 0.014, 0.014, 0.004, tx + 0.015, 0.105, tz + 0.01, 10); k.kugel(F(i % 2 ? "#ffd84a" : "#ff8f7a"), 0.008, tx + 0.015, 0.112, tz + 0.01, 1, 1, 6); }
+      for (const o of [-1, 1]) { k.zyl(F(i % 2 ? "#c8f5ec" : "#ffd1e6"), 0.016, 0.04, tx + o * 0.06, 0.04, tz, 8); if (D >= 1) k.box(F(i % 2 ? "#c8f5ec" : "#ffd1e6"), 0.006, 0.04, 0.03, tx + o * 0.076, 0.08, tz); }
+      sonnenschirm(k, tx, tz, 0.2, schirm[i]);
+    });
+    // Lichterketten zwischen weißen Masten und dem Haus
+    const hM = 0.3, masten = [[0.44, 0.44], [0.44, -0.12], [-0.44, 0.44]];
+    masten.forEach(([x, z]) => { k.zyl(MM.weiss(), 0.006, hM, x, y0, z, 6); k.kugel(MM.gold(), 0.01, x, y0 + hM, z, 1, 1, 6); });
+    const nL = [6, 10, 14][D], ecke = [xr, y0 + H - 0.01, zv];
+    lichterkette(k, nL, [0.44, y0 + hM - 0.01, 0.44], [-0.44, y0 + hM - 0.01, 0.44], 0.05);
+    lichterkette(k, nL, [0.44, y0 + hM - 0.01, 0.44], ecke, 0.04);
+    if (lvl >= 2) lichterkette(k, nL, [0.44, y0 + hM - 0.01, -0.12], ecke, 0.03);
+    if (lvl >= 4) lichterkette(k, nL, [0.44, y0 + hM - 0.01, 0.44], [0.44, y0 + hM - 0.01, -0.12], 0.05);
+    // Pflanzkübel an der Terrasse, Palme hinten
+    if (D >= 1) { k.kuebel(0.06, 0.06, y0, "#ffffff", "#5fd36b"); k.kuebel(0.44, 0.2, y0, "#ff9ec4", "#7be08a"); }
+    if (lvl >= 2) k.palme(-0.42, -0.42, 0.36, y0);
   }
 
   // =====================================================================
@@ -1247,6 +1683,8 @@
     sushi_restaurant: sushiRestaurant,
     salmegg_restaurant: salmeggRestaurant,
     kino,
+    tennisplatz, waffelhuette, jugendstilbad,
+    restaurant_bonamia: restaurantBonamia,
     nana_princess: nanaPrincess,
     flughafen_terminal: flughafen,
     taj_hotel: tajHotel,

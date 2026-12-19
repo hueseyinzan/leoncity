@@ -3,6 +3,8 @@
   const D = window.LC_DATA, M = window.LC_MATHE, SP = window.LC_SPEICHER, R = window.LC_RENDER, FIG = window.LC_FIGUREN;
   const A = { sfx: n => { try { window.LC_AUDIO && window.LC_AUDIO.sfx(n); } catch (e) {} }, call: (f, ...a) => { try { window.LC_AUDIO && window.LC_AUDIO[f] && window.LC_AUDIO[f](...a); } catch (e) {} } };
   const $ = s => document.querySelector(s);
+  // Minispiele (js/minispiele.js): solange eins offen ist, steht die Stadt still und Leon kann nicht laufen
+  const MS = () => window.LC_MINISPIELE || null, msAn = () => !!(MS() && MS().aktiv()), msHat = id => !!(MS() && MS().hat(id));
   const fmt = n => Math.floor(n).toLocaleString("de-DE");
   const defs = Object.fromEntries(D.gebaeude.map(g => [g.id, g]));
   const GEHEIM_HASH = "9806d112c6628c2c96c488430b804eb54ff0439b3530ab24bb26b144c7d5446d";
@@ -432,7 +434,7 @@
     const bauen = bonus => {
       S.muenzen -= preis; if (bonus) plusMuenzen(bonus, R.W / 2, R.H * 0.5);
       F()[i + "," + j] = { id, lvl: 1, lager: 0, bauEnde: Date.now() + def.bauzeit * 1000, bauDauer: def.bauzeit };
-      S.gebaut = (S.gebaut || 0) + 1; plusXP(Math.max(10, Math.round(preis / 5))); ereignis("bauen", 1); hud(); dirty = true; zu();
+      S.gebaut = (S.gebaut || 0) + 1; plusXP(Math.max(10, Math.round(preis / 5))); ereignis("bauen", 1); if (id === "tennisplatz") ereignis("tennis_bau", 1); hud(); dirty = true; zu();
       const [px, py] = R.iso(i + 0.5, j + 0.5); burst(px, py, 16, ["#ffd166", "#ffffff"]); A.sfx("bauen_start"); wackeln = 0.15;
       if (S.tut === 0) { S.tut = 1; setTimeout(() => sprich("bauleiter", R.frei && R.frei.bereit ? "Der Kran legt los! Wenn du ungeduldig bist: Lauf zur Baustelle und drück auf ⚡ Turbo – mit einer Rechenaufgabe geht's sofort." : "Der Kran legt los! Wenn du ungeduldig bist: Tipp die Baustelle an – mit einer Rechenaufgabe geht's im Turbo.", 7000), 400); }
     };
@@ -449,8 +451,10 @@
     const sterne = "★".repeat(g.lvl || 1) + "☆".repeat(MAX_LVL - (g.lvl || 1));
     blatt(`<div class="info-kopf"><span class="k-icon gross">${def.icon}</span><div><h2>${def.name}</h2><p class="leise"><span class="sterne">${sterne}</span> · +${fmt(ertragProMin(g))} Münzen pro Minute</p></div></div>
       <p>${def.text}</p>
+      ${msHat(g.id) ? MS().knopfHtml(g.id) : ""}
       ${max ? `<p class="ok">Voll ausgebaut! ⭐</p>` : `<button class="knopf" id="ausbau" ${S.muenzen < kosten ? "disabled" : ""}>Ausbauen auf ${(g.lvl || 1) + 1} Sterne · <i class="mz"></i> ${fmt(kosten)}</button>`}
       ${S.muenzen < kosten && !max ? `<p class="leise">Dir fehlen noch ${fmt(kosten - S.muenzen)} Münzen.</p>` : ""}`);
+    if (msHat(g.id)) MS().binde(g.id);
     const b = $("#ausbau");
     if (b) b.onclick = () => {
       const los = bonus => { S.muenzen -= kosten; if (bonus) plusMuenzen(bonus, R.W / 2, R.H * 0.5); g.lvl = (g.lvl || 1) + 1; g.bauEnde = Date.now() + def.bauzeit * 800 * g.lvl; g.bauDauer = def.bauzeit * 0.8 * g.lvl; plusXP(Math.round(kosten / 5)); ereignis("ausbauen", 1); hud(); dirty = true; zu(); A.sfx("bauen_start"); };
@@ -610,8 +614,18 @@
     { typ: "rennen", von: "hueseyin", ziele: [1], text: () => "Lauf zur Zielflagge 🏁 und schaff das Münz-Rennen!", ab: 2, bausteine: () => 2, machbar: () => ist3d() },
     { typ: "sterne", von: "hueseyin", ziele: [3, 5], text: n => `Sammle ${n} Sterne ⭐ beim Laufen durch die Stadt.`, ab: 2, machbar: () => ist3d() },
     { typ: "muschel", von: "yagmur", ziele: [1, 2], text: n => n === 1 ? "Finde eine goldene Muschel 🐚 in der Stadt!" : `Finde ${n} goldene Muscheln 🐚 in der Stadt!`, ab: 2, bausteine: n => n,
-      machbar: n => ist3d() && muschelnRest() >= n }
+      machbar: n => ist3d() && muschelnRest() >= n },
+    // Minispiel-Challenges: nur, wenn das Gebäude steht (spiel = Minispiel, das der „Los geht's“-Knopf startet). prio = kommt bevorzugt.
+    { typ: "tennis_bau", von: "hueseyin", ziele: [1], prio: true, text: () => "Bau den Tennisplatz 🎾 – dann wartet eine Tennis-Challenge auf dich!", bausteine: () => 1,
+      machbar: () => !!defs.tennisplatz && defs.tennisplatz.ab <= S.stufe && !steht("tennisplatz") && freiePlaetze(false) >= 1 },
+    { typ: "ms_tennis", von: "hueseyin", ziele: [5, 10, 15], prio: true, spiel: "tennisplatz", text: n => `🎾 Tennis-Challenge: Schaffe ${n} Ballwechsel am Stück!`, bausteine: n => n >= 10 ? 2 : 1, machbar: () => steht("tennisplatz") && msHat("tennisplatz") },
+    { typ: "ms_waffel", von: "yagmur", ziele: [2, 3, 5], spiel: "waffelhuette", text: n => `🧇 Back ${n} perfekt goldene Waffeln in der Waffel-Hütte!`, bausteine: () => 1, machbar: () => steht("waffelhuette") && msHat("waffelhuette") },
+    { typ: "ms_schwimm", von: "yagmur", ziele: [15, 20, 30], spiel: "jugendstilbad", text: n => `🏊 Sammle ${n} goldene Ringe beim Bahnen-Schwimmen im Jugendstilbad!`, bausteine: () => 1, machbar: () => steht("jugendstilbad") && msHat("jugendstilbad") },
+    { typ: "ms_kellner", von: "bauleiter", ziele: [5, 8, 10], spiel: "restaurant_bonamia", text: n => `🍽️ Serviere ${n} Gästen ihr Essen im Restaurant Bonami!`, bausteine: () => 1, machbar: () => steht("restaurant_bonamia") && msHat("restaurant_bonamia") },
+    { typ: "ms_popcorn", von: "hueseyin", ziele: [30, 50, 80], spiel: "kino", text: n => `🍿 Fang ${n} Popcorn im Kino Cinemix!`, bausteine: () => 1, machbar: () => steht("kino") && msHat("kino") }
   ];
+  // Steht dieses Gebäude schon (oder wird gerade gebaut) – auf einer der Inseln?
+  const steht = id => alleFelder().some(fe => Object.values(fe).some(g => g && g.id === id));
   const vorlage = typ => VORLAGEN.find(v => v.typ === typ);
   const machbar = (typ, n) => { const v = vorlage(typ); return !v || !v.machbar || !!v.machbar(n); };
   function auftraegeAuffuellen() {
@@ -620,7 +634,8 @@
     let schutz = 0;
     while (S.auftraege.length < 3 && schutz++ < 30) {
       const moeglich = VORLAGEN.filter(v => (v.ab || 1) <= S.stufe && !S.auftraege.some(a => a.typ === v.typ) && (!v.machbar || v.machbar(v.ziele[0])));
-      const v = moeglich[Math.floor(Math.random() * moeglich.length)] || VORLAGEN[2];
+      const vorne = moeglich.filter(v => v.prio);   // Tennis-Challenge kommt früh und oft
+      const v = (vorne.length && Math.random() < 0.7 ? vorne[Math.floor(Math.random() * vorne.length)] : moeglich[Math.floor(Math.random() * moeglich.length)]) || VORLAGEN[2];
       let z = v.ziele[Math.min(v.ziele.length - 1, Math.floor(Math.random() * Math.min(v.ziele.length, 1 + Math.floor(S.stufe / 2))))];
       if (v.machbar && !v.machbar(z)) z = v.ziele[0];
       const zBasis = z; if (v.ziel) z = v.ziel(z);
@@ -630,9 +645,10 @@
     }
     hud();
   }
-  function ereignis(typ, menge) {
+  // rekord = true: zählt den besten Wert einer Runde (z. B. Ballwechsel am Stück) statt aufzuaddieren
+  function ereignis(typ, menge, rekord) {
     let neuFertig = false;
-    S.auftraege.forEach(a => { if (a.typ === typ && a.stand < a.ziel) { a.stand = Math.min(a.ziel, a.stand + menge); if (a.stand >= a.ziel) neuFertig = true; } });
+    S.auftraege.forEach(a => { if (a.typ === typ && a.stand < a.ziel) { a.stand = Math.min(a.ziel, rekord ? Math.max(a.stand, menge) : a.stand + menge); if (a.stand >= a.ziel) neuFertig = true; } });
     if (neuFertig) { A.sfx("richtig"); $("#dock-auftraege").classList.add("wackel"); setTimeout(() => $("#dock-auftraege").classList.remove("wackel"), 1200); toast("📋 Auftrag erfüllt! Hol dir deine Belohnung ab."); }
     hud(); dirty = true;
   }
@@ -641,8 +657,9 @@
       const f = FIG[a.von], fertig = a.stand >= a.ziel;
       return `<div class="auftrag${fertig ? " fertig" : ""}"><span class="a-bild">${f.svg}</span><div class="a-text"><b>${f.name}</b><p>${a.text}</p>
         <div class="a-balken"><i style="width:${Math.min(100, a.stand / a.ziel * 100)}%"></i></div><span class="leise">${fmt(a.stand)} / ${fmt(a.ziel)} · Belohnung <i class="mz"></i> ${fmt(a.muenzen)}${a.bausteine ? ` + 🧱 ${a.bausteine}` : ""} + ${a.xp} XP</span></div>
-        ${fertig ? `<button class="knopf klein gold" data-hol="${i}">Abholen</button>` : ""}</div>`;
+        ${fertig ? `<button class="knopf klein gold" data-hol="${i}">Abholen</button>` : (vorlage(a.typ) || {}).spiel && msHat(vorlage(a.typ).spiel) ? `<button class="knopf klein" data-spiel="${vorlage(a.typ).spiel}">Los geht's! ▶</button>` : ""}</div>`;
     }).join("")}</div><p class="leise">Erledigte Aufträge werden sofort durch neue ersetzt.</p>`);
+    document.querySelectorAll("#blatt [data-spiel]").forEach(b => b.onclick = () => { zu(); MS().start(b.dataset.spiel); });
     document.querySelectorAll("[data-hol]").forEach(b => b.onclick = () => {
       const a = S.auftraege[+b.dataset.hol], r = b.getBoundingClientRect();
       S.auftraege.splice(+b.dataset.hol, 1); if (a.bausteine) S.bausteine = (S.bausteine || 0) + a.bausteine; plusMuenzen(a.muenzen, r.left + r.width / 2, r.top); plusXP(a.xp); burst(r.left + r.width / 2, r.top, 20, ["#ffd166", "#7be08a", "#fff"]);
@@ -746,7 +763,8 @@
     { id: "reich", icon: "💰", name: "Münzberg", tipp: "Hab 100.000 Münzen auf einmal", ok: () => S.muenzen >= 100000 },
     { id: "weihnacht", icon: "🎄", name: "Weihnachten", tipp: "Spiel an Heiligabend", ok: () => (S.feiertage || []).includes("12-24") },
     { id: "silvester", icon: "🎆", name: "Silvester", tipp: "Spiel an Silvester", ok: () => (S.feiertage || []).includes("12-31") },
-    { id: "neujahr", icon: "🥳", name: "Neujahr", tipp: "Spiel an Neujahr", ok: () => (S.feiertage || []).includes("01-01") }
+    { id: "neujahr", icon: "🥳", name: "Neujahr", tipp: "Spiel an Neujahr", ok: () => (S.feiertage || []).includes("01-01") },
+    ...(window.LC_MINISPIELE ? window.LC_MINISPIELE.sticker(() => S) : [])   // ein Sticker pro Minispiel (3 Sterne)
   ];
   // Prüft alle Sticker; neue gibt es mit 🧱 2 Bausteinen. still = beim ersten Mal (alte Spielstände) nur nachtragen.
   function sticker(still) {
@@ -971,6 +989,7 @@
     return hoch;
   }
   function schleife(now) {
+    if (msAn()) { last = now; requestAnimationFrame(schleife); return; }
     if (hochPruefen()) { last = now; requestAnimationFrame(schleife); return; }
     const dt = Math.min(0.05, (now - (last || now)) / 1000); last = now; t += dt;
     if (S) {
@@ -1069,9 +1088,10 @@
   // ---------- Schnittstelle für Zusatz-Module (z. B. js/monster.js) ----------
   const spielApi = {
     get S() { return S; }, felder: () => (S ? F() : {}), welt, frei, N, TURM, lastTops, fmt, frage, plusMuenzen, plusXP, burst, konfetti, sprich, toast, ereignis, hud, blatt, zu,
-    ertragProMin, einkommen, sfx: A.sfx, dirty: () => { dirty = true; }, offen: () => $("#blatt").hidden && $("#mathe").hidden
+    ertragProMin, einkommen, sfx: A.sfx, dirty: () => { dirty = true; }, offen: () => $("#blatt").hidden && $("#mathe").hidden && !msAn()
   };
   if (window.LC_MONSTER) window.LC_MONSTER.init(spielApi);
+  if (window.LC_MINISPIELE) window.LC_MINISPIELE.init(spielApi);
 
   // ---------- Freies Laufen (3D): Spiel-Logik für Joystick-Modus ----------
   // ---------- Goldene Muscheln (3D): jeden Tag 5 versteckte Muscheln pro Insel ----------
@@ -1111,7 +1131,7 @@
   }
 
   const freiApi = {
-    offen: () => !!S && $("#blatt").hidden && $("#mathe").hidden && !document.querySelector("#lcd3:not(.weg), #lc3d:not(.weg)"),
+    offen: () => !!S && $("#blatt").hidden && $("#mathe").hidden && !msAn() && !document.querySelector("#lcd3:not(.weg), #lc3d:not(.weg)"),
     tippen: (x, y) => tippen(x, y),
     sfx: n => A.sfx(n),
     istGelernt: () => !!(S && S.lauf),
@@ -1156,6 +1176,7 @@
         const g = F()[i + "," + j]; if (!g) return null;
         if (g.bauEnde && g.bauEnde > Date.now()) return { label: "Turbo!", icon: "⚡" };
         if ((g.lager || 0) >= 1) return { label: "Einsammeln", icon: "🪙" };
+        if (msHat(g.id)) return { label: "Spielen", icon: "🎮" };
         return (g.lvl || 1) >= MAX_LVL ? { label: "Ansehen", icon: "⭐" } : { label: "Ausbauen", icon: "⭐" };
       }
       if (art === "frei") return frei(i, j) ? { label: "Hier bauen", icon: "🏗️" } : null;
@@ -1164,7 +1185,12 @@
     aktion: (art, i, j, m) => {
       if (!S) return;
       if (art === "frei") { if (frei(i, j)) { A.sfx("tap"); bauMenue(i, j); } return; }
-      if (art === "gebaeude") { if (F()[i + "," + j]) { A.sfx("tap"); feldAntippen(i, j); } return; }
+      if (art === "gebaeude") {
+        const g = F()[i + "," + j]; if (!g) return;
+        A.sfx("tap");
+        if (msHat(g.id) && !(g.bauEnde && g.bauEnde > Date.now()) && (g.lager || 0) < 1) { MS().start(g.id); return; }   // Minispiel direkt im Lauf-Modus
+        feldAntippen(i, j); return;
+      }
       if (art === "turm") { A.sfx("tap"); turmBlatt(); if (S.tut === 3) S.tut = 4; return; }
       if (art === "monster" && window.LC_MONSTER && m) {
         const [px, py] = R.iso(m.x + 0.5, m.y + 0.5);

@@ -552,3 +552,86 @@ html.lc3d.goldstrand #dock-turm{background:radial-gradient(circle at 35% 30%,#ff
 @media (prefers-reduced-motion:reduce){.reise-boot,.reise-meer::after{animation:none}}
 /* Handy hochkant: Board-Knopf unter die zweite Knopfreihe */
 @media (orientation:portrait) and (max-width:600px){#board-knopf{top:calc(106px + env(safe-area-inset-top))}}
+
+/* ---------- Minispiele (js/minispiele.js): Vollbild über allem, hell und bunt ---------- */
+#mspiel{position:fixed;inset:0;z-index:80;background:#fff6dc;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;font-family:Nunito,system-ui,sans-serif}
+#mspiel[hidden]{display:none}
+#ms-cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;z-index:1}
+#ms-dom{position:absolute;inset:0;z-index:0}
+#mspiel.dom #ms-cv{pointer-events:none;z-index:3}
+#ms-hud{position:absolute;left:0;right:0;top:0;z-index:5;display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) 6px max(10px,env(safe-area-inset-left));pointer-events:none}
+#ms-hud>*{pointer-events:auto}
+#ms-pause{flex:none;width:44px;height:44px;border:3px solid #fff;border-radius:50%;background:#16b5b0;color:#fff;font-size:17px;box-shadow:0 3px 0 rgba(6,59,58,.25)}
+#ms-zeit{position:relative;flex:1;min-width:60px;max-width:340px;height:22px;border-radius:99px;background:rgba(255,255,255,.85);border:3px solid #fff;overflow:hidden;box-shadow:0 3px 0 rgba(6,59,58,.15)}
+#ms-zeit i{position:absolute;inset:0;background:linear-gradient(90deg,#7be08a,#16b5b0);transform-origin:left center;border-radius:99px}
+#ms-zeit b{position:relative;display:block;text-align:center;font:700 13px/16px Fredoka,sans-serif;color:#063b3a}
+#mspiel.knapp #ms-zeit i{background:linear-gradient(90deg,#ffc531,#ff8fbf)}
+#mspiel.knapp #ms-zeit{animation:puls .5s infinite}
+#ms-extra{flex:none;background:#fff;color:#0b7a76;border-radius:99px;padding:4px 10px;font:700 14px Fredoka,sans-serif;box-shadow:0 3px 0 rgba(6,59,58,.15);white-space:nowrap}
+#ms-pkt{flex:none;margin-left:auto;background:rgba(11,122,118,.92);color:#fff;border:3px solid #fff;border-radius:99px;padding:3px 14px;font:700 20px Fredoka,sans-serif;min-width:70px;text-align:center}
+#ms-ansage{position:absolute;left:50%;top:34%;z-index:6;transform:translate(-50%,-50%);pointer-events:none;opacity:0;font:700 clamp(22px,6vmin,40px)/1.15 Fredoka,sans-serif;color:#fff;-webkit-text-stroke:2px #16b5b0;text-shadow:0 4px 0 rgba(6,59,58,.25);text-align:center;width:max-content;max-width:92vw}
+#ms-ansage.an{animation:msAnsage 1.5s ease-out forwards}
+@keyframes msAnsage{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}12%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}22%{transform:translate(-50%,-50%) scale(1)}78%{opacity:1}100%{opacity:0;transform:translate(-50%,-60%) scale(1)}}
+#ms-karte{position:absolute;inset:0;z-index:7;display:flex;align-items:center;justify-content:center;padding:calc(10px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));background:rgba(255,255,255,.4)}
+#ms-karte[hidden]{display:none}
+.ms-box{width:min(100%,440px);max-height:100%;overflow:auto;background:var(--sand);border:4px solid #fff;border-radius:26px;padding:16px 18px;text-align:center;box-shadow:0 8px 0 rgba(6,59,58,.12),0 14px 40px rgba(6,59,58,.2);animation:hoch .25s ease-out}
+.ms-box h2{margin:2px 0 4px}
+.ms-box p{margin:0 0 8px}
+.ms-icon{font-size:54px;line-height:1.1;animation:huepf 1.2s ease-in-out infinite}
+.ms-ort{font-weight:800}
+.ms-wie{display:inline-block;background:#fff;border-radius:14px;padding:6px 12px;font-weight:800;color:#0b7a76}
+.ms-knoepfe{display:flex;gap:10px;margin-top:6px}
+.ms-knoepfe .knopf{margin:4px 0;flex:1}
+.ms-knoepfe .knopf.gross{flex:1.6}
+.ms-st i{font-style:normal;color:#e8dfc0;font-size:18px}
+.ms-st i.an{color:#ffc531;text-shadow:0 2px 0 #e0a325}
+.ms-st.gross{display:flex;justify-content:center;gap:6px}
+.ms-st.gross i{font-size:52px;line-height:1;-webkit-text-stroke:2px #fff}
+.ms-st.gross i.an{animation:msStern .5s ease-out both}
+@keyframes msStern{0%{transform:scale(0) rotate(-40deg);opacity:0}70%{transform:scale(1.25) rotate(8deg);opacity:1}100%{transform:scale(1)}}
+.ms-gross{font:700 26px Fredoka,sans-serif;color:#0b7a76}
+.ms-rekord{display:inline-block;background:#ff5d8f;color:#fff;border-radius:99px;padding:2px 10px;font-size:15px;vertical-align:middle;animation:puls .8s infinite}
+.ms-lohn{font:700 22px Fredoka,sans-serif;color:#063b3a}
+.ms-auftrag{background:#e6faf3;border:2px solid #7be08a;border-radius:14px;padding:6px 10px;font-weight:800;color:#2fae5a}
+.knopf.ms-spielen small{font-size:15px;color:#e0a325;margin-left:4px}
+@media (orientation:landscape) and (max-height:500px){
+  .ms-box{width:min(100%,600px);padding:10px 16px}
+  .ms-icon{font-size:38px}
+  .ms-st.gross i{font-size:40px}
+  .ms-box .knopf.gross{font-size:19px;padding:11px 14px}
+}
+/* Kellner-Profi */
+.kl{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;padding:calc(62px + env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));background:linear-gradient(180deg,#fff1f6,#e6fbf9)}
+.kl-tische{flex:1.2;min-height:0;display:flex;gap:8px}
+.kl-tisch{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:4px solid #fff;border-radius:20px;padding:6px 4px;background:repeating-conic-gradient(#ffd6e7 0 25%,#ffffff 0 50%) 0 0/28px 28px;box-shadow:0 4px 0 rgba(11,122,118,.18);transition:transform .15s}
+.kl-tisch.wahl{border-color:#ffc531;box-shadow:0 0 0 4px rgba(255,197,49,.55),0 4px 0 rgba(11,122,118,.18);transform:translateY(-2px)}
+.kl-gast{font-size:clamp(30px,9vmin,52px);line-height:1;min-height:1em}
+.kl-tisch.froh .kl-gast{animation:huepf .5s ease-in-out infinite}
+.kl-tisch.geht{opacity:.75}
+.kl-blase{min-height:1.6em;background:#fff;border-radius:14px;padding:2px 8px;font-size:clamp(20px,5.5vmin,30px);line-height:1.2;box-shadow:0 2px 0 rgba(11,122,118,.15);max-width:100%}
+.kl-blase:empty{visibility:hidden}
+.kl-blase i{font-style:normal;display:inline-block;transition:transform .2s,opacity .2s}
+.kl-blase i.ok{opacity:.35;transform:scale(.8)}
+.kl-blase em{font-style:normal;font:700 13px/1.2 Fredoka,sans-serif;color:#0b7a76;display:block;padding:4px 0}
+.kl-geduld{width:80%;height:8px;border-radius:9px;background:rgba(255,255,255,.9);overflow:hidden}
+.kl-geduld i{display:block;height:100%;width:100%;transform-origin:left;transform:scaleX(0);background:#7be08a;border-radius:9px}
+.kl-herzen{font-size:13px;min-height:1em;line-height:1}
+.kl-tablett{flex:none;display:flex;align-items:center;gap:8px;min-height:46px;background:#fff;border:3px solid #ffc531;border-radius:99px;padding:4px 14px;box-shadow:0 3px 0 rgba(224,163,37,.3)}
+.kl-tablett b{font:700 15px Fredoka,sans-serif;color:#e0a325}
+.kl-auf{flex:1;font-size:28px;line-height:1;color:#3d6f6c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kl-auf i{font-style:normal;display:inline-block;animation:msStern .3s ease-out both}
+.kl-auf small{font:700 14px Nunito,sans-serif}
+.kl-menue{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kl-gericht{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;border-radius:18px;background:#fff;box-shadow:0 4px 0 rgba(11,122,118,.22);min-height:0;padding:4px}
+.kl-gericht:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(11,122,118,.22)}
+.kl-gericht i{font-style:normal;font-size:clamp(28px,8vmin,46px);line-height:1}
+.kl-gericht small{font:700 13px Fredoka,sans-serif;color:#0b7a76}
+.kl-gericht.wackel{animation:msWackel .4s}
+@keyframes msWackel{25%{transform:translateX(-6px) rotate(-4deg)}50%{transform:translateX(6px) rotate(4deg)}75%{transform:translateX(-3px)}}
+@media (orientation:landscape){
+  .kl-tische{flex:1.4}
+  .kl-menue{flex:1;grid-template-columns:repeat(6,1fr)}
+  .kl-tablett{min-height:38px;padding:2px 14px}
+  .kl-auf{font-size:24px}
+}
+.kl-tisch:not(.da) .kl-geduld{visibility:hidden}
