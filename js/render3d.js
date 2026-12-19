@@ -2967,7 +2967,7 @@
       try { cv.setPointerCapture(e.pointerId); } catch (er) {}
       const frei = a => ![...fz.values()].some(p => p.art === a);
       const links = e.clientX < W * 0.45;
-      const art = links && frei("stick") && e.clientY > H * 0.22 ? "stick" : !links && frei("rstick") && e.clientY > H * 0.42 ? "rstick" : "cam";
+      const art = links && frei("stick") && e.clientY > H * 0.22 ? "stick" : "cam";   // rechts: einfach wischen zum Umsehen (kein zweiter Stick, kinderleicht)
       const p = { art, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), bewegt: false };
       fz.set(e.pointerId, p);
       if (art === "stick") { stickZeigen(art, e.clientX, e.clientY); FR.ein.x = 0; FR.ein.y = 0; }
@@ -3182,10 +3182,10 @@
     if (FR.dreh >= 0) { FR.dreh += dt; if (FR.dreh > 0.5) FR.dreh = -1; }
     // Kamera dreht sich sanft hinter Leon, wenn er nach vorne läuft
     const sp = FR.vel.length();
-    if (sp > 0.4 * VS && iy < -0.2 && tJetzt - FR.letzteDreh > 1.0) {
+    if (sp > 0.4 * VS && iy < 0.3 && tJetzt - FR.letzteDreh > 1.0) {
       const hinten = Math.atan2(-FR.vel.x, -FR.vel.y);
       let d = hinten - FR.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
-      FR.yaw += d * Math.min(1, dt * 1.1 * -iy);
+      FR.yaw += d * Math.min(1, dt * 1.3 * (0.45 + Math.max(0, -iy)) * Math.min(1, sp / VS));
     }
     folgeKamera(dt, sp);
     // Übersicht folgt Leon still mit, damit der Wechsel zur Stadt passt
@@ -3769,7 +3769,7 @@
     if (!sofort && key === FR.sichtbar) return;
     FR.sichtbar = key;
     const fd = fahrtDom();
-    d.stick.hidden = !lauf; d.stick2.hidden = !lauf || !!fa; d.sprung.hidden = !lauf || !!fa; d.dash.hidden = !lauf || !!fa;
+    d.stick.hidden = !lauf; d.stick2.hidden = true; d.sprung.hidden = !lauf || !!fa; d.dash.hidden = !lauf || !!fa;
     d.aktion.hidden = !lauf || !FR.aktion || !!FR.fremd || !!fa;
     d.hinweis.hidden = !lauf || FR.gelernt || !!fa;
     fd.gas.hidden = fd.boost.hidden = fd.raus.hidden = !lauf || !fa;
