@@ -32,11 +32,15 @@
   const fortschritt = st => { st = st || {}; return [(st.gold && st.gold.rad && +st.gold.rad.stufe) || 0, (st.turm && +st.turm.stufe) || 0, +st.stufe || 0, +st.xp || 0]; };
   const vergleich = (a, b) => { const x = fortschritt(a), y = fortschritt(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] > y[i] ? 1 : -1; return 0; };
   const besser = (online, lokal) => { const v = vergleich(online, lokal); return v ? v > 0 : (online.gespeichert || 0) > (lokal.gespeichert || 0); };
-  const onlineLesen = async (f, code) => { const snap = await mitZeit(f.fs.getDoc(f.fs.doc(f.db, "staedte", code)), 8000); return snap.exists() ? snap.data().stand : null; };
+  // Neustart: Ist LC_CONFIG.neustart größer als die Nummer im Spielstand, gilt der alte Stand als gelöscht
+  // (auf jedem Gerät und online). So kann das Spiel einmal sauber zurückgesetzt werden.
+  const NEUSTART = () => +(window.LC_CONFIG && window.LC_CONFIG.neustart) || 0;
+  const gueltig = st => st && (+st.neustart || 0) >= NEUSTART() ? st : null;
+  const onlineLesen = async (f, code) => { const snap = await mitZeit(f.fs.getDoc(f.fs.doc(f.db, "staedte", code)), 8000); return snap.exists() ? gueltig(snap.data().stand) : null; };
 
   async function laden(code) {
     let lokal = null;
-    try { lokal = JSON.parse(localStorage.getItem(KEY(code)) || "null"); } catch (e) {}
+    try { lokal = gueltig(JSON.parse(localStorage.getItem(KEY(code)) || "null")); } catch (e) {}
     basis[code] = (lokal && lokal.gespeichert) || 0;
     if (offline()) return lokal;
     let f = null;
@@ -54,6 +58,7 @@
   let timer = null;
   function speichern(code, stand) {
     stand.gespeichert = Date.now();
+    stand.neustart = NEUSTART();
     try { localStorage.setItem(KEY(code), JSON.stringify(stand)); } catch (e) {}
     clearTimeout(timer);
     timer = setTimeout(async () => {
