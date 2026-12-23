@@ -223,6 +223,13 @@
 
   // ---------- Figuren sprechen ----------
   let toastTimer;
+  // Leon läuft gegen eine Brücke: kurz erklären, warum es dort nicht weitergeht (höchstens alle 45 Sekunden)
+  let brueckeZuletzt = 0;
+  window.addEventListener("lc-bruecke", () => {
+    if (!S || Date.now() - brueckeZuletzt < 45000) return;
+    brueckeZuletzt = Date.now();
+    sprich("yagmur", "Die Brücke ist nur für Autos – deine Insel wartet auf dich! 🏝️", 5000);
+  });
   function sprich(figur, txt, ms = 4500) {
     const el = $("#toast"), f = FIG[figur];
     el.innerHTML = f ? `<span class="t-bild">${f.svg}</span><span><b>${f.name}</b>${txt}</span>` : `<span>${txt}</span>`;

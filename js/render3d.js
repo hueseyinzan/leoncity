@@ -3070,6 +3070,8 @@
     // Inselrand: Leon bleibt auf dem Strand, nie im Wasser
     if (p.x < -RAND || p.x > N + RAND || p.y < -RAND || p.y > N + RAND) FR.amWasser = [clamp(p.x, -RAND - 0.08, N + RAND + 0.08), clamp(p.y, -RAND - 0.08, N + RAND + 0.08)];   // Wasserkante berührt
     p.x = clamp(p.x, -RAND, N + RAND); p.y = clamp(p.y, -RAND, N + RAND);
+    // Am Brückenanfang (Brücken bei x = 4,5 nach -z und bei z = 4,5 nach -x): Spiel bekommt Bescheid, damit Mama Yagmur es erklärt
+    if ((Math.abs(p.x - 4.5) < 0.8 && p.y < -RAND + 0.3) || (Math.abs(p.y - 4.5) < 0.8 && p.x < -RAND + 0.3)) { const jetzt = performance.now(); if (!(FR.brueckeT > jetzt)) { FR.brueckeT = jetzt + 3000; try { window.dispatchEvent(new CustomEvent("lc-bruecke")); } catch (e) {} } }
     const ex = Math.max(0, -p.x - (RAND - 0.6), p.x - N - (RAND - 0.6)), ez = Math.max(0, -p.y - (RAND - 0.6), p.y - N - (RAND - 0.6));
     if (ex > 0 && ez > 0) { const d = Math.hypot(ex, ez); if (d > 0.6) { const k = (d - 0.6) / d; p.x -= Math.sign(p.x - N / 2) * ex * k; p.y -= Math.sign(p.y - N / 2) * ez * k; } }   // runde Ecken
   }
