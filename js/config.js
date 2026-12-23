@@ -4,7 +4,7 @@
  */
 window.LC_CONFIG = {
   // Spiel zurücksetzen: Zahl um 1 erhöhen, dann beginnt das Spiel überall frisch.
-  neustart: 0,
+  neustart: 1,
   firebase: {
     apiKey: "AIzaSyDJczKDHVTLpD_Q9SoYwDJymDTkt4aiKDo",
     authDomain: "leoncity-3bdd3.firebaseapp.com",
