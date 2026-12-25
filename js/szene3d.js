@@ -870,13 +870,13 @@
     ball: "Siehst du den grünen Kreis? Da platscht gleich ein Spinatklecks hin – lauf schnell raus, mein Schatz!",
     welle: "Wenn die Spinatwelle kommt, drück auf Springen – dann hüpfst du einfach drüber!",
     wirbel: "Vor dem Blätterwirbel kannst du weglaufen oder mit der Rolle zur Seite flitzen!",
-    start: "Hol dir zuerst den leuchtenden Kristall und rechne in Ruhe – beim Zaubern bleibt die Zeit stehen!"
+    start: "Hol dir zuerst den leuchtenden Kristall und überleg in Ruhe – beim Zaubern bleibt die Zeit stehen!"
   };
   const TIPPS = {
     ball: "Siehst du den Kreis im Sand? Da landet gleich ein Sandball – lauf schnell raus, mein Schatz!",
     welle: "Wenn die Sandwelle kommt, drück auf Springen – dann hüpfst du einfach drüber!",
     wirbel: "Vor dem Wirbelsturm kannst du weglaufen oder mit der Rolle zur Seite flitzen!",
-    start: "Hol dir zuerst den leuchtenden Kristall und rechne in Ruhe – beim Zaubern bleibt die Zeit stehen!"
+    start: "Hol dir zuerst den leuchtenden Kristall und überleg in Ruhe – beim Zaubern bleibt die Zeit stehen!"
   };
 
   // Kamera, die Leon und das Monster beide ganz ins Bild nimmt (Fragen, Finale)
@@ -1353,7 +1353,7 @@
       B.strahlAus(0.3);
       B.tween(0.35, k => { B.handGlanz.material.opacity = 1 - k; });
       gross(letzter ? "Volltreffer!" : zufall(["Treffer!", "Zack!", "Super!"]));
-      if (!letzter) sag(monster, zufall(["Huch! Das kitzelt!", "Hey! Mein Glitzer!", "Uiii! Schon weniger verzaubert …", "Oh! Du kannst ja rechnen!"]), 1.8);
+      if (!letzter) sag(monster, zufall(["Huch! Das kitzelt!", "Hey! Mein Glitzer!", "Uiii! Schon weniger verzaubert …", "Oh! Du bist ja schlau!"]), 1.8);
       await B.warteEcht(letzter ? 1.5 : 1.2);
       B.zeitFaktor = 1;
       leon.spiele(letzter ? "stehen" : "jubeln", { neu: true }); leon.gesicht("lachen");
@@ -1454,12 +1454,12 @@
     await warte(2.2);
     monster.spiele("sitzen", { neu: true }); monster.gesicht("frech");
     schuss(folge, 1.0);
-    sag(leon, "Mit Rechnen zaubere ich dich frei!", 2.0); leon.gesicht("froh");
+    sag(leon, "Mit Köpfchen zaubere ich dich frei!", 2.0); leon.gesicht("froh");
     await warte(1.4);
     B.setzeUeberspringbar(false);
     monster.visible = true; leon.rotation.y = Math.PI;
     if (B.camera.aspect < 1) hinweis("Tipp: Dreh dein Handy quer!", 2.5);
-    titel((SPI ? "Spinat-Kampf!" : "Sand-Kampf!") + "<small>Kristall holen · rechnen · zaubern</small>", 1.8); sfx("konfetti");
+    titel((SPI ? "Spinat-Kampf!" : "Sand-Kampf!") + "<small>Kristall holen · Frage lösen · zaubern</small>", 1.8); sfx("konfetti");
     ov.classList.add("balken"); zeigeStand(); zeigeHerzen();
     await B.warteEcht(2.1);
     await countdown();
@@ -1483,9 +1483,9 @@
     const a = MA.neu(S, opts.kontext || {});
     const karte = $(".d3-karte");
     karte.innerHTML = `<div class="d3-kopf"><span>✨ Zauber-Rätsel ${o.nr} von ${o.von}</span></div>
-      <div class="d3-frage">${a.frage}</div>
+      <div class="d3-frage">${(a.fach && MA.faecher && MA.faecher[a.fach]) ? `<span class="m-fach">${MA.faecher[a.fach].icon} ${MA.faecher[a.fach].name}</span>` : ""}${a.frage}</div>
       <div class="d3-opts">${a.anzeige.map((x, i) => `<button type="button" data-i="${i}">${x}</button>`).join("")}</div>
-      <p class="d3-info">Die Zeit steht still – rechne in Ruhe!${o.BONUS ? ` Richtig = Zauber + <b>${fmt(o.BONUS)} Bonus-Münzen</b>` : ""}</p>
+      <p class="d3-info">Die Zeit steht still – überleg in Ruhe!${o.BONUS ? ` Richtig = Zauber + <b>${fmt(o.BONUS)} Bonus-Münzen</b>` : ""}</p>
       <div class="d3-joker"><button type="button" data-joker="yagmur">${FIG.yagmur ? FIG.yagmur.svg : ""}<span>Mama fragen<small>2 falsche weg · ${jokerRest("yagmur")}×</small></span></button><button type="button" data-joker="hueseyin">${FIG.hueseyin ? FIG.hueseyin.svg : ""}<span>Hüseyin anrufen<small>Tipp · ${jokerRest("hueseyin")}×</small></span></button></div>`;
     requestAnimationFrame(() => karte.classList.add("da"));
     sfx("oeffnen");

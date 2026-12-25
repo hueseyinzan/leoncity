@@ -1,0 +1,73 @@
+/* LeonCity – Fragen Musik und Kunst (Klasse 4) */
+(function () {
+  const W = window.LC_WISSEN = window.LC_WISSEN || {};
+  W.musikkunst = { name: "Musik und Kunst", themen: {
+    instrumente: { name: "Instrumente", fragen: [
+      { s: 1, f: "Zu welcher Familie gehört die Geige?", a: "Streichinstrumente", x: ["Blasinstrumente", "Schlaginstrumente", "Tasteninstrumente"], t: "Bei der Geige streicht man mit einem Bogen über die Saiten." },
+      { s: 1, f: "Zu welcher Familie gehört die Trommel?", a: "Schlaginstrumente", x: ["Streichinstrumente", "Blasinstrumente", "Tasteninstrumente"], t: "Auf eine Trommel schlägt man mit Händen oder Schlägeln." },
+      { s: 1, f: "Zu welcher Familie gehört das Klavier?", a: "Tasteninstrumente", x: ["Blasinstrumente", "Streichinstrumente", "Zupfinstrumente"], t: "Beim Klavier drückt man auf weiße und schwarze Tasten." },
+      { s: 1, f: "Zu welcher Familie gehört die Trompete?", a: "Blasinstrumente", x: ["Schlaginstrumente", "Tasteninstrumente", "Streichinstrumente"], t: "In eine Trompete bläst man hinein." },
+      { s: 1, f: "Welches Instrument lernen viele Kinder zuerst in der Grundschule?", a: "Blockflöte", x: ["Tuba", "Harfe", "Kontrabass"], t: "Die Blockflöte ist klein und gut für Anfänger." },
+      { s: 1, f: "Womit streicht man über die Saiten einer Geige?", a: "mit einem Bogen", x: ["mit einem Pinsel", "mit einem Löffel", "mit einem Stift"], t: "Der Bogen hat Haare vom Pferdeschwanz." },
+      { s: 1, f: "Wer leitet ein Orchester?", a: "der Dirigent", x: ["der Bürgermeister", "der Schiedsrichter", "der Kapitän"], t: "Der Dirigent zeigt mit einem Taktstock den Takt an." },
+      { s: 2, f: "Welches ist das größte Streichinstrument im Orchester?", a: "Kontrabass", x: ["Geige", "Bratsche", "Cello"], t: "Der Kontrabass ist so groß, dass man beim Spielen steht oder auf einem hohen Hocker sitzt." },
+      { s: 2, f: "Welches Instrument ist ein Schlaginstrument?", a: "Xylofon", x: ["Querflöte", "Cello", "Posaune"], t: "Beim Xylofon schlägt man mit Schlägeln auf Holzstäbe." },
+      { s: 2, f: "Zu welcher Familie gehört die Querflöte?", a: "Holzblasinstrumente", x: ["Blechblasinstrumente", "Streichinstrumente", "Schlaginstrumente"], t: "Die Querflöte ist oft aus Metall, gehört aber zu den Holzblasinstrumenten." },
+      { s: 2, f: "Welches Instrument ist ein Blechblasinstrument?", a: "Posaune", x: ["Blockflöte", "Klarinette", "Harfe"], t: "Die Posaune hat einen Zug, den man vor- und zurückschiebt." },
+      { s: 2, f: "Wie viele Saiten hat eine Geige?", a: "4", x: ["6", "2", "10"], t: "Die Geige hat 4 Saiten, eine Gitarre meistens 6." },
+      { s: 2, f: "Welches Instrument wird gezupft?", a: "Harfe", x: ["Trompete", "Pauke", "Orgel"], t: "Bei der Harfe zupft man die Saiten mit den Fingern." },
+      { s: 2, f: "Welches Instrument ist ein Tasteninstrument mit Pfeifen?", a: "Orgel", x: ["Klavier", "Akkordeon", "Xylofon"], t: "Die Orgel steht oft in einer Kirche und hat viele Pfeifen." },
+      { s: 3, f: "Welches Blechblasinstrument klingt am tiefsten?", a: "Tuba", x: ["Trompete", "Horn", "Piccoloflöte"], t: "Die Tuba ist groß und brummt ganz tief." },
+      { s: 3, f: "Welches Streichinstrument spielt man im Sitzen zwischen den Knien?", a: "Cello", x: ["Geige", "Bratsche", "Gitarre"], t: "Das Cello steht mit einem Stachel auf dem Boden." },
+      { s: 3, f: "Welches Instrument ist KEIN Schlaginstrument?", a: "Klarinette", x: ["Pauke", "Triangel", "Becken"], t: "Die Klarinette ist ein Holzblasinstrument." },
+      { s: 3, f: "Was bringt bei einer Gitarre den Ton zum Klingen?", a: "schwingende Saiten", x: ["Luft im Rohr", "ein Fell", "eine Taste"], t: "Wenn man zupft, schwingen die Saiten und der Holzkörper verstärkt den Ton." },
+      { s: 3, f: "Wie heißen die zwei großen Metallscheiben, die man im Orchester gegeneinanderschlägt?", a: "Becken", x: ["Pauken", "Glocken", "Kastagnetten"], t: "Die Becken machen ein lautes „Tschhh“ und gehören zu den Schlaginstrumenten." },
+      { s: 3, f: "Wie entsteht der Ton bei einer Trompete?", a: "Lippen schwingen", x: ["Saiten schwingen", "Fell schwingt", "Holzstab schwingt"], t: "Man summt mit den Lippen ins Mundstück, dadurch entsteht der Ton." }
+    ]},
+    musik_grundlagen: { name: "Musik-Grundlagen", fragen: [
+      { s: 1, f: "Was bedeutet „forte“ (f) in der Musik?", a: "laut", x: ["leise", "schnell", "langsam"], t: "„forte“ ist Italienisch und heißt stark, also laut." },
+      { s: 1, f: "Was bedeutet „piano“ (p) in den Noten?", a: "leise", x: ["laut", "schnell", "hoch"], t: "„piano“ heißt leise. Das Klavier heißt auch so, weil es leise und laut spielen kann." },
+      { s: 1, f: "Aus wie vielen Linien besteht ein Notensystem?", a: "5", x: ["4", "6", "3"], t: "Die Noten stehen auf und zwischen 5 Linien." },
+      { s: 1, f: "Wie heißt der Notenschlüssel, mit dem man meistens Lieder in der Schule schreibt?", a: "Violinschlüssel", x: ["Bassschlüssel", "Hausschlüssel", "Taktschlüssel"], t: "Der Violinschlüssel heißt auch G-Schlüssel." },
+      { s: 1, f: "Was zeigt eine Pause in den Noten?", a: "Jetzt nicht spielen", x: ["Ganz laut spielen", "Schneller spielen", "Von vorne anfangen"], t: "Bei einer Pause ist man still – aber zählt weiter mit!" },
+      { s: 1, f: "Wie viele Schläge dauert eine Viertelnote im 4/4-Takt?", a: "1 Schlag", x: ["2 Schläge", "4 Schläge", "3 Schläge"], t: "Die Viertelnote bekommt genau einen Schlag." },
+      { s: 1, f: "Was trennt die Takte in den Noten voneinander?", a: "der Taktstrich", x: ["der Notenhals", "die Fermate", "das Fähnchen"], t: "Ein senkrechter Strich durch das Notensystem ist der Taktstrich." },
+      { s: 2, f: "Wie viele Schläge dauert eine halbe Note im 4/4-Takt?", a: "2 Schläge", x: ["1 Schlag", "4 Schläge", "3 Schläge"], t: "Eine halbe Note ist halb so lang wie eine ganze, also 2 Schläge." },
+      { s: 2, f: "Wie viele Schläge dauert eine ganze Note im 4/4-Takt?", a: "4 Schläge", x: ["2 Schläge", "1 Schlag", "8 Schläge"], t: "Die ganze Note füllt einen ganzen 4/4-Takt." },
+      { s: 2, f: "Wie viele Viertelnoten passen in eine halbe Note?", a: "2", x: ["4", "1", "3"], t: "Eine halbe Note dauert 2 Schläge, eine Viertelnote 1 Schlag." },
+      { s: 2, f: "Welcher Ton folgt in der C-Dur-Tonleiter auf das E?", a: "F", x: ["G", "D", "A"], t: "Die Tonleiter geht: C, D, E, F, G, A, H, C." },
+      { s: 2, f: "Was bedeutet „crescendo“?", a: "allmählich lauter", x: ["allmählich leiser", "sofort aufhören", "schneller werden"], t: "Bei einem Crescendo wird die Musik Schritt für Schritt lauter." },
+      { s: 2, f: "Wie viele Viertelnoten passen in einen 3/4-Takt?", a: "3", x: ["4", "2", "6"], t: "Die obere Zahl sagt, wie viele Schläge ein Takt hat." },
+      { s: 2, f: "Welcher Tanz steht typischerweise im 3/4-Takt?", a: "Walzer", x: ["Marsch", "Polka", "Rap"], t: "Beim Walzer zählt man „eins, zwei, drei – eins, zwei, drei“." },
+      { s: 3, f: "Wie viele Achtelnoten passen in eine Viertelnote?", a: "2", x: ["4", "8", "1"], t: "Eine Achtelnote ist halb so lang wie eine Viertelnote." },
+      { s: 3, f: "Welcher Ton fehlt? C – D – E – F – G – A – ? – C", a: "H", x: ["B", "I", "K"], t: "In Deutschland heißt der siebte Ton der C-Dur-Tonleiter H." },
+      { s: 3, f: "Welcher Notenschlüssel wird für tiefe Töne benutzt, z. B. für die Tuba?", a: "Bassschlüssel", x: ["Violinschlüssel", "G-Schlüssel", "Sopranschlüssel"], t: "Der Bassschlüssel heißt auch F-Schlüssel." },
+      { s: 3, f: "In welcher Stadt wurde Wolfgang Amadeus Mozart geboren?", a: "Salzburg", x: ["Berlin", "Paris", "Rom"], t: "Mozart wurde 1756 in Salzburg in Österreich geboren." },
+      { s: 3, f: "In welcher Stadt wurde Ludwig van Beethoven geboren?", a: "Bonn", x: ["Wien", "Hamburg", "London"], t: "Beethoven kam in Bonn zur Welt und lebte später in Wien." },
+      { s: 3, f: "Was bedeutet „Tempo“ in der Musik?", a: "die Geschwindigkeit", x: ["die Lautstärke", "die Tonhöhe", "die Anzahl der Spieler"], t: "Das Tempo sagt, wie schnell oder langsam ein Stück gespielt wird." }
+    ]},
+    farben_kunst: { name: "Farben und Kunst", fragen: [
+      { s: 1, f: "Welche Farbe entsteht aus Gelb und Blau?", a: "Grün", x: ["Orange", "Violett", "Braun"], t: "Gelb und Blau ergeben Grün – wie die Palmenblätter auf Leons Insel." },
+      { s: 1, f: "Welche Farbe entsteht aus Rot und Gelb?", a: "Orange", x: ["Grün", "Violett", "Rosa"], t: "Rot und Gelb gemischt ergibt Orange – wie der Sonnenuntergang am Strand." },
+      { s: 1, f: "Welche Farbe entsteht aus Rot und Blau?", a: "Violett", x: ["Grün", "Orange", "Gelb"], t: "Rot und Blau ergeben Violett (Lila)." },
+      { s: 1, f: "Welche Farbe ist eine Grundfarbe im Malkasten?", a: "Gelb", x: ["Grün", "Orange", "Violett"], t: "Die drei Grundfarben sind Rot, Gelb und Blau." },
+      { s: 1, f: "Welche Farbe gilt als kalte Farbe?", a: "Blau", x: ["Rot", "Orange", "Gelb"], t: "Blau erinnert an Wasser und Eis – darum nennt man es kalt." },
+      { s: 1, f: "Welche Farbe gilt als warme Farbe?", a: "Rot", x: ["Blau", "Türkis", "Hellblau"], t: "Rot erinnert an Feuer und Sonne – es ist eine warme Farbe." },
+      { s: 1, f: "Womit malt man meistens mit Wasserfarben?", a: "mit einem Pinsel", x: ["mit einer Gabel", "mit einem Lineal", "mit einer Schere"], t: "Den Pinsel tauchst du ins Wasser und dann in die Farbe." },
+      { s: 2, f: "Wie wird eine Farbe heller?", a: "Weiß dazumischen", x: ["Schwarz dazumischen", "mehr Rot nehmen", "trocknen lassen"], t: "Mit Weiß wird jede Farbe heller, zum Beispiel Rot zu Rosa." },
+      { s: 2, f: "Was entsteht aus Schwarz und Weiß?", a: "Grau", x: ["Braun", "Silber", "Beige"], t: "Schwarz und Weiß ergeben Grau." },
+      { s: 2, f: "Was ist eine Collage?", a: "Bild aus aufgeklebten Teilen", x: ["Bild nur mit Bleistift", "Figur aus Ton", "Foto vom Handy"], t: "Bei einer Collage klebt man Papier, Stoff oder Bilder zusammen." },
+      { s: 2, f: "Wie nennt man Grün, Orange und Violett?", a: "Mischfarben", x: ["Grundfarben", "Erdfarben", "Neonfarben"], t: "Sie entstehen, wenn man zwei Grundfarben mischt." },
+      { s: 2, f: "Wie nennt man ein gemaltes Bild von einem Menschen?", a: "Porträt", x: ["Landschaft", "Stillleben", "Collage"], t: "Ein Porträt zeigt einen Menschen, oft das Gesicht. Male doch mal Mama Yagmur!" },
+      { s: 2, f: "Wo stehen Dinge auf einem Bild, die ganz nah sind?", a: "im Vordergrund", x: ["im Hintergrund", "am Horizont", "im Himmel"], t: "Was nah ist, malt man vorne und groß – im Vordergrund." },
+      { s: 2, f: "Wie malt man Dinge, die weit weg im Hintergrund sind?", a: "kleiner", x: ["größer", "immer rot", "mit dicken Linien"], t: "Weit entfernte Dinge sehen kleiner aus, zum Beispiel ein Schiff am Horizont." },
+      { s: 3, f: "Welche Farbe liegt im Farbkreis gegenüber von Rot?", a: "Grün", x: ["Orange", "Gelb", "Violett"], t: "Gegenüberliegende Farben heißen Komplementärfarben: Rot und Grün." },
+      { s: 3, f: "Welche Farbe liegt im Farbkreis gegenüber von Blau?", a: "Orange", x: ["Grün", "Violett", "Gelb"], t: "Blau und Orange sind Komplementärfarben – sie leuchten nebeneinander besonders." },
+      { s: 3, f: "Was ist ein Aquarell?", a: "Bild mit Wasserfarben", x: ["Bild aus Stoffresten", "Figur aus Holz", "Bild mit Wachsmalern"], t: "„Aqua“ heißt Wasser. Beim Aquarell malt man mit viel Wasser und zarten Farben." },
+      { s: 3, f: "Wie heißt ein Bild von Gegenständen wie Obst, Vasen oder Blumen?", a: "Stillleben", x: ["Porträt", "Landschaftsbild", "Comic"], t: "Ein Stillleben zeigt Dinge, die sich nicht bewegen." },
+      { s: 3, f: "Was macht man bei einer Frottage?", a: "Muster durchreiben", x: ["Farbe spritzen", "Ton formen", "Papier falten"], t: "Lege ein Blatt auf eine Münze oder ein Blatt und reibe mit dem Stift darüber." },
+      { s: 3, f: "Was braucht man für einen Kartoffeldruck?", a: "eine halbe Kartoffel", x: ["einen Fotoapparat", "eine Nähmaschine", "einen Bleistift"], t: "Man schnitzt ein Muster in die Kartoffel, taucht sie in Farbe und druckt sie aufs Papier." },
+      { s: 3, f: "Was ist der Horizont auf einem Landschaftsbild?", a: "Grenze von Himmel und Land", x: ["der Bilderrahmen", "die hellste Farbe", "die Unterschrift"], t: "Am Strand von LeonCity siehst du den Horizont, wo Meer und Himmel sich treffen." }
+    ]}
+  }};
+})();

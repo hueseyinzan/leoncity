@@ -443,7 +443,7 @@
       F()[i + "," + j] = { id, lvl: 1, lager: 0, bauEnde: Date.now() + def.bauzeit * 1000, bauDauer: def.bauzeit };
       S.gebaut = (S.gebaut || 0) + 1; plusXP(Math.max(10, Math.round(preis / 5))); ereignis("bauen", 1); if (id === "tennisplatz") ereignis("tennis_bau", 1); hud(); dirty = true; zu();
       const [px, py] = R.iso(i + 0.5, j + 0.5); burst(px, py, 16, ["#ffd166", "#ffffff"]); A.sfx("bauen_start"); wackeln = 0.15;
-      if (S.tut === 0) { S.tut = 1; setTimeout(() => sprich("bauleiter", R.frei && R.frei.bereit ? "Der Kran legt los! Wenn du ungeduldig bist: Lauf zur Baustelle und drück auf ⚡ Turbo – mit einer Rechenaufgabe geht's sofort." : "Der Kran legt los! Wenn du ungeduldig bist: Tipp die Baustelle an – mit einer Rechenaufgabe geht's im Turbo.", 7000), 400); }
+      if (S.tut === 0) { S.tut = 1; setTimeout(() => sprich("bauleiter", R.frei && R.frei.bereit ? "Der Kran legt los! Wenn du ungeduldig bist: Lauf zur Baustelle und drück auf ⚡ Turbo – mit einer richtigen Antwort geht's sofort." : "Der Kran legt los! Wenn du ungeduldig bist: Tipp die Baustelle an – mit einer richtigen Antwort geht's im Turbo.", 7000), 400); }
     };
     if (def.geheim) { bauen(0); return; }
     if (true) {
@@ -754,9 +754,9 @@
     { id: "insel", icon: "⛵", name: "Goldstrand", tipp: "Entdecke die Goldstrand-Insel", ok: () => !!S.gold },
     { id: "rad1", icon: "🎡", name: "Riesenrad", tipp: "Bau die erste Stufe am Riesenrad", ok: () => !!S.gold && S.gold.rad.stufe >= 1 },
     { id: "rad2", icon: "🌞", name: "Größtes Riesenrad", tipp: "Bau das Riesenrad fertig", ok: () => !!S.gold && S.gold.rad.stufe >= D.riesenrad.stufen.length },
-    { id: "rechnen1", icon: "🧮", name: "Rechen-Profi", tipp: "Löse 25 Aufgaben richtig", ok: () => ((S.statistik || {}).richtig || 0) >= 25 },
-    { id: "rechnen2", icon: "🧠", name: "Mathe-Ass", tipp: "Löse 150 Aufgaben richtig", ok: () => ((S.statistik || {}).richtig || 0) >= 150 },
-    { id: "rechnen3", icon: "🚀", name: "Mathe-Rakete", tipp: "Löse 500 Aufgaben richtig", ok: () => ((S.statistik || {}).richtig || 0) >= 500 },
+    { id: "rechnen1", icon: "🧮", name: "Schlaukopf", tipp: "Löse 25 Aufgaben richtig", ok: () => ((S.statistik || {}).richtig || 0) >= 25 },
+    { id: "rechnen2", icon: "🧠", name: "Wissens-Ass", tipp: "Löse 150 Aufgaben richtig", ok: () => ((S.statistik || {}).richtig || 0) >= 150 },
+    { id: "rechnen3", icon: "🚀", name: "Wissens-Rakete", tipp: "Löse 500 Aufgaben richtig", ok: () => ((S.statistik || {}).richtig || 0) >= 500 },
     { id: "stufe5", icon: "📈", name: "Stufe 5", tipp: "Erreiche Stufe 5", ok: () => S.stufe >= 5 },
     { id: "stufe10", icon: "💎", name: "Stufe 10", tipp: "Erreiche Stufe 10", ok: () => S.stufe >= 10 },
     { id: "serie3", icon: "🔥", name: "Drei Tage", tipp: "Komm 3 Tage hintereinander", ok: () => (S.serie || 0) >= 3 },
@@ -795,14 +795,15 @@
     return S.joker.rest[wer] || 0;
   }
 
-  // ---------- Rechenaufgabe ----------
+  // ---------- Aufgaben-Karte (Mathe, Deutsch, Sachunterricht, Englisch, Musik und Kunst) ----------
+  function fachMarke(a) { const f = a && a.fach && M.faecher && M.faecher[a.fach]; return f ? `<span class="m-fach">${f.icon} ${f.name}</span>` : ""; }
   function frage(o, weiter) {
     $("#toast").hidden = true; clearTimeout(toastTimer);   // keine Sprechblase über der Rechenkarte
     const a = M.neu(S, o.kontext);
     let versuche = 0;
     const el = $("#mathe");
     el.innerHTML = `<div class="m-karte"><div class="m-kopf"><span class="m-avatar">${FIG.bauleiter.svg}</span><div><b>${o.titel}</b><span>${o.unter}</span></div></div>
-      <p class="m-frage">${a.frage}</p><div class="m-opts">${a.anzeige.map((x, i) => `<button data-i="${i}">${x}</button>`).join("")}</div>
+      <p class="m-frage">${fachMarke(a)}${a.frage}</p><div class="m-opts">${a.anzeige.map((x, i) => `<button data-i="${i}">${x}</button>`).join("")}</div>
       <p class="m-info">${o.bonus ? `Richtig = <b>+${fmt(o.bonus)} Bonus-Münzen</b>` : (o.turbo ? "Mit der Lösung geht's im Turbo!" : "Gut aufpassen – du schaffst das!")}</p>
       <div class="m-joker"><button class="joker" data-joker="yagmur">${FIG.yagmur.svg}<span>Mama fragen<small>2 falsche weg · ${jokerRest("yagmur")}×</small></span></button><button class="joker" data-joker="hueseyin">${FIG.hueseyin.svg}<span>Hüseyin anrufen<small>Tipp · ${jokerRest("hueseyin")}×</small></span></button></div></div>`;
     el.hidden = false; A.sfx("oeffnen");
@@ -889,8 +890,8 @@
       <h3>🔐 Geheimcode</h3>
       <form id="geheim-form" class="zeile"><input id="geheim" placeholder="Code eingeben" autocomplete="off" autocapitalize="characters"><button class="knopf klein">Einlösen</button></form>
       <p class="leise" id="geheim-msg">Den Geheimcode findest du unter dem Rubbelfeld der Geheimcode-Karte.</p>
-      <h3>🧠 Rechen-Profi</h3><p class="leise">${st.richtig} richtig · ${st.falsch} falsch</p>
-      <div class="themen">${Object.entries(S.mathe || {}).map(([k, v]) => `<span>${(M.namen && M.namen[k]) || themen[k] || k}: <span class="sterne">${"★".repeat(v.lvl)}${"☆".repeat(5 - v.lvl)}</span></span>`).join("") || `<span class="leise">Noch keine Aufgaben gelöst.</span>`}</div>
+      <h3>🧠 Schlaukopf</h3><p class="leise">${st.richtig} richtig · ${st.falsch} falsch</p>
+      <div class="themen">${Object.entries(S.mathe || {}).map(([k, v]) => `<span>${(M.namen && M.namen[k]) || themen[k] || k}: <span class="sterne">${"★".repeat(Math.min(3, v.lvl))}${"☆".repeat(3 - Math.min(3, v.lvl))}</span></span>`).join("") || `<span class="leise">Noch keine Aufgaben gelöst.</span>`}</div>
       ${window.LC_GRAFIK ? `<h3>🎨 Grafik</h3><div class="grafik-wahl"><button class="knopf klein ${window.LC_GRAFIK.aktiv === "3d" ? "gold" : "hell"}" data-grafik="3d" ${window.LC_GRAFIK.moeglich ? "" : "disabled"}>3D</button><button class="knopf klein ${window.LC_GRAFIK.aktiv === "3d" ? "hell" : "gold"}" data-grafik="einfach">einfach</button></div><p class="leise">${window.LC_GRAFIK.moeglich ? "„einfach“ ist schneller auf alten Handys." : "3D geht auf diesem Gerät leider nicht."}</p>` : ""}
       <h3>💾 Spielstand</h3><p class="leise">${SP.online() ? "Wird online gespeichert – auf jedem Handy gleich." : "Wird auf diesem Gerät gespeichert."}</p>
       <button class="knopf hell" id="abmelden">Anderen Spielcode eingeben</button>`);

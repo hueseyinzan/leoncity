@@ -34,8 +34,8 @@
   const accVon = name => (ALLE_FREUNDE.find(f => f.name === name) || {}).acc || "";
   const artVon = name => FREUNDE_SPINAT.some(f => f.name === name) ? "spinat" : "";
   const titelVon = art => art === "spinat" ? "Spinatmonster" : "Sandmonster";
-  const SPRUECHE_SPINAT = ["Hallo Leon! 🥬", "Spinat macht stark – und Rechnen macht schlau!", "Ich bin knackig frisch!", "Magst du auch Sushi? Ich mag Blätter!", "Blätter-Highfive! 🙌"];
-  const SPRUECHE = ["Hallo Leon! 👋", "Deine Stadt ist sooo schön!", "Ich hab Sand in den Ohren. Hihi!", "Wollen wir zusammen eine Sandburg bauen?", "Ich passe auf deine Häuser auf!", "Rechnen macht mich ganz glitzerig!", "Der Mega-Turm wird riesig!"];
+  const SPRUECHE_SPINAT = ["Hallo Leon! 🥬", "Spinat macht stark – und Lernen macht schlau!", "Ich bin knackig frisch!", "Magst du auch Sushi? Ich mag Blätter!", "Blätter-Highfive! 🙌"];
+  const SPRUECHE = ["Hallo Leon! 👋", "Deine Stadt ist sooo schön!", "Ich hab Sand in den Ohren. Hihi!", "Wollen wir zusammen eine Sandburg bauen?", "Ich passe auf deine Häuser auf!", "Lernen macht mich ganz glitzerig!", "Der Mega-Turm wird riesig!"];
 
   // ---------- Zustand ----------
   function Z() {
@@ -144,7 +144,7 @@
     }
     if (!z.spinatGesehen && z.gesehen && api.offen() && z.liste.some(m => m.art === "spinat" && lauf(m).auf >= 1)) {
       z.spinatGesehen = true; api.dirty();
-      api.sprich("yagmur", "Huch, ein Spinatmonster! Es wirft mit Spinatklecksen – aber mit Rechnen wird es dein Freund.", 7500);
+      api.sprich("yagmur", "Huch, ein Spinatmonster! Es wirft mit Spinatklecksen – aber mit klugen Antworten wird es dein Freund.", 7500);
     }
     freundeUpdate(dt);
     krumen = krumen.filter(k => {

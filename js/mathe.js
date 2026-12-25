@@ -1,7 +1,8 @@
 /* LeonCity – Rechenaufgaben, die zur Stadt passen.
  *
  * Lehrplan-Bezug (Bildungsstandards Primarbereich, Lehrpläne BY/NRW/BW):
- *   Stufe 1–3 = Stoff Klasse 4   ·   Stufe 4–5 = Vorgriff auf Klasse 5
+ *   Nur Stoff der 4. Klasse: Stufe 1–3 (die Stufen 4–5 = Vorgriff auf Klasse 5 werden nicht mehr gestellt).
+ *   Dazu Deutsch, Sachunterricht, Englisch, Musik und Kunst aus js/wissen_*.js.
  * Jedes Thema hat eigene Stufen. 3 richtige hintereinander → schwerer, 2 falsche hintereinander → leichter.
  * Neue Themen werden mit der Stadtstufe freigeschaltet (freiAb).
  *
@@ -1125,7 +1126,7 @@
     const last = fs[fs.length - 1];
     return { frage: `Zerlege in Primzahlen: ${n} = ${fs.slice(0, -1).join(" · ")} · ?`, antwort: last, rechnung: `${n}/(${fs.slice(0, -1).join("*")})`, falsch: [last + 1, last * 2, n / 2, last - 1 > 1 ? last - 1 : last + 2], tipp: `Rechne erst ${fs.slice(0, -1).join(" · ")} aus. Welche Zahl fehlt dann bis ${n}?` };
   }
-  T.teiler = { name: "Teiler & Primzahlen", ab: 5, stufen: {
+  T.teiler = { name: "Teiler & Vielfache", ab: 5, stufen: {
     1: [() => teilbarDurch([2, 5, 10], 20, 400), vielfaches],
     2: [teilerVonN, anzahlTeiler, vielfaches],
     3: [gemeinsam, teilerVonN, () => teilbarDurch([4, 6, 25], 50, 500)],
@@ -1285,6 +1286,52 @@
   }
 
   // ===================================================================================
+  // Andere Fächer (Klasse 4): Fragenkataloge aus js/wissen_*.js (window.LC_WISSEN)
+  // Jede Frage: { s: Stufe 1–3, f: Frage, a: richtige Antwort, x: [3 falsche], t: Tipp }
+  // ===================================================================================
+  const MAX_LVL = 3;   // nur Stoff der 4. Klasse (Stufe 4–5 wären Vorgriff auf Klasse 5)
+  const FAECHER = {
+    mathe: { name: "Mathe", icon: "🔢", w: 0.36 },
+    deutsch: { name: "Deutsch", icon: "📖", w: 0.2 },
+    sachkunde: { name: "Sachunterricht", icon: "🌍", w: 0.22 },
+    englisch: { name: "Englisch", icon: "🇬🇧", w: 0.14 },
+    musikkunst: { name: "Musik und Kunst", icon: "🎨", w: 0.08 }
+  };
+  const benutzt = {};   // pro Thema: schon gestellte Fragen (erst wieder, wenn alle einmal dran waren)
+  function bankErzeuger(key, fragen) {
+    return L => () => {
+      // Fragen der Stufe; gibt es zu wenige, auch die Nachbarstufen
+      let pool = fragen.filter(q => q.s === L);
+      if (pool.length < 4) pool = fragen.filter(q => Math.abs(q.s - L) <= 1);
+      if (!pool.length) pool = fragen;
+      const u = benutzt[key] = benutzt[key] || new Set();
+      let frisch = pool.filter(q => !u.has(q));
+      if (!frisch.length) { pool.forEach(q => u.delete(q)); frisch = pool; }
+      const q = pick(frisch); u.add(q);
+      return { frage: q.f, antwort: String(q.a), falsch: q.x.map(String), tipp: q.t, pruef: "text", art: "wissen" };
+    };
+  }
+  (function faecherLaden() {
+    const W = window.LC_WISSEN || {};
+    Object.keys(W).forEach(fach => {
+      if (!FAECHER[fach] || !W[fach] || !W[fach].themen) return;
+      Object.entries(W[fach].themen).forEach(([k, th]) => {
+        const fragen = (th.fragen || []).filter(q => q && q.f && q.a !== undefined && Array.isArray(q.x) && q.x.length >= 3 && q.t);
+        if (fragen.length < 4) return;
+        const key = fach + "_" + k, gen = bankErzeuger(key, fragen);
+        T[key] = { name: FAECHER[fach].name + ": " + th.name, ab: 1, fach, stufen: { 1: [gen(1)], 2: [gen(2)], 3: [gen(3)] } };
+      });
+    });
+  })();
+  function waehleFach(liste) {
+    if (liste.length <= 1) return liste[0] || "mathe";
+    const w = liste.map(f => FAECHER[f].w);
+    let z = Math.random() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < liste.length; i++) { z -= w[i]; if (z <= 0) return liste[i]; }
+    return liste[liste.length - 1];
+  }
+
+  // ===================================================================================
   // Themenwahl
   // ===================================================================================
   let letztesThema = null;
@@ -1307,7 +1354,7 @@
   }
 
   function erzeuge(thema, lvl, kontext) {
-    const L = Math.max(1, Math.min(5, Math.round(+lvl) || 1));
+    const L = Math.max(1, Math.min(MAX_LVL, Math.round(+lvl) || 1));
     const gens = T[thema].stufen[L];
     for (let v = 0; v < 30; v++) {
       let roh;
@@ -1316,24 +1363,28 @@
       const a = baue(roh);
       if (!a || a.richtigIndex < 0) continue;
       if (letzteFragen.includes(a.frage + "|" + a.anzeige.slice().sort().join("|")) && v < 20) continue;
-      a.thema = thema; a.stufe = L; a.klasse = L <= 3 ? "4" : "5";
+      a.thema = thema; a.stufe = L; a.klasse = "4"; a.fach = T[thema].fach || "mathe"; a.fachName = FAECHER[a.fach].name;
       return a;
     }
     // Notfall (sollte nie passieren): einfache Einmaleins-Aufgabe
     const x = r(3, 9), y = r(3, 9);
     const n = baue({ frage: `Wie viel ist ${x} · ${y}?`, antwort: x * y, falsch: [x * y + x, x * y - y, x + y], tipp: tippMal(x, y), rechnung: `${x}*${y}` });
-    n.thema = thema; n.stufe = L; n.klasse = "4";
+    n.thema = thema; n.stufe = L; n.klasse = "4"; n.fach = "mathe"; n.fachName = FAECHER.mathe.name;
     return n;
   }
 
   function neu(state, kontext) {
     state.mathe = state.mathe || {};
     const stadtStufe = state.stufe || 1;
-    const frei = Object.keys(T).filter(t => T[t].ab <= stadtStufe);
+    const alleFrei = Object.keys(T).filter(t => T[t].ab <= stadtStufe);
+    // Erst das Fach würfeln (Mathe, Deutsch, Sachunterricht, Englisch, Musik und Kunst), dann ein Thema darin
+    const faecher = Object.keys(FAECHER).filter(f => alleFrei.some(t => (T[t].fach || "mathe") === f));
+    const fach = waehleFach(faecher);
+    const frei = alleFrei.filter(t => (T[t].fach || "mathe") === fach);
     const kandidaten = frei.length > 1 ? frei.filter(t => t !== letztesThema) : frei;
-    let thema = kontext && kontext.thema && T[kontext.thema] && kandidaten.includes(kontext.thema) ? kontext.thema : gewichtet(kandidaten, state);
+    let thema = kontext && kontext.thema && T[kontext.thema] && alleFrei.includes(kontext.thema) ? kontext.thema : gewichtet(kandidaten, state);
     const s = state.mathe[thema] = state.mathe[thema] || { lvl: 1, serie: 0, fehler: 0 };
-    if (!(s.lvl >= 1 && s.lvl <= 5)) s.lvl = Math.max(1, Math.min(5, Math.round(+s.lvl) || 1));
+    if (!(s.lvl >= 1 && s.lvl <= MAX_LVL)) s.lvl = Math.max(1, Math.min(MAX_LVL, Math.round(+s.lvl) || 1));
     const a = erzeuge(thema, s.lvl, kontext);
     letztesThema = thema;
     letzteFragen.push(a.frage + "|" + a.anzeige.slice().sort().join("|")); if (letzteFragen.length > 12) letzteFragen.shift();
@@ -1343,7 +1394,8 @@
   function werte(state, aufgabe, richtig) {
     state.mathe = state.mathe || {};
     const s = state.mathe[aufgabe.thema] = state.mathe[aufgabe.thema] || { lvl: 1, serie: 0, fehler: 0 };
-    if (richtig) { s.serie++; s.fehler = 0; if (s.serie >= 3 && s.lvl < 5) { s.lvl++; s.serie = 0; } }
+    if (s.lvl > MAX_LVL) s.lvl = MAX_LVL;
+    if (richtig) { s.serie++; s.fehler = 0; if (s.serie >= 3 && s.lvl < MAX_LVL) { s.lvl++; s.serie = 0; } }
     else { s.fehler++; s.serie = 0; if (s.fehler >= 2 && s.lvl > 1) { s.lvl--; s.fehler = 0; } }
     state.statistik = state.statistik || { richtig: 0, falsch: 0 };
     state.statistik[richtig ? "richtig" : "falsch"]++;
@@ -1351,5 +1403,5 @@
 
   const namen = {}; Object.keys(T).forEach(k => (namen[k] = T[k].name));
   const freiAb = {}; Object.keys(T).forEach(k => (freiAb[k] = T[k].ab));
-  window.LC_MATHE = { neu, werte, namen, freiAb, erzeuge, themen: Object.keys(T), _fmt: fmt, _wort: wort };
+  window.LC_MATHE = { neu, werte, namen, freiAb, erzeuge, themen: Object.keys(T), faecher: FAECHER, _fmt: fmt, _wort: wort };
 })();
