@@ -638,3 +638,11 @@ html.lc3d.goldstrand #dock-turm{background:radial-gradient(circle at 35% 30%,#ff
 
 /* Fach-Schild über der Frage (Mathe, Deutsch, Sachunterricht, Englisch, Musik und Kunst) */
 .m-fach { display: table; margin: 0 auto 6px; padding: 2px 10px; border-radius: 999px; background: #e6fbf8; color: #0f8f86; font-size: 0.72em; font-weight: 800; letter-spacing: 0.02em; }
+
+/* Nachricht an Leon: groß über allem */
+#nachricht { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; background: rgba(255, 236, 170, 0.55); backdrop-filter: blur(3px); padding: 12px; }
+.nachricht-karte { background: #fffdf4; border: 4px solid #ffd166; border-radius: 24px; box-shadow: 0 12px 40px rgba(22, 181, 176, 0.35); max-width: 560px; width: 100%; max-height: 92vh; overflow: auto; padding: 18px 20px; text-align: center; animation: nachricht-rein 0.5s cubic-bezier(.2, 1.4, .4, 1); }
+.nachricht-kopf { color: #0f8f86; font-weight: 800; font-size: 1rem; }
+.nachricht-karte h2 { margin: 8px 0 4px; color: #e0a100; font-size: 1.7rem; }
+.nachricht-karte p { font-size: 1.3rem; line-height: 1.45; color: #1d4e5f; margin: 8px 0 14px; }
+@keyframes nachricht-rein { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }

@@ -332,6 +332,7 @@
     else if (feiertagOffen()) setTimeout(feiertagBlatt, 900);
     else if (S.tag !== heute()) setTimeout(tagesbonus, 900);
     else if (verdient >= 5) setTimeout(() => sprich("yagmur", `Willkommen zurück! Deine Gebäude haben ${fmt(verdient)} Münzen gesammelt. Tipp auf die Münzen!`), 900);
+    nachrichtenStart();
     speichern();
   }
   let flugZiel = null;
@@ -419,6 +420,38 @@
 
   // ---------- Blätter ----------
   function blatt(html) { $("#blatt-inhalt").innerHTML = html; $("#blatt").hidden = false; A.sfx("oeffnen"); }
+  // ---------- Nachricht an Leon (nachricht.json im Spielordner, wird jede Minute kurz geprüft) ----------
+  // Format: { "id": "eindeutig", "von": "Hüseyin", "titel": "…", "text": "…" } – jede neue id wird genau einmal groß gezeigt.
+  let nachrichtTimer = null;
+  function nachrichtenStart() {
+    if (nachrichtTimer) return;
+    const pruefen = async () => {
+      if (document.hidden) return;
+      try {
+        const r = await fetch("nachricht.json?t=" + Date.now(), { cache: "no-store" });
+        if (!r.ok) return;
+        const n = await r.json();
+        if (!n || !n.id || !n.text) return;
+        let gesehen = null; try { gesehen = localStorage.getItem("lc_nachricht"); } catch (e) {}
+        if (gesehen === String(n.id) || $("#nachricht")) return;
+        // Beim ersten Start nach dem Einbau: alte Nachrichten nicht mehr zeigen, die älter als 1 Tag sind
+        if (n.zeit && Date.now() - Date.parse(n.zeit) > 86400000) { try { localStorage.setItem("lc_nachricht", String(n.id)); } catch (e) {} return; }
+        nachrichtZeigen(n);
+      } catch (e) { /* offline oder file:// – egal */ }
+    };
+    setTimeout(pruefen, 4000);
+    nachrichtTimer = setInterval(pruefen, 60000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) pruefen(); });
+  }
+  function nachrichtZeigen(n) {
+    const esc = t => String(t).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
+    const el = document.createElement("div"); el.id = "nachricht";
+    el.innerHTML = `<div class="nachricht-karte"><div class="nachricht-kopf">💌 Neue Nachricht${n.von ? ` von <b>${esc(n.von)}</b>` : ""}</div>
+      ${n.titel ? `<h2>${esc(n.titel)}</h2>` : ""}<p>${esc(n.text).replace(/\n/g, "<br>")}</p><button class="knopf gold gross" id="nachricht-ok">${esc(n.knopf || "Danke! ❤️")}</button></div>`;
+    document.body.appendChild(el);
+    try { konfetti(); } catch (e) {}
+    el.querySelector("#nachricht-ok").onclick = () => { try { localStorage.setItem("lc_nachricht", String(n.id)); } catch (e) {} A.sfx("tap"); el.remove(); };
+  }
   function zu() { if (!$("#blatt").hidden) A.sfx("schliessen"); $("#blatt").hidden = true; auswahl = null; }
 
   function bauMenue(i, j) {
