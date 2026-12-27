@@ -19,11 +19,11 @@
     stempel_burger: { gruss: "Hallo Leon! Willkommen bei Stamped Burger. Was darf es heute sein?", wand: "#fff3c4", akzent: "#ff5d5d", boden: ["#fff6dc", "#ffc9c9"], tuch: "#ff6b6b", deko: "🍔",
       essen: [["🍔", "Riesen-Burger", 3, "#ffc531"], ["🍟", "Knusper-Pommes", 1, "#ff5d5d"], ["🧀", "Käse-Burger", 3, "#ffd166"], ["🥤", "Erdbeer-Milchshake", 2, "#ff8fbf"], ["🧅", "Zwiebelringe", 1, "#ffc531"], ["🥗", "Kleiner Salat", 1, "#7be08a"], ["🍦", "Softeis", 1, "#7be0d8"]] },
     pizza_leonardo: { gruss: "Buongiorno Leon! Willkommen bei Pizza Leonardo. Hunger auf Pizza?", wand: "#fff7de", akzent: "#3cb371", boden: ["#fffbea", "#bdefd2"], tuch: "#ff6b6b", deko: "🍕",
-      essen: [["🍕", "Pizza Margherita", 3, "#ff5d5d"], ["🫑", "Gemüse-Pizza", 3, "#3cb371"], ["🍝", "Spaghetti Tomate", 2, "#ff5d5d"], ["🥗", "Bunter Salat", 1, "#7be08a"], ["🍋", "Zitronen-Limo", 1, "#ffd166"], ["🍨", "Eis-Becher", 2, "#ff8fbf"]] },
+      essen: [["🍝", "Monster-Spaghetti mit Seafood", 4, "#ff8a5c", 2.6], ["🍕", "Pizza Margherita", 3, "#ff5d5d"], ["🫑", "Gemüse-Pizza", 3, "#3cb371"], ["🍝", "Spaghetti Tomate", 2, "#ff5d5d"], ["🥗", "Bunter Salat", 1, "#7be08a"], ["🍋", "Zitronen-Limo", 1, "#ffd166"], ["🍨", "Eis-Becher", 2, "#ff8fbf"]] },
     sushi_restaurant: { gruss: "Konnichiwa Leon! Schön, dass du da bist. Dein Lieblingsessen wartet schon!", wand: "#fff6ee", akzent: "#ff5d8f", boden: ["#fff8ee", "#ffcfe0"], tuch: "#ff8fb5", deko: "🍣",
       essen: [["🍣", "Lachs-Sushi", 3, "#ff8a5c"], ["🍙", "Reis-Bällchen", 1, "#ffffff"], ["🍤", "Tempura-Garnele", 2, "#ffc531"], ["🥟", "Teigtaschen", 2, "#ffd166"], ["🍜", "Nudelsuppe", 2, "#ff8fb5"], ["🍡", "Bunte Mochi", 1, "#9b6bff"], ["🧃", "Apfelsaft", 1, "#7be08a"]] },
     fischer_fritz: { gruss: "Ahoi Leon! Willkommen bei Fischer-Fritz. Heute ganz frisch aus dem Meer!", wand: "#e6fbfa", akzent: "#16b5b0", boden: ["#f4fffd", "#a9ebe6"], tuch: "#5fa8d3", deko: "🦐",
-      essen: [["🐟", "Fischbrötchen", 2, "#5fa8d3"], ["🍤", "Garnelen", 3, "#ff8a5c"], ["🦑", "Tintenfisch-Ringe", 2, "#ffc531"], ["🍟", "Pommes", 1, "#ffd166"], ["🥒", "Gurkensalat", 1, "#7be08a"], ["🍋", "Zitronen-Limo", 1, "#ffd166"]] },
+      essen: [["🍝", "Monster-Spaghetti mit Seafood", 4, "#ff8a5c", 2.6], ["🐟", "Fischbrötchen", 2, "#5fa8d3"], ["🍤", "Garnelen", 3, "#ff8a5c"], ["🦑", "Tintenfisch-Ringe", 2, "#ffc531"], ["🍟", "Pommes", 1, "#ffd166"], ["🥒", "Gurkensalat", 1, "#7be08a"], ["🍋", "Zitronen-Limo", 1, "#ffd166"]] },
     salmegg_restaurant: { gruss: "Hallo Leon! Willkommen im Salmegg. Von hier siehst du direkt aufs Wasser!", wand: "#eefcff", akzent: "#16b5b0", boden: ["#f6fdff", "#bfe9ff"], tuch: "#ffc531", deko: "⚓",
       essen: [["🐟", "Lachs vom Grill", 3, "#ff8a5c"], ["🥔", "Ofen-Kartoffeln", 1, "#ffd166"], ["🍝", "Nudeln mit Soße", 2, "#ff5d5d"], ["🥗", "Gartensalat", 1, "#7be08a"], ["🍰", "Erdbeer-Kuchen", 2, "#ff8fbf"], ["🧃", "Apfelschorle", 1, "#7be0d8"]] },
     restaurant_bonamia: { gruss: "Willkommen im Bonami, Leon! Setz dich, hier ist unsere Karte.", wand: "#fff1e8", akzent: "#16b5b0", boden: ["#fffaf0", "#ffd2bd"], tuch: "#16b5b0", deko: "🍽️",
@@ -175,7 +175,7 @@
   function bestellen() {
     if (zustand !== "karte" || !wahl.length) return;
     const K = KARTEN[akt.id];
-    bestellung = wahl.map(i => ({ e: K.essen[i][0], name: K.essen[i][1], preis: preisVon(K.essen[i][2]), farbe: K.essen[i][3] }));
+    bestellung = wahl.map(i => ({ e: K.essen[i][0], name: K.essen[i][1], preis: preisVon(K.essen[i][2]), farbe: K.essen[i][3], gross: K.essen[i][4] || 1 }));
     karteZu(); sfx("richtig");
     sag(`Sehr gerne! ${bestellung.map(b => b.e).join(" ")} kommt sofort!`, 2600);
     zustand = "holen"; phaseT = 0; tempo = 1;
@@ -183,7 +183,7 @@
   }
   function servieren() {
     zustand = "servieren"; phaseT = 0;
-    sag("Bitte schön, Leon! Guten Appetit! 😊", 2400); sfx("muenze");
+    sag(bestellung.some(b => b.gross > 1) ? "Achtung, Monster-Portion! 🍝🦐 Die hat noch niemand ganz geschafft, Leon!" : "Bitte schön, Leon! Guten Appetit! 😊", 2800); sfx("muenze");
     if (welt) welt.tellerHin(bestellung); else teller2d(bestellung);
   }
   function essenLos() {
@@ -268,12 +268,12 @@
   function kellner2d(art) { const k = el.raum.querySelector(".r-kellner2d"); if (!k) return; k.style.left = art === "holen" ? "88%" : "64%"; if (art === "holen") setTimeout(() => { k.style.left = "64%"; }, 1300); }
   function teller2d(liste) {
     const t = el.raum.querySelector(".r-teller2d"); if (!t) return;
-    t.innerHTML = liste.map(b => `<i>${b.e}</i>`).join(""); teller2dL = [...t.children].map(x => ({ x, k: 1 })); biss2d = 0; biss2dT = 0;
+    t.innerHTML = liste.map(b => b.gross > 1 ? `<i style="font-size:2.2em">${b.e}🦐🦑</i>` : `<i>${b.e}</i>`).join(""); teller2dL = [...t.children].map((x, i) => ({ x, k: 1, b: liste[i] && liste[i].gross > 1 ? 0.07 : 0.34 })); biss2d = 0; biss2dT = 0;
   }
   function essen2d(dt) {
     biss2dT += dt; if (biss2dT < 0.75) return false; biss2dT = 0;
     const offen = teller2dL.filter(t => t.k > 0.05); if (!offen.length) return true;
-    const t = offen[biss2d++ % offen.length]; t.k = Math.max(0, t.k - 0.34); t.x.style.transform = `scale(${0.3 + t.k * 0.7})`; if (t.k <= 0.05) t.x.style.opacity = "0";
+    const t = offen[biss2d++ % offen.length]; t.k = Math.max(0, t.k - (t.b || 0.34)); t.x.style.transform = `scale(${0.3 + t.k * 0.7})`; if (t.k <= 0.05) t.x.style.opacity = "0";
     sfx("tap"); return false;
   }
 
@@ -480,7 +480,10 @@
         const r = new THREE.Mesh(randG, lambert(b.farbe || K.akzent)); r.rotation.x = Math.PI / 2; r.position.y = 0.02; grp.add(r);
         const sm = merk(new THREE.SpriteMaterial({ map: emojiT(b.e), transparent: true, depthWrite: false }));
         const sp = new THREE.Sprite(sm); sp.center.set(0.5, 0.12); sp.scale.set(0.36, 0.36, 1); sp.position.y = 0.02; grp.add(sp);
-        grp.userData = { sp, k: 1, ziel: null, start: null, t: 0 };
+        if (b.gross > 1) {   // Riesen-Portion: größerer Teller, Garnelen und Tintenfisch obendrauf
+          [["🍝", -0.3, 0.42, 0.75], ["🍝", 0.3, 0.42, 0.75], ["🍝", 0, 0.78, 0.7], ["🦐", -0.42, 0.12, 0.38], ["🦑", 0.42, 0.16, 0.38], ["🦐", -0.1, 0.62, 0.34], ["🐚", 0.22, 0.95, 0.3], ["🦞", 0.02, 1.15, 0.42], ["🦐", 0.38, 0.6, 0.32], ["🍋", -0.36, 0.86, 0.26]].forEach(([e, x, y, g]) => { const z = new THREE.Sprite(merk(new THREE.SpriteMaterial({ map: emojiT(e), transparent: true, depthWrite: false }))); z.scale.set(g, g, 1); z.position.set(x, y, 0.01); sp.add(z); });
+        }
+        grp.userData = { sp, k: 1, ziel: null, start: null, t: 0, biss: b.gross > 1 ? 0.07 : 0.34, gr: b.gross || 1 };
         return grp;
       });
     }
@@ -531,7 +534,9 @@
       kellnerLos() { K_.weg = [THEKE]; K_.da = false; K_.traegt = false; K_.warten = 0; tellerBauen(bestellung); },
       kellnerDa: () => K_.da,
       tellerHin() {
-        const pl = PLAETZE[Math.min(3, teller.length) - 1] || PLAETZE[0];
+        let pl = PLAETZE[Math.min(3, teller.length) - 1] || PLAETZE[0];
+        const mi = bestellung.findIndex(b => b.gross > 1);
+        if (mi >= 0) { const rest = [[-0.45, 0.38], [0.45, 0.38]]; let r = 0; pl = teller.map((_, k) => k === mi ? [0, 0.1] : rest[r++ % 2]); }   // Monster-Teller in die Mitte
         teller.forEach((g, k) => { const wp = new THREE.Vector3(); g.getWorldPosition(wp); scene.attach(g); g.userData.start = wp; g.userData.ziel = new THREE.Vector3(pl[k][0], TISCH_H + 0.035, pl[k][1]); g.userData.t = 0; });
         tablett.visible = false; K_.traegt = false;
       },
@@ -543,7 +548,7 @@
         if (essZeit > 0.8 + bissN * 0.7) {
           const offen = teller.filter(g => g.userData.k > 0.02);
           if (!offen.length) return essZeit > 1.2 + bissN * 0.7;
-          const g = offen[bissN % offen.length]; g.userData.k = Math.max(0, g.userData.k - 0.34);
+          const g = offen[bissN % offen.length]; g.userData.k = Math.max(0, g.userData.k - (g.userData.biss || 0.34));
           g.getWorldPosition(tmp); funken(tmp.x, tmp.y + 0.2, tmp.z + 0.12, 2, 0.7); sfx("tap");
           if (bissN % 3 === 1) { try { leon.gesicht && leon.gesicht(bissN % 2 ? "lachen" : "froh"); } catch (e) { } }
           bissN++;
@@ -564,7 +569,7 @@
           drehZu(TX, TZ, dt); K_.warten -= dt;
           if (K_.warten <= 0) {   // Teller aufs Tablett, zurück zum Tisch
             K_.traegt = true; tablett.visible = true;
-            teller.forEach((g, k) => { g.position.set((k - (teller.length - 1) / 2) * 0.17, 0.03, (k % 2) * 0.06 - 0.03); g.scale.setScalar(0.62); tablett.add(g); });
+            teller.forEach((g, k) => { g.position.set((k - (teller.length - 1) / 2) * 0.17, 0.03, (k % 2) * 0.06 - 0.03); g.scale.setScalar(0.62 * Math.min(1.6, g.userData.gr || 1)); tablett.add(g); });
             K_.weg = [new THREE.Vector3(1.9, 0, -0.6), PLATZ];
           }
         } else {
@@ -580,7 +585,7 @@
         // Teller vom Tablett auf den Tisch gleiten lassen
         teller.forEach(g => {
           const u = g.userData;
-          if (u.ziel && u.t < 1) { u.t = Math.min(1, u.t + dt * 2.2); const e = u.t * u.t * (3 - 2 * u.t); g.position.lerpVectors(u.start, u.ziel, e); g.position.y += Math.sin(u.t * Math.PI) * 0.15; g.scale.setScalar(0.62 + 0.38 * e); }
+          if (u.ziel && u.t < 1) { u.t = Math.min(1, u.t + dt * 2.2); const e = u.t * u.t * (3 - 2 * u.t); g.position.lerpVectors(u.start, u.ziel, e); g.position.y += Math.sin(u.t * Math.PI) * 0.15; const gr = u.gr || 1, g0 = 0.62 * Math.min(1.6, gr); g.scale.setScalar(g0 + (gr - g0) * e); }
           const ks = u.k <= 0.02 ? 0 : 0.35 + u.k * 0.65; const s = u.sp.scale.x + (0.36 * ks - u.sp.scale.x) * Math.min(1, dt * 10);
           u.sp.scale.set(s, s, 1); u.sp.visible = s > 0.01;
         });
