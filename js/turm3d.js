@@ -421,7 +421,7 @@
               }
             }
           }
-          // Lisenen an den Flügelspitzen (Burj-typische Rippen)
+          // Lisenen an den Flügelspitzen (typische Rippen wie bei sehr hohen Türmen)
           for (var i = 0; i < 3; i++) {
             var spitze = Math.max(s.L[i], 1.85 * s.w); if (s.L[i] < 1) continue;
             var a = WINKEL[i];

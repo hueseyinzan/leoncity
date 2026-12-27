@@ -681,7 +681,7 @@
     ctx.drawImage(e.c, dx, dy, e.w * s, e.h * s);
     return dy + e.topY * s;
   }
-  function leeren() { sprites.clear(); boden = null; wolken.clear(); gradCache.clear(); farbCache.clear(); }
+  function leeren() { sprites.clear(); boden = null; pboden = null; wolken.clear(); gradCache.clear(); farbCache.clear(); }
 
   function zeichneGebaeude(g, def, x, y, t, fortschritt) {
     const k = fortschritt == null ? 1 : Math.max(0.03, Math.min(1, fortschritt));
@@ -891,6 +891,7 @@
   }
   function zeichneTurm(stufe, x, y, t, fortschritt, art) {
     if (art === "rad") return zeichneRad(stufe, x, y, t, fortschritt);
+    if (art === "palme") return zeichnePalmBrunnen(x, y, t);
     const T = th(), cx = x + 0.5, cy = y + 0.5, [px, py] = iso(cx, cy), GZ = T * 0.05;
     stufe = Math.max(0, Math.min(10, stufe | 0));
     let top;
@@ -1156,6 +1157,152 @@
     for (let k = 0; k < 3; k++) { const x = ((k * 160 + t * 3) % (W + 40)) - 20, y = hz + 4 + k * 3; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 7 - k); ctx.lineTo(x + 4 + k, y); ctx.fill(); ctx.fillRect(x - 3, y, 8 + k, 1.4); }
   }
 
+  // ---------- Palmen-Insel: Form von oben (gemeinsam für 2D und 3D, Feld-Koordinaten x/z) ----------
+  // Runde Krone um das Bau-Raster, ein breiter Stamm (Damm) zum Betrachter hin (+x/+z), 12 gebogene Wedel-Halbinseln
+  // und außen ein halbrunder Ring (Wellenbrecher) mit zwei Durchfahrten. umriss = Krone + Wedel + Stamm als EIN Umriss.
+  let palmeCache = null;
+  function palmeForm(n) {
+    n = n || 10;
+    if (palmeCache && palmeCache.n === n) return palmeCache;
+    const cx = n / 2, cz = n / 2, TT = -PI / 4, RC = 8.7, RB = RC - 0.7, RT = 14.2, HW = 0.78, NW = 12, M = 26;
+    const RR = 16.9, RHW = 0.55, SL = 13.8, SHW = 1.8;   // Stamm zeigt im Bild nach rechts (Querformat)
+    const P = (r, a) => [cx + Math.cos(a) * r, cz + Math.sin(a) * r];
+    const wink = (x, z) => Math.atan2(z - cz, x - cx);
+    // Rand eines Wedels: Mittellinie + Normale (zeigt in Richtung wachsender Winkel)
+    const kanten = sp => sp.map((p, i) => {
+      const a = sp[Math.max(0, i - 1)], b = sp[Math.min(sp.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      return { p, t: [(b[0] - a[0]) / l, (b[1] - a[1]) / l], n: [-(b[1] - a[1]) / l, (b[0] - a[0]) / l] };
+    });
+    const arme = [];
+    // Stamm: gerade, breit, rundes Ende mit kleinem Hafenplatz
+    { const sp = []; for (let i = 0; i <= M; i++) sp.push(P(RB + (SL - RB) * i / M, TT)); arme.push({ stamm: true, a0: TT, sp, hw: SHW, k: kanten(sp) }); }
+    for (let k = 0; k < NW; k++) {
+      const a0 = TT + (38 + k * 284 / (NW - 1)) * PI / 180;
+      const phi = Math.atan2(Math.sin(a0 - TT - PI), Math.cos(a0 - TT - PI));   // 0 = gegenüber vom Stamm
+      const bieg = 0.3 * Math.sin(phi);                                          // Wedel biegen sich zum Stamm hin (wie hängende Palmblätter)
+      const sp = []; for (let i = 0; i <= M; i++) { const s = i / M; sp.push(P(RB + (RT - RB) * s, a0 + bieg * s * s)); }
+      arme.push({ a0, sp, hw: HW, k: kanten(sp), phi });
+    }
+    const i0 = Math.ceil((RC - RB) / (RT - RB) * M);
+    const umriss = [];
+    const bogen = (r, a, b) => { let e = b; while (e < a) e += TAU; const st = Math.max(2, Math.ceil((e - a) * r / 0.28)); for (let q = 1; q < st; q++) umriss.push(P(r, a + (e - a) * q / st)); };
+    const kantenWinkel = [];
+    arme.forEach(w => { const K = w.k; kantenWinkel.push([wink(K[i0].p[0] - K[i0].n[0] * w.hw, K[i0].p[1] - K[i0].n[1] * w.hw), wink(K[i0].p[0] + K[i0].n[0] * w.hw, K[i0].p[1] + K[i0].n[1] * w.hw)]); });
+    arme.forEach((w, j) => {
+      const K = w.k, hw = w.hw, ende = K[K.length - 1];
+      bogen(RC, kantenWinkel[(j + arme.length - 1) % arme.length][1], kantenWinkel[j][0]);
+      for (let i = i0; i < K.length; i++) umriss.push([K[i].p[0] - K[i].n[0] * hw, K[i].p[1] - K[i].n[1] * hw]);
+      const b0 = Math.atan2(-ende.n[1], -ende.n[0]);
+      for (let q = 1; q < 10; q++) { const a = b0 + q / 10 * PI; umriss.push([ende.p[0] + Math.cos(a) * hw, ende.p[1] + Math.sin(a) * hw]); }
+      for (let i = K.length - 1; i >= i0; i--) umriss.push([K[i].p[0] + K[i].n[0] * hw, K[i].p[1] + K[i].n[1] * hw]);
+    });
+    // Wellenbrecher: drei Bogenstücke (Durchfahrten für Boote)
+    const ring = [], leuchttuerme = [];
+    [[-150, -66], [-58, 58], [66, 150]].forEach(([p0, p1]) => {
+      const a0 = TT + PI + p0 * PI / 180, a1 = TT + PI + p1 * PI / 180, st = Math.ceil((a1 - a0) * RR / 0.3), poly = [];
+      for (let q = 0; q <= st; q++) poly.push(P(RR + RHW, a0 + (a1 - a0) * q / st));
+      const kappe = (a, von) => { const m = P(RR, a); for (let q = 1; q < 8; q++) { const b = von + q / 8 * PI; poly.push([m[0] + Math.cos(b) * RHW, m[1] + Math.sin(b) * RHW]); } };
+      kappe(a1, a1);
+      for (let q = st; q >= 0; q--) poly.push(P(RR - RHW, a0 + (a1 - a0) * q / st));
+      kappe(a0, a0 + PI);
+      ring.push(poly);
+      leuchttuerme.push(P(RR, a0 + 0.012), P(RR, a1 - 0.012));
+    });
+    // Deko-Plätze: Villen (Mitte der Wedel, abwechselnd links/rechts), Palmen am Strand, Boote am Steg vor den Spitzen
+    const villen = [], palmen = [], boote = [], wege = [];
+    arme.forEach((w, j) => {
+      const K = w.k;
+      wege.push({ pts: K.slice(i0 - 1).map(e => e.p), b: w.stamm ? 0.62 : 0.12, stamm: !!w.stamm });
+      if (w.stamm) {
+        for (let i = i0 + 1; i < K.length - 1; i += 2) for (const s of [-1, 1]) palmen.push([K[i].p[0] + K[i].n[0] * s * 0.9, K[i].p[1] + K[i].n[1] * s * 0.9, 0.95], [K[i].p[0] + K[i].n[0] * s * 1.55, K[i].p[1] + K[i].n[1] * s * 1.55, 0.85]);
+        for (let i = i0 + 2; i < K.length - 3; i += 4) for (const s of [-1, 1]) villen.push([K[i].p[0] + K[i].n[0] * s * 1.22, K[i].p[1] + K[i].n[1] * s * 1.22, Math.atan2(K[i].n[1] * s, K[i].n[0] * s), (i + j) % 3]);
+        return;
+      }
+      for (let i = i0 + 2; i < K.length - 1; i++) { const s = i % 2 ? 1 : -1; villen.push([K[i].p[0] + K[i].n[0] * s * 0.4, K[i].p[1] + K[i].n[1] * s * 0.4, Math.atan2(K[i].n[1] * s, K[i].n[0] * s), (i + j) % 3]); }
+      for (let i = i0 + 1; i < K.length; i += 3) { const s = i % 2 ? -1 : 1; palmen.push([K[i].p[0] + K[i].n[0] * s * 0.64, K[i].p[1] + K[i].n[1] * s * 0.64, 0.78 + (i % 3) * 0.08]); }
+      const e = K[K.length - 1]; palmen.push([e.p[0] + e.t[0] * 0.3, e.p[1] + e.t[1] * 0.3, 1.0]);
+      for (const s of [-1, 1]) { const q = K[K.length - 5 - (j % 3) * 3]; boote.push([q.p[0] + q.n[0] * s * (w.hw + 0.32), q.p[1] + q.n[1] * s * (w.hw + 0.32), Math.atan2(-q.t[1], q.t[0]), (j + (s > 0 ? 1 : 0)) % 2]); }
+    });
+    // Palmen auf dem Wellenbrecher und als Ring auf der Krone (nur dort, wo neben dem Bau-Raster Platz ist)
+    ring.forEach((poly, ri) => { const [p0, p1] = [[-150, -66], [-58, 58], [66, 150]][ri]; for (let d = p0 + 4; d < p1 - 2; d += 7) palmen.push([...P(RR, TT + PI + d * PI / 180), 0.85]); });
+    for (let q = 0; q < 64; q++) { const a = q / 64 * TAU, p = P(RC - 0.55, a); if (p[0] > -1.5 && p[0] < n + 1.5 && p[1] > -1.5 && p[1] < n + 1.5) continue; if (Math.abs(Math.atan2(Math.sin(a - TT), Math.cos(a - TT))) < 0.2) continue; palmen.push([p[0], p[1], 0.9 + (q % 3) * 0.08]); }
+    palmeCache = { n, mitte: [cx, cz], stammWinkel: TT, krone: RC, ringR: RR, bahnR: (RT + HW + RR - RHW) / 2 + 0.05, aussen: RR + RHW, umriss, ring, arme, wege, villen, palmen, boote, leuchttuerme };
+    return palmeCache;
+  }
+  // 2D: Palmen-Insel unter das Bau-Raster malen (eigene, gröbere Offscreen-Canvas; nur bei Zoom-/Tönungswechsel neu)
+  let pboden = null;
+  function palmeBodenMalen(n) {
+    const F0 = palmeForm(n), T = th();
+    const poly = (pts, dz) => { ctx.beginPath(); pts.forEach((q, i) => { const p = iso(q[0], q[1]); i ? ctx.lineTo(p[0], p[1] + (dz || 0)) : ctx.moveTo(p[0], p[1] + (dz || 0)); }); ctx.closePath(); };
+    // Flachwasser (türkis) rund um alle Teile
+    ctx.lineJoin = "round"; ctx.lineCap = "round";
+    [[1.9, "9ff0e8", 0.38], [1.0, "c6fbf1", 0.55]].forEach(([b, c, a]) => {
+      ctx.strokeStyle = shade(c, 1, a); ctx.fillStyle = shade(c, 1, a); ctx.lineWidth = b * tw();
+      poly(F0.umriss); ctx.fill(); ctx.stroke(); F0.ring.forEach(r => { poly(r); ctx.fill(); ctx.stroke(); });
+    });
+    // Sand: Kante (etwas tiefer), Fläche, heller Rand
+    poly(F0.umriss, T * 0.22); ctx.fillStyle = shade("f2cf72", 0.95); ctx.fill();
+    F0.ring.forEach(r => { poly(r, T * 0.22); ctx.fill(); });
+    poly(F0.umriss); ctx.fillStyle = shade("f8de96"); ctx.fill();
+    F0.ring.forEach(r => { poly(r); ctx.fillStyle = shade("fbe4a4"); ctx.fill(); });
+    ctx.strokeStyle = shade("fff1c6", 1, 0.9); ctx.lineWidth = Math.max(1, tw() / 22); poly(F0.umriss); ctx.stroke();
+    // Wege auf den Wedeln, Straße auf dem Stamm (mit goldener Mittellinie)
+    F0.wege.forEach(w => {
+      ctx.strokeStyle = shade(w.stamm ? "8e97b6" : "fffaf0"); ctx.lineWidth = Math.max(1, w.b * 2 * tw() * 0.7);
+      ctx.beginPath(); w.pts.forEach((q, i) => { const p = iso(q[0], q[1]); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); }); ctx.stroke();
+      if (w.stamm) { ctx.strokeStyle = shade("ffd166"); ctx.lineWidth = Math.max(1, tw() / 30); ctx.setLineDash([tw() / 5, tw() / 6]); ctx.stroke(); ctx.setLineDash([]); }
+    });
+    // Villen (kleine weiße Häuschen mit bunten Dächern und Pool) und Palmen, nach Tiefe sortiert
+    const dinge = [];
+    F0.villen.forEach(([x, z, , v]) => dinge.push([x + z, () => {
+      const s = 0.15; quader(x, z, s, s, T * 0.32, "ffffff", { links: shade("e9eefb"), rechts: shade("f6f8ff") });
+      const [px, py] = iso(x, z); ell(px, py - T * 0.34, tw() * 0.11, th() * 0.11, shade(["4fe0d8", "ffc531", "ff9ec4"][v]));
+    }]));
+    F0.palmen.forEach(([x, z, s]) => dinge.push([x + z + 0.01, () => palme(x, z, 0.62 * s, 0)]));
+    F0.leuchttuerme.forEach(([x, z]) => dinge.push([x + z, () => {
+      const [px, py] = iso(x, z); ctx.fillStyle = shade("ffffff"); ctx.fillRect(px - T * 0.09, py - T * 1.1, T * 0.18, T * 1.1);
+      ctx.fillStyle = shade("ff7fb0"); ctx.fillRect(px - T * 0.09, py - T * 0.75, T * 0.18, T * 0.16); ctx.fillRect(px - T * 0.09, py - T * 0.38, T * 0.18, T * 0.16);
+      ell(px, py - T * 1.18, T * 0.13, T * 0.11, shade("ffd166"));
+    }]));
+    dinge.sort((a, b) => a[0] - b[0]).forEach(d => d[1]());
+  }
+  function zeichnePalmeBoden(n) {
+    const m = 14.2, wCss = (n + 2 * m) * tw(), hCss = (n + 2 * m) * th() + th();
+    const key = tintKey + "|" + n + "|" + DPR;
+    if (!pboden || ((pboden.key !== key || pboden.zoom !== cam.zoom) && zoomStabil)) {
+      const sc = Math.min(DPR, 2048 / wCss, 1400 / hCss), c = (pboden && pboden.c) || document.createElement("canvas");
+      c.width = Math.ceil(wCss * sc); c.height = Math.ceil(hCss * sc);
+      const g = c.getContext("2d"); g.setTransform(sc, 0, 0, sc, 0, 0);
+      const ox = wCss / 2, oy = m * th(), altC = ctx, altO = ovr;
+      ctx = g; ovr = [ox, oy];
+      try { palmeBodenMalen(n); } finally { ctx = altC; ovr = altO; }
+      pboden = { c, key, zoom: cam.zoom, ox, oy, w: wCss, h: hCss };
+    }
+    const s = cam.zoom / pboden.zoom, [x0, y0] = iso(0, 0);
+    ctx.drawImage(pboden.c, x0 - pboden.ox * s, y0 - pboden.oy * s, pboden.w * s, pboden.h * s);
+  }
+  // 2D: Mitte der Palmen-Insel – goldene Palme über einem türkisen Brunnen
+  function zeichnePalmBrunnen(x, y, t) {
+    const T = th(), [px, py] = iso(x + 0.5, y + 0.5);
+    minY = py - T;
+    ell(px, py, tw() * 0.44, th() * 0.44, shade("ffffff"));
+    ell(px, py, tw() * 0.37, th() * 0.37, shade("4fe0d8"));
+    ell(px, py - T * 0.06, tw() * 0.12, th() * 0.12, shade("ffe58a"));
+    const h = T * 2.6, tx = px + T * 0.12, ty = py - h;
+    ctx.lineCap = "round"; ctx.strokeStyle = shade("ffc531"); ctx.lineWidth = Math.max(2, T * 0.18);
+    ctx.beginPath(); ctx.moveTo(px, py - T * 0.1); ctx.quadraticCurveTo(px + T * 0.25, py - h * 0.5, tx, ty); ctx.stroke(); topNote(ty);
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * TAU + Math.sin(t * 1.2 + i) * 0.05, L = T * (1.0 + (i % 2) * 0.25), ex = tx + Math.cos(a) * L, ey = ty + Math.sin(a) * L * 0.5 + L * 0.35;
+      ctx.strokeStyle = shade(i % 2 ? "ffe58a" : "ffc531"); ctx.lineWidth = Math.max(1.5, T * 0.16);
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.quadraticCurveTo(tx + Math.cos(a) * L * 0.6, ty + Math.sin(a) * L * 0.3 - L * 0.25, ex, ey); ctx.stroke(); topNote(ty - L * 0.3);
+    }
+    glitzer(px, ty, T * 0.8, t, 3, 4);
+    // Wasserstrahlen
+    ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = Math.max(1, T * 0.06);
+    for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + t * 0.4, ex = px + Math.cos(a) * tw() * 0.28, ey = py + Math.sin(a) * th() * 0.28; ctx.beginPath(); ctx.moveTo(px, py - T * 0.15); ctx.quadraticCurveTo((px + ex) / 2, py - T * (0.9 + 0.1 * Math.sin(t * 3 + i)), ex, ey); ctx.stroke(); }
+    return minY;
+  }
+
   // ---------- Boden-Cache ----------
   let boden = null;
   function rundPfad(a, b, r, dz = 0) {
@@ -1174,13 +1321,17 @@
   function bodenMalen(S, n, maske) {
     const T = th(), sp = (i, j) => i >= 0 && j >= 0 && i < n && j < n && maske[i * n + j] === "s";
     const kreuz = (i, j) => sp(i, j) && (sp(i - 1, j) || sp(i + 1, j)) && (sp(i, j - 1) || sp(i, j + 1));
-    rundPfad(-2.2, n + 2.2, 1.9); ctx.fillStyle = shade("9ff0e8", 1, 0.32); ctx.fill();
-    rundPfad(-1.45, n + 1.45, 1.3); ctx.fillStyle = shade("c6fbf1", 1, 0.45); ctx.fill();
+    const palmeHier = S.ort === "palme";
+    if (!palmeHier) {
+      rundPfad(-2.2, n + 2.2, 1.9); ctx.fillStyle = shade("9ff0e8", 1, 0.32); ctx.fill();
+      rundPfad(-1.45, n + 1.45, 1.3); ctx.fillStyle = shade("c6fbf1", 1, 0.45); ctx.fill();
+    }
     rundPfad(-0.8, n + 0.8, 0.75, T * 0.28); ctx.fillStyle = shade("f2cf72", 0.95); ctx.fill();
     rundPfad(-0.8, n + 0.8, 0.75); ctx.fillStyle = shade("f8de96"); ctx.fill();
     rundPfad(-0.62, n + 0.62, 0.6); ctx.fillStyle = shade("fff1c6"); ctx.fill();
-    // Steg (Marina)
+    // Steg (Marina) – nicht auf der Palmen-Insel (dort liegen die Wedel)
     const sy = STEG_Y;
+    if (!palmeHier) {
     quad(rechteck(n + 0.55, sy - 0.17, n + 2.25, sy + 0.17).map(p => [p[0], p[1] + T * 0.08]), shade("c7d8e6", 0.9));
     quad(rechteck(n + 2.0, sy - 0.85, n + 2.3, sy + 0.85).map(p => [p[0], p[1] + T * 0.08]), shade("c7d8e6", 0.9));
     quad(rechteck(n + 0.55, sy - 0.17, n + 2.25, sy + 0.17), shade("f4f8fb")); quad(rechteck(n + 2.0, sy - 0.85, n + 2.3, sy + 0.85), shade("f4f8fb"));
@@ -1190,6 +1341,7 @@
     ctx.stroke();
     [[n + 1.0, sy + 0.17], [n + 1.6, sy + 0.17], [n + 2.3, sy + 0.85], [n + 2.3, sy - 0.85], [n + 2.3, sy]].forEach(([u, v]) => { const [a, b] = iso(u, v); ctx.fillStyle = shade("9fd0dc", 0.9); ctx.fillRect(a - T * 0.03, b - T * 0.04, T * 0.06, T * 0.2); });
     { const [a, b] = iso(n + 2.15, sy + 0.5); ctx.strokeStyle = shade("ff5d8f"); ctx.lineWidth = Math.max(1, T * 0.06); ctx.beginPath(); ctx.ellipse(a, b - T * 0.05, T * 0.1, T * 0.05, 0, 0, TAU); ctx.stroke(); }
+    }
     // Handtücher
     strandDinge(n).schirme.forEach(([x, y, c], i) => { const dx = x > n ? 0 : 0.28, dy = x > n ? 0.28 : 0; quad(rechteck(x + dx - 0.08, y + dy - 0.06, x + dx + 0.1, y + dy + 0.06).map(p => p), shade(i % 2 ? "ffffff" : c, 1.05)); quad(rechteck(x + dx - 0.08, y + dy - 0.015, x + dx + 0.1, y + dy + 0.015), shade(i % 2 ? c : "ffffff")); });
     // Felder
@@ -1257,7 +1409,7 @@
   function zeichneBoden(S, n) {
     let maske = "";
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) maske += S.strasse(i, j) ? "s" : (S.gesperrt && S.gesperrt(i, j)) ? "g" : ".";
-    const key = tintKey + "|" + maske + "|" + n + "|" + (S.rand ? S.rand() : 0) + "|" + DPR;
+    const key = tintKey + "|" + maske + "|" + n + "|" + (S.rand ? S.rand() : 0) + "|" + DPR + "|" + (S.ort || "");
     if (!boden || ((boden.key !== key || boden.zoom !== cam.zoom) && zoomStabil)) {
       const T = th(), m = 2.6, wCss = (n + 2 * m) * tw(), hCss = (n + 2 * m) * T + T, sc = Math.min(DPR, 3200 / wCss);
       const c = (boden && boden.c) || document.createElement("canvas");
@@ -1310,8 +1462,10 @@
 
     const hz = Math.max(60, iso(0, 0)[1] - th() * 3.5);
     himmel(t, hz); meer(t, hz);
+    const palmeHier = S.ort === "palme";
+    if (palmeHier) zeichnePalmeBoden(n);   // Palmen-Insel: Krone, Wedel, Stamm und Wellenbrecher unter dem Bau-Raster
     zeichneBoden(S, n);
-    schaum(n, t);
+    if (!palmeHier) schaum(n, t);
     const lampen = boden.lampen || [];
     if (nacht > 0.35) { ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = nacht * 0.5; lampen.forEach(([x, y]) => { const [px, py] = iso(x, y); ctx.save(); ctx.translate(px, py); ctx.scale(tw() * 0.45, th() * 0.45); ctx.fillStyle = radial("boden", [[0, "rgba(255,214,107,.6)"], [1, "rgba(255,214,107,0)"]]); ctx.fillRect(-1, -1, 2, 2); ctx.restore(); }); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; }
     if (extras.hinweisFeld) { const [i, j] = extras.hinweisFeld; ctx.globalAlpha = 0.45 + 0.35 * Math.sin(t * 5); quad(rechteck(i, j, i + 1, j + 1), "#7be08a"); ctx.globalAlpha = 1; }
@@ -1333,11 +1487,17 @@
     const st = strandDinge(n);
     st.schirme.forEach(([x, y, c]) => add(x + y, () => { const [px, py] = iso(x, y); schirmXY(px, py, c); }));
     st.palmen.forEach(([x, y]) => add(x + y, () => palme(x, y, 0.8, t)));
+    if (!palmeHier) {
     add(n + 1.55 + STEG_Y - 0.5, () => jacht(n + 1.4, STEG_Y - 0.48, "x", 1, t, 1, 1));
     add(n + 1.45 + STEG_Y + 0.48, () => jacht(n + 1.3, STEG_Y + 0.5, "x", 1, t, 2, 0.85, true));
     add(n + 2.7 + STEG_Y, () => jacht(n + 2.75, STEG_Y + 0.3, "y", 1, t, 5, 0.7, true));
     for (let k = 0; k < 3; k++) { const u = ((t * 0.035 + k * 0.41) % 1), x = -3 + u * (n + 7), y = n + 2.0 + k * 1.15; add(x + y, () => jacht(x, y, "x", 1, t, k + 3, k === 1 ? 1.1 : 0.85, k === 2)); }
     { const u = ((t * 0.03 + 0.2) % 1), y = -2 + u * (n + 4), x = n + 3.4; if (Math.abs(y - STEG_Y) > 1.3) add(x + y, () => jacht(x, y, "y", 1, t, 9, 0.9)); }
+    } else {
+      // Palmen-Insel: zwei Boote kreisen zwischen Wedel-Spitzen und Wellenbrecher
+      const F0 = palmeForm(n);
+      for (let k = 0; k < 2; k++) { const a = F0.stammWinkel + PI + (k ? -1 : 1) * (0.9 + 0.7 * Math.sin(t * 0.05 + k * 2)), x = F0.mitte[0] + Math.cos(a) * F0.bahnR, y = F0.mitte[1] + Math.sin(a) * F0.bahnR; add(x + y, () => jacht(x, y, Math.abs(Math.cos(a)) > Math.abs(Math.sin(a)) ? "y" : "x", 1, t, k + 3, 0.9, k === 1)); }
+    }
     objs.sort((a, b) => a.d - b.d);
     for (let i = 0; i < objs.length; i++) objs[i].f();
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; ctx.lineCap = "butt"; ctx.setLineDash([]);
@@ -1346,7 +1506,7 @@
 
   window.LC_RENDER = Object.assign(window.LC_RENDER || {}, {
     init, groesse, szene, iso, feldAn, zentriere, cam, zeichneGebaeude, zeichneTurm, kran, th, tw,
-    palme, krone, glitzer, cacheLeeren: leeren
+    palme, krone, glitzer, cacheLeeren: leeren, palmeForm
   });
   Object.defineProperty(window.LC_RENDER, "ctx", { get() { return ctx; }, configurable: true });
   Object.defineProperty(window.LC_RENDER, "W", { get() { return W; }, configurable: true });

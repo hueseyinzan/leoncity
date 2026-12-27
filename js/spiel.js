@@ -4,7 +4,9 @@
   const A = { sfx: n => { try { window.LC_AUDIO && window.LC_AUDIO.sfx(n); } catch (e) {} }, call: (f, ...a) => { try { window.LC_AUDIO && window.LC_AUDIO[f] && window.LC_AUDIO[f](...a); } catch (e) {} } };
   const $ = s => document.querySelector(s);
   // Minispiele (js/minispiele.js): solange eins offen ist, steht die Stadt still und Leon kann nicht laufen
-  const MS = () => window.LC_MINISPIELE || null, msAn = () => !!(MS() && MS().aktiv()), msHat = id => !!(MS() && MS().hat(id));
+  const MS = () => window.LC_MINISPIELE || null, msAn = () => !!(MS() && MS().aktiv()) || rsAn(), msHat = id => !!(MS() && MS().hat(id));
+  // Restaurant-Besuch (js/restaurant.js): zählt wie ein Minispiel (Stadt steht still)
+  const RS = () => window.LC_RESTAURANT || null, rsAn = () => !!(RS() && RS().aktiv()), rsHat = id => !!(RS() && RS().hat(id));
   const fmt = n => Math.floor(n).toLocaleString("de-DE");
   const defs = Object.fromEntries(D.gebaeude.map(g => [g.id, g]));
   const GEHEIM_HASH = "9806d112c6628c2c96c488430b804eb54ff0439b3530ab24bb26b144c7d5446d";
@@ -171,22 +173,28 @@
   // ---------- Kapitel 2: zwei Inseln ----------
   // S.felder = LeonCity (wie immer), S.gold = { felder, rad: { stufe }, ... } = Goldstrand-Insel, S.ort = "stadt" | "gold".
   // F() = Felder der Insel, auf der Leon gerade ist. Münzen verdienen beide Inseln immer.
+  // Palmen-Insel (dritte Insel, ab Spieler-Stufe 8): S.palme = { felder, angekuendigt, begruesst }, S.ort = "palme".
   const amGold = () => !!(S && S.gold && S.ort === "gold");
-  const F = () => amGold() ? S.gold.felder : S.felder;
-  const ZIEL = () => amGold() ? S.gold.rad : S.turm;                 // Mega-Turm oder Sonnen-Riesenrad
+  const amPalme = () => !!(S && S.palme && S.ort === "palme");
+  const PALME_AB = 8;
+  const PALME_MITTE = { stufe: 0 };                                   // Mitte der Palmen-Insel: goldene Palme (nichts zu bauen)
+  const F = () => amGold() ? S.gold.felder : amPalme() ? S.palme.felder : S.felder;
+  const ZIEL = () => amGold() ? S.gold.rad : amPalme() ? PALME_MITTE : S.turm;   // Mega-Turm, Sonnen-Riesenrad oder Palmen-Brunnen
   const ZIEL_D = () => amGold() ? D.riesenrad : D.turm;
   const radStufe = () => (S && S.gold && S.gold.rad.stufe) || 0;
   const turmFertig = () => !!S && S.turm.stufe >= D.turm.stufen.length;
-  const alleFelder = () => S.gold ? [S.felder, S.gold.felder] : [S.felder];
+  const alleFelder = () => { const l = [S.felder]; if (S.gold) l.push(S.gold.felder); if (S.palme) l.push(S.palme.felder); return l; };
   const aufGold = g => g.insel === "gold";
+  const aufPalme = g => g.insel === "palme";
+  const randPalme = () => S.stufe < 10 ? 1 : 0;                       // Palmen-Insel: ab Stufe 10 wird der Rand zu Bauland
   // ---------- Welt ----------
-  const rand = () => S ? (amGold() ? (radStufe() < 2 ? 2 : radStufe() < 4 ? 1 : 0) : (S.stufe < 3 ? 2 : S.stufe < 5 ? 1 : 0)) : 2;
+  const rand = () => S ? (amGold() ? (radStufe() < 2 ? 2 : radStufe() < 4 ? 1 : 0) : amPalme() ? randPalme() : (S.stufe < 3 ? 2 : S.stufe < 5 ? 1 : 0)) : 2;
   const welt = {
     insel: N,
     strasse: (i, j) => i >= 0 && j >= 0 && i < N && j < N && (i === 4 || j === 4) && !(i === TURM[0] && j === TURM[1]),
     gesperrt: (i, j) => { const r = rand(); return i < r || j < r || i >= N - r || j >= N - r; },
     rand,
-    get ort() { return amGold() ? "gold" : "stadt"; },
+    get ort() { return amGold() ? "gold" : amPalme() ? "palme" : "stadt"; },
     palmen: [[0, 0], [9, 0], [0, 9], [9, 9], [2, 0], [0, 6], [9, 3], [7, 9]],
     gebaeude: () => {
       const list = Object.entries(F()).map(([k, g]) => {
@@ -194,7 +202,7 @@
         return { x, y, g, pop: popAt[k], zeichne: () => (lastTops[k] = R.zeichneGebaeude(g, def, x, y, t, fortschritt(g) ?? 1)) };
       });
       const tk = TURM[0] + "," + TURM[1];
-      const z = ZIEL(), art = amGold() ? "rad" : undefined;
+      const z = ZIEL(), art = amGold() ? "rad" : amPalme() ? "palme" : undefined;
       list.push({ x: TURM[0], y: TURM[1], turm: true, pop: popAt[tk], zeichne: () => (lastTops[tk] = R.zeichneTurm(z.stufe, TURM[0], TURM[1], t, z.bauEnde ? fortschritt(z) : null, art)) });
       return list;
     }
@@ -210,9 +218,11 @@
   const einkommen = () => S ? alleFelder().reduce((s, fe) => s + Object.values(fe).reduce((a, g) => a + (defs[g.id] ? ertragProMin(g) : 0), 0), 0) : 0;
   const rund = n => n >= 1000 ? Math.round(n / 100) * 100 : n >= 100 ? Math.round(n / 10) * 10 : Math.round(n / 5) * 5;
   // Freie Bauplätze einer Insel (unabhängig davon, wo Leon gerade ist)
-  const randFuer = gold => gold ? (radStufe() < 2 ? 2 : radStufe() < 4 ? 1 : 0) : (S.stufe < 3 ? 2 : S.stufe < 5 ? 1 : 0);
+  // gold: true/"gold" = Goldstrand, "palme" = Palmen-Insel, sonst LeonCity
+  const randFuer = gold => gold === "palme" ? randPalme() : gold ? (radStufe() < 2 ? 2 : radStufe() < 4 ? 1 : 0) : (S.stufe < 3 ? 2 : S.stufe < 5 ? 1 : 0);
   const freiePlaetze = gold => {
-    const fe = gold ? S.gold.felder : S.felder, r = randFuer(gold); let n = 0;
+    if (gold === "palme" && !S.palme) return 0;
+    const fe = gold === "palme" ? S.palme.felder : gold ? S.gold.felder : S.felder, r = randFuer(gold); let n = 0;
     for (let i = r; i < N - r; i++) for (let j = r; j < N - r; j++) if (i !== 4 && j !== 4 && !(i === TURM[0] && j === TURM[1]) && !fe[i + "," + j] && !welt.palmen.some(([a, b]) => a === i && b === j)) n++;
     return n;
   };
@@ -226,7 +236,7 @@
   // Leon läuft gegen eine Brücke: kurz erklären, warum es dort nicht weitergeht (höchstens alle 45 Sekunden)
   let brueckeZuletzt = 0;
   window.addEventListener("lc-bruecke", () => {
-    if (!S || Date.now() - brueckeZuletzt < 45000) return;
+    if (!S || amPalme() || Date.now() - brueckeZuletzt < 45000) return;
     brueckeZuletzt = Date.now();
     sprich("yagmur", "Die Brücke ist nur für Autos – deine Insel wartet auf dich! 🏝️", 5000);
   });
@@ -327,7 +337,8 @@
     auftraegeAuffuellen();
     if (R.frei) { R.frei.an(true); if (S.leonPos) R.frei.setzePos(S.leonPos[0], S.leonPos[1]); }
     const lauf3d = !!(R.frei && R.ist3d);
-    if (turmFertig() && !S.gold.angekuendigt) setTimeout(kapitel2Feier, 1200);
+    if (turmFertig() && !S.gold.angekuendigt) { setTimeout(kapitel2Feier, 1200); if (S.palme && !S.palme.angekuendigt) setTimeout(palmeFeier, 4000); }
+    else if (S.palme && !S.palme.angekuendigt) setTimeout(palmeFeier, 1200);
     else if (S.tut === 0) setTimeout(() => sprich("yagmur", lauf3d && !S.lauf ? "Willkommen, Bürgermeister Leon! Zieh links unten mit dem Daumen – dann läuft Leon los!" : lauf3d ? "Willkommen, Bürgermeister Leon! Lauf zum leuchtenden Feld und bau dort dein erstes Haus!" : "Willkommen, Bürgermeister Leon! Das ist dein Bauland. Tippe auf das grüne Feld und bau dein erstes Haus!", 8000), 900);
     else if (feiertagOffen()) setTimeout(feiertagBlatt, 900);
     else if (S.tag !== heute()) setTimeout(tagesbonus, 900);
@@ -349,7 +360,11 @@
       S.gold.rad = S.gold.rad && typeof S.gold.rad.stufe === "number" ? S.gold.rad : { stufe: 0 };
     } else S.gold = null;
     if (!S.gold && turmFertig()) S.gold = { felder: {}, rad: { stufe: 0 }, angekuendigt: false };
-    if (S.ort !== "gold" || !S.gold) S.ort = "stadt";
+    // Palmen-Insel: nur anlegen, nie alte Felder umdeuten
+    if (S.palme && typeof S.palme === "object") { if (!S.palme.felder || typeof S.palme.felder !== "object") S.palme.felder = {}; }
+    else S.palme = null;
+    if (!S.palme && S.stufe >= PALME_AB) S.palme = { felder: {}, angekuendigt: false };
+    if (!((S.ort === "gold" && S.gold) || (S.ort === "palme" && S.palme))) S.ort = "stadt";
     if (typeof S.serie !== "number" || !(S.serie >= 0)) S.serie = 0;
     if (!Array.isArray(S.feiertage)) S.feiertage = [];
     muschelStand();
@@ -393,18 +408,23 @@
     while (D.stufenXP[S.stufe] !== undefined && S.xp >= D.stufenXP[S.stufe]) {
       const randVorher = rand();
       S.stufe++;
-      const neu = D.gebaeude.filter(g => g.ab === S.stufe && !aufGold(g)).map(g => g.icon + " " + g.name);
+      const neu = D.gebaeude.filter(g => g.ab === S.stufe && !aufGold(g) && !g.geheim).map(g => g.icon + " " + g.name + (aufPalme(g) ? " (Palmen-Insel)" : ""));
       // Geschenk vom Bauleiter zu jeder neuen Stufe (gleich gutgeschrieben, damit nichts verloren geht)
       const geschenk = { steine: Math.min(20, 2 * S.stufe), muenzen: Math.max(50, rund(einkommen() * 10)) };
       S.bausteine = (S.bausteine || 0) + geschenk.steine; S.muenzen += geschenk.muenzen;
       konfetti(); A.sfx("levelup");
+      stufeWartet++;
       setTimeout(() => stufenFenster(S.stufe, neu, rand() < randVorher, geschenk), 600);
+      // Palmen-Insel frei: anlegen und nach dem Stufen-Fenster groß ankündigen
+      if (S.stufe >= PALME_AB && !S.palme) { S.palme = { felder: {}, angekuendigt: false }; setTimeout(palmeFeier, 2500); }
     }
     hud(); dirty = true;
   }
+  let stufeWartet = 0;   // Stufen-Fenster, die noch kommen (die Palmen-Insel-Feier wartet darauf)
   function stufenFenster(st, neu, land, geschenk) {
     // Während einer Rechenaufgabe warten: sonst schließt das Bauen danach das Stufen-Fenster gleich wieder
     if (!$("#mathe").hidden) { setTimeout(() => stufenFenster(st, neu, land, geschenk), 700); return; }
+    stufeWartet = Math.max(0, stufeWartet - 1);
     blatt(`<div class="feier"><div class="feier-stern">⭐</div><h2>Stufe ${st}!</h2>
       ${neu.length ? `<p>Neu freigeschaltet:</p><div class="neu-liste">${neu.map(n => `<span>${n}</span>`).join("")}</div>` : ""}
       ${land ? `<p class="ok">🏝️ Neues Bauland! Deine Insel ist größer geworden.</p>` : ""}
@@ -457,11 +477,13 @@
   function bauMenue(i, j) {
     auswahl = [i, j];
     // Goldstrand-Insel: nur die neuen Gebäude (+ Palmenpark). LeonCity: alles wie bisher.
+    // Palmen-Insel: nur ihre Gebäude (+ Palmenpark).
     const liste = amGold() ? D.gebaeude.filter(g => aufGold(g) || g.id === "palmenpark")
-      : D.gebaeude.filter(g => !aufGold(g)).filter(g => !g.geheim || S.geheim.includes(g.id)).filter(g => !(g.geheim && alleFelder().some(fe => Object.values(fe).some(f => f.id === g.id))));
-    blatt(`<h2>${amGold() ? "Was baust du auf der Goldstrand-Insel?" : "Was möchtest du bauen?"}</h2><div class="karten">${liste.map(g => {
+      : amPalme() ? D.gebaeude.filter(g => aufPalme(g) || g.id === "palmenpark")
+      : D.gebaeude.filter(g => !aufGold(g) && !aufPalme(g)).filter(g => !g.geheim || S.geheim.includes(g.id)).filter(g => !(g.geheim && alleFelder().some(fe => Object.values(fe).some(f => f.id === g.id))));
+    blatt(`<h2>${amGold() ? "Was baust du auf der Goldstrand-Insel?" : amPalme() ? "Was baust du auf der Palmen-Insel?" : "Was möchtest du bauen?"}</h2><div class="karten">${liste.map(g => {
       const gesp = aufGold(g) ? (g.abRad || 0) > radStufe() : !g.geheim && S.stufe < g.ab, teuer = S.muenzen < kostenFuer(g.id);
-      return `<button class="karte${gesp ? " zu" : teuer ? " teuer" : ""}${g.geheim ? " geheim" : ""}${aufGold(g) ? " goldk" : ""}" data-bau="${g.id}" ${gesp ? "disabled" : ""}>
+      return `<button class="karte${gesp ? " zu" : teuer ? " teuer" : ""}${g.geheim ? " geheim" : ""}${aufGold(g) || aufPalme(g) ? " goldk" : ""}" data-bau="${g.id}" ${gesp ? "disabled" : ""}>
         <span class="k-icon">${gesp ? "🔒" : g.icon}</span><b>${g.name}</b>
         <span class="k-info">${gesp ? (aufGold(g) ? "ab Riesenrad-Stufe " + g.abRad : "ab Stufe " + g.ab) : g.kosten ? `<i class="mz"></i> ${fmt(kostenFuer(g.id))} · +${g.ertrag}/Min.` : "Geschenk! 🎁"}</span></button>`;
     }).join("")}</div>`);
@@ -492,9 +514,11 @@
     blatt(`<div class="info-kopf"><span class="k-icon gross">${def.icon}</span><div><h2>${def.name}</h2><p class="leise"><span class="sterne">${sterne}</span> · +${fmt(ertragProMin(g))} Münzen pro Minute</p></div></div>
       <p>${def.text}</p>
       ${msHat(g.id) ? MS().knopfHtml(g.id) : ""}
+      ${rsHat(g.id) ? RS().knopfHtml(g.id) : ""}
       ${max ? `<p class="ok">Voll ausgebaut! ⭐</p>` : `<button class="knopf" id="ausbau" ${S.muenzen < kosten ? "disabled" : ""}>Ausbauen auf ${(g.lvl || 1) + 1} Sterne · <i class="mz"></i> ${fmt(kosten)}</button>`}
       ${S.muenzen < kosten && !max ? `<p class="leise">Dir fehlen noch ${fmt(kosten - S.muenzen)} Münzen.</p>` : ""}`);
     if (msHat(g.id)) MS().binde(g.id);
+    if (rsHat(g.id)) RS().binde(g.id);
     const b = $("#ausbau");
     if (b) b.onclick = () => {
       const los = bonus => { S.muenzen -= kosten; if (bonus) plusMuenzen(bonus, R.W / 2, R.H * 0.5); g.lvl = (g.lvl || 1) + 1; g.bauEnde = Date.now() + def.bauzeit * 800 * g.lvl; g.bauDauer = def.bauzeit * 0.8 * g.lvl; plusXP(Math.round(kosten / 5)); ereignis("ausbauen", 1); hud(); dirty = true; zu(); A.sfx("bauen_start"); };
@@ -520,6 +544,7 @@
   }
   function turmBlatt() {
     if (amGold()) return radBlatt();
+    if (amPalme()) return palmeBlatt();
     const st = S.turm.stufe, next = D.turm.stufen[st];
     const steine = (next && next.bausteine) || 0, fehlenSteine = Math.max(0, steine - (S.bausteine || 0)); // Bausteine ab Etage 3
     if (S.turm.bauEnde) { sprich("bauleiter", "Am Mega-Turm wird gerade gebaut. Gleich ist die neue Etage fertig!"); return; }
@@ -527,8 +552,10 @@
       <div class="turm-leiter">${D.turm.stufen.map((s, i) => `<span class="${i < st ? "fertig" : i === st ? "jetzt" : ""}"></span>`).join("")}</div>
       ${next ? `<p>Nächste Etage: <b>${next.titel}</b></p><button class="knopf gold" id="turm-bau" ${S.muenzen < next.kosten || fehlenSteine ? "disabled" : ""}>Etage ${st + 1} bauen · <i class="mz"></i> ${fmt(next.kosten)}${steine ? ` + 🧱 ${steine}` : ""}</button>
       ${S.muenzen < next.kosten ? `<p class="leise">Dir fehlen noch ${fmt(next.kosten - S.muenzen)} Münzen.</p>` : ""}
-      ${fehlenSteine ? `<p class="leise">Dir fehlen noch ${fehlenSteine} 🧱 ${fehlenSteine === 1 ? "Baustein" : "Bausteine"}. Die bekommst du, wenn du Sandmonster entzauberst oder Aufträge erfüllst – oder du kaufst sie beim Bauleiter.</p>${steineKaufHtml(next, fehlenSteine)}` : steine ? `<p class="leise">Ab Etage 3 braucht der Turm auch 🧱 Bausteine. Du hast ${fmt(S.bausteine || 0)}.</p>` : ""}` : `<p class="ok">Dein Turm ist höher als jeder Turm der Welt! 🏆</p>${S.gold ? `<button class="knopf gold" id="zur-gold">⛵ Zur Goldstrand-Insel</button>` : ""}`}`);
+      ${fehlenSteine ? `<p class="leise">Dir fehlen noch ${fehlenSteine} 🧱 ${fehlenSteine === 1 ? "Baustein" : "Bausteine"}. Die bekommst du, wenn du Sandmonster entzauberst oder Aufträge erfüllst – oder du kaufst sie beim Bauleiter.</p>${steineKaufHtml(next, fehlenSteine)}` : steine ? `<p class="leise">Ab Etage 3 braucht der Turm auch 🧱 Bausteine. Du hast ${fmt(S.bausteine || 0)}.</p>` : ""}` : `<p class="ok">Dein Turm ist höher als jeder Turm der Welt! 🏆</p>${S.gold ? `<button class="knopf gold" id="zur-gold">⛵ Zur Goldstrand-Insel</button>` : ""}`}
+      ${S.palme ? `<button class="knopf hell" id="zur-palme">🌴 Zur Palmen-Insel</button>` : ""}`);
     if ($("#zur-gold")) $("#zur-gold").onclick = () => { zu(); reise("gold"); };
+    if ($("#zur-palme")) $("#zur-palme").onclick = () => { zu(); reise("palme"); };
     if (next) steineKaufKnopf(next, fehlenSteine, turmBlatt);
     const b = $("#turm-bau");
     if (b) b.onclick = () => {
@@ -552,8 +579,9 @@
       <button class="knopf gold" id="rad-bau" ${S.muenzen < next.kosten || fehlenSteine ? "disabled" : ""}>Stufe ${st + 1} bauen · <i class="mz"></i> ${fmt(next.kosten)}${steine ? ` + 🧱 ${steine}` : ""}</button>
       ${S.muenzen < next.kosten ? `<p class="leise">Dir fehlen noch ${fmt(next.kosten - S.muenzen)} Münzen.</p>` : ""}
       ${fehlenSteine ? `<p class="leise">Dir fehlen noch ${fehlenSteine} 🧱 ${fehlenSteine === 1 ? "Baustein" : "Bausteine"}. Die bekommst du, wenn du Sandmonster entzauberst oder Aufträge erfüllst – oder du kaufst sie beim Bauleiter.</p>${steineKaufHtml(next, fehlenSteine)}` : `<p class="leise">Du hast ${fmt(S.bausteine || 0)} 🧱 Bausteine.</p>`}` : `<p class="ok">Dein Sonnen-Riesenrad ist das größte der Welt! 🏆</p>`}
-      <button class="knopf hell" id="zur-stadt">🏙️ Zurück nach LeonCity</button>`);
+      <button class="knopf hell" id="zur-stadt">🏙️ Zurück nach LeonCity</button>${S.palme ? `<button class="knopf hell" id="zur-palme">🌴 Zur Palmen-Insel</button>` : ""}`);
     $("#zur-stadt").onclick = () => { zu(); reise("stadt"); };
+    if ($("#zur-palme")) $("#zur-palme").onclick = () => { zu(); reise("palme"); };
     if (next) steineKaufKnopf(next, fehlenSteine, radBlatt);
     const b = $("#rad-bau");
     if (b) b.onclick = () => {
@@ -601,18 +629,58 @@
     $("#kap2-los").onclick = () => { zu(); reise("gold"); };
     $("#kap2-spaeter").onclick = () => { zu(); sprich("yagmur", "Kein Problem! Tipp einfach auf den Mega-Turm-Knopf 🗼 – von dort fährt das Boot jederzeit zur Goldstrand-Insel.", 7000); };
   }
+  // ---------- Palmen-Insel: Ankündigung (wartet, bis kein anderes Fenster mehr offen ist), Insel-Blatt, Boots-Auswahl ----------
+  function palmeFeier() {
+    if (!S || !S.palme || S.palme.angekuendigt) return;
+    const wartet = !$("#blatt").hidden || !$("#mathe").hidden || reiseLaeuft || stufeWartet > 0 || msAn() || !!$("#nachricht")
+      || (turmFertig() && S.gold && !S.gold.angekuendigt);
+    if (wartet) { setTimeout(palmeFeier, 1500); return; }
+    S.palme.angekuendigt = true; dirty = true; inselKnoepfe();
+    konfetti(); setTimeout(konfetti, 900); A.sfx("geheim");
+    const erste = D.gebaeude.filter(aufPalme).map(g => `<span>${g.icon} ${g.name}</span>`).join("");
+    blatt(`<div class="feier kapitel2 palmefeier"><span class="t-bild gross">${FIG.yagmur.svg}</span><div class="kap-schild">Neue Insel</div><h2>Die Palmen-Insel ist da!</h2>
+      <p><b>Mama Yagmur:</b> „Leon, du bist schon auf Stufe ${S.stufe}! Schau mal aufs Meer: Dort ist eine neue Insel aufgetaucht – sie sieht von oben aus wie eine riesige Palme!“</p>
+      <p>Auf der Krone in der Mitte baust du ganz neue Gebäude. Rundherum liegen Palmwedel mit Stränden, Villen und Booten.</p>
+      ${erste ? `<div class="neu-liste">${erste}</div>` : ""}
+      <p class="leise">LeonCity bleibt dir: Deine Gebäude dort verdienen weiter Münzen.</p>
+      <button class="knopf gold gross" id="palme-los">🌴 Ab zur Palmen-Insel!</button><button class="knopf hell" id="palme-spaeter">Später</button></div>`);
+    $("#palme-los").onclick = () => { zu(); reise("palme"); };
+    $("#palme-spaeter").onclick = () => { zu(); sprich("yagmur", ist3d() ? "Kein Problem! Tipp einfach auf den Mega-Turm-Knopf 🗼 – von dort fährt das Boot jederzeit zur Palmen-Insel." : "Kein Problem! Tipp einfach unten auf den Boot-Knopf – dann fährst du zur Palmen-Insel.", 7000); };
+  }
+  function palmeBlatt() {
+    const hier = Object.keys(S.palme.felder).length, geb = D.gebaeude.filter(aufPalme);
+    blatt(`<div class="info-kopf"><span class="k-icon gross">🌴</span><div><h2>Palmen-Insel</h2><p class="leise">${hier === 1 ? "1 Gebäude" : hier + " Gebäude"} auf der Insel · goldene Palme in der Mitte</p></div></div>
+      <p>Tipp auf ein freies Feld und bau etwas Neues! ${geb.length ? "Hier gibt es: " + geb.map(g => g.icon + " " + g.name + (S.stufe < g.ab ? " (ab Stufe " + g.ab + ")" : "")).join(", ") + "." : ""}</p>
+      ${randPalme() ? `<p class="leise">Ab Stufe 10 wird der Rand der Insel zu neuem Bauland.</p>` : ""}
+      <button class="knopf hell" id="zur-stadt">🏙️ Zurück nach LeonCity</button>${S.gold ? `<button class="knopf hell" id="zur-gold">☀️ Zur Goldstrand-Insel</button>` : ""}`);
+    $("#zur-stadt").onclick = () => { zu(); reise("stadt"); };
+    if ($("#zur-gold")) $("#zur-gold").onclick = () => { zu(); reise("gold"); };
+  }
+  // Alle freigeschalteten Inseln (für Boot-Knopf und Auswahl)
+  const INSELN = [{ id: "stadt", icon: "🏙️", name: "LeonCity" }, { id: "gold", icon: "☀️", name: "Goldstrand" }, { id: "palme", icon: "🌴", name: "Palmen-Insel" }];
+  const inselnFrei = () => INSELN.filter(z => z.id === "stadt" || (z.id === "gold" && S && S.gold) || (z.id === "palme" && S && S.palme));
+  const ortJetzt = () => amGold() ? "gold" : amPalme() ? "palme" : "stadt";
+  function reiseWahl() {
+    const andere = inselnFrei().filter(z => z.id !== ortJetzt());
+    if (andere.length <= 1) { if (andere[0]) reise(andere[0].id); return; }
+    blatt(`<h2>⛵ Wohin fährt das Boot?</h2><div class="insel-wahl">${inselnFrei().map(z => z.id === ortJetzt()
+      ? `<button class="knopf hell gross" disabled>${z.icon} ${z.name}<small>Hier bist du</small></button>`
+      : `<button class="knopf gold gross" data-insel="${z.id}">${z.icon} ${z.name}</button>`).join("")}</div>`);
+    document.querySelectorAll("[data-insel]").forEach(b => b.onclick = () => { A.sfx("tap"); zu(); reise(b.dataset.insel); });
+  }
   // Fahrt zwischen den Inseln: kurze Boots-Überblendung, dann ist die andere Insel da
   let reiseLaeuft = false;
+  const REISE_TEXT = { gold: "Ab zur Goldstrand-Insel!", palme: "Ab zur Palmen-Insel!", stadt: "Zurück nach LeonCity!" };
   function reise(ziel) {
-    if (!S || !S.gold || reiseLaeuft) return;
-    ziel = ziel === "gold" ? "gold" : "stadt";
+    if (!S || !(S.gold || S.palme) || reiseLaeuft) return;
+    ziel = ziel === "gold" && S.gold ? "gold" : ziel === "palme" && S.palme ? "palme" : "stadt";
     if (S.ort === ziel) { if (R.flugZu) R.flugZu(TURM[0], TURM[1]); return; }
     reiseLaeuft = true; zu(); $("#mathe").hidden = true; auswahl = null;
     if (R.frei && R.frei.fahrt && R.frei.aussteigen) { try { R.frei.aussteigen(); } catch (e) { } }
     speichern();
     let el = $("#reise");
     if (!el) { el = document.createElement("div"); el.id = "reise"; document.body.appendChild(el); }
-    el.innerHTML = `<div class="reise-meer"><span class="reise-boot">⛵</span><b>${ziel === "gold" ? "Ab zur Goldstrand-Insel!" : "Zurück nach LeonCity!"}</b></div>`;
+    el.innerHTML = `<div class="reise-meer"><span class="reise-boot">⛵</span><b>${REISE_TEXT[ziel]}</b></div>`;
     el.hidden = false; el.classList.remove("an"); void el.offsetWidth; el.classList.add("an");
     A.sfx("oeffnen");
     setTimeout(() => {
@@ -625,22 +693,30 @@
     setTimeout(() => {
       el.classList.remove("an"); setTimeout(() => { el.hidden = true; reiseLaeuft = false; }, 450);
       if (ziel === "gold" && !S.gold.begruesst) { S.gold.begruesst = true; dirty = true; setTimeout(() => sprich("yagmur", "Willkommen auf der Goldstrand-Insel! Tipp auf ein Feld und bau deine erste Eisdiele. In der Mitte wartet das Sonnen-Riesenrad auf dich! 🎡", 9000), 300); }
+      else if (ziel === "palme" && !S.palme.begruesst) { S.palme.begruesst = true; dirty = true; sticker(); setTimeout(() => sprich("yagmur", ist3d() ? "Willkommen auf der Palmen-Insel! 🌴 Tipp oben auf die Karte – dann siehst du die ganze Palme von oben. Bau hier deine ersten neuen Gebäude!" : "Willkommen auf der Palmen-Insel! 🌴 Tipp auf ein freies Feld und bau dein erstes neues Gebäude!", 9000), 300); }
+      else if (ziel === "palme") sprich("hueseyin", "Willkommen zurück auf der Palmen-Insel, Chef! 🌴", 3500);
       else sprich(ziel === "gold" ? "hueseyin" : "yagmur", ziel === "gold" ? "Willkommen zurück am Goldstrand, Chef! ☀️" : "Willkommen zurück in LeonCity!", 3500);
     }, 1700);
   }
   // Knöpfe passend zur Insel: Boot-Knopf (sobald Kapitel 2 frei ist) und Ziel-Knopf (Turm oder Riesenrad)
   function inselKnoepfe() {
     const b = $("#dock-reise"), t = $("#dock-turm");
-    if (b) { b.hidden = !(S && S.gold); b.innerHTML = amGold() ? `🏙️<span>LeonCity</span>` : `⛵<span>Goldstrand</span>`; b.setAttribute("aria-label", amGold() ? "Zurück nach LeonCity" : "Zur Goldstrand-Insel"); }
-    if (t) { t.innerHTML = amGold() ? `🎡<span>Riesenrad</span>` : `🗼<span>Mega-Turm</span>`; t.setAttribute("aria-label", amGold() ? "Sonnen-Riesenrad" : "Mega-Turm"); }
+    if (b && !(S && S.palme)) { b.hidden = !(S && S.gold); b.innerHTML = amGold() ? `🏙️<span>LeonCity</span>` : `⛵<span>Goldstrand</span>`; b.setAttribute("aria-label", amGold() ? "Zurück nach LeonCity" : "Zur Goldstrand-Insel"); }
+    else if (b) {   // mit Palmen-Insel: bei nur einem anderen Ziel direkt dorthin, sonst Auswahl
+      const andere = inselnFrei().filter(z => z.id !== ortJetzt()), z = andere.length === 1 ? andere[0] : null;
+      b.hidden = false; b.innerHTML = z ? `${z.id === "stadt" ? "🏙️" : z.id === "palme" ? "🌴" : "⛵"}<span>${z.name}</span>` : `⛵<span>Inseln</span>`;
+      b.setAttribute("aria-label", z ? (z.id === "stadt" ? "Zurück nach LeonCity" : "Zur " + (z.id === "palme" ? "Palmen-Insel" : "Goldstrand-Insel")) : "Mit dem Boot zu einer anderen Insel");
+    }
+    if (t) { t.innerHTML = amGold() ? `🎡<span>Riesenrad</span>` : amPalme() ? `🌴<span>Insel</span>` : `🗼<span>Mega-Turm</span>`; t.setAttribute("aria-label", amGold() ? "Sonnen-Riesenrad" : amPalme() ? "Palmen-Insel" : "Mega-Turm"); }
     document.documentElement.classList.toggle("goldstrand", amGold());
+    document.documentElement.classList.toggle("palmeninsel", amPalme());
   }
 
   // ---------- Aufträge ----------
   const ist3d = () => !!(R.frei && R.frei.bereit);
   const VORLAGEN = [
     { typ: "bauen", von: "yagmur", ziele: [1, 2, 3], text: n => n === 1 ? "Bau ein neues Gebäude." : `Bau ${n} neue Gebäude.`,
-      machbar: n => freiePlaetze(false) + (S.gold ? freiePlaetze(true) : 0) >= n },
+      machbar: n => freiePlaetze(false) + (S.gold ? freiePlaetze(true) : 0) + (S.palme ? freiePlaetze("palme") : 0) >= n },
     { typ: "sammeln", von: "hueseyin", ziele: [80, 150, 300, 600], text: n => `Sammle ${fmt(n)} Münzen von deinen Gebäuden ein.`,
       ziel: z => Math.max(z, rund(einkommen() * (z <= 80 ? 3 : z <= 150 ? 5 : z <= 300 ? 8 : 12))) },
     { typ: "rechnen", von: "bauleiter", ziele: [1, 2, 3], text: n => n === 1 ? "Beantworte eine Bauleiter-Frage richtig." : `Beantworte ${n} Bauleiter-Fragen richtig.` },
@@ -787,6 +863,8 @@
     { id: "insel", icon: "⛵", name: "Goldstrand", tipp: "Entdecke die Goldstrand-Insel", ok: () => !!S.gold },
     { id: "rad1", icon: "🎡", name: "Riesenrad", tipp: "Bau die erste Stufe am Riesenrad", ok: () => !!S.gold && S.gold.rad.stufe >= 1 },
     { id: "rad2", icon: "🌞", name: "Größtes Riesenrad", tipp: "Bau das Riesenrad fertig", ok: () => !!S.gold && S.gold.rad.stufe >= D.riesenrad.stufen.length },
+    { id: "palme", icon: "🌴", name: "Palmen-Insel", tipp: "Fahr mit dem Boot zur Palmen-Insel", ok: () => !!(S.palme && S.palme.begruesst) },
+    { id: "palme5", icon: "🏝️", name: "Palmen-Baumeister", tipp: "Bau 5 Gebäude auf der Palmen-Insel", ok: () => !!S.palme && Object.keys(S.palme.felder).length >= 5 },
     { id: "rechnen1", icon: "🧮", name: "Schlaukopf", tipp: "Löse 25 Aufgaben richtig", ok: () => ((S.statistik || {}).richtig || 0) >= 25 },
     { id: "rechnen2", icon: "🧠", name: "Wissens-Ass", tipp: "Löse 150 Aufgaben richtig", ok: () => ((S.statistik || {}).richtig || 0) >= 150 },
     { id: "rechnen3", icon: "🚀", name: "Wissens-Rakete", tipp: "Löse 500 Aufgaben richtig", ok: () => ((S.statistik || {}).richtig || 0) >= 500 },
@@ -804,7 +882,8 @@
     { id: "weihnacht", icon: "🎄", name: "Weihnachten", tipp: "Spiel an Heiligabend", ok: () => (S.feiertage || []).includes("12-24") },
     { id: "silvester", icon: "🎆", name: "Silvester", tipp: "Spiel an Silvester", ok: () => (S.feiertage || []).includes("12-31") },
     { id: "neujahr", icon: "🥳", name: "Neujahr", tipp: "Spiel an Neujahr", ok: () => (S.feiertage || []).includes("01-01") },
-    ...(window.LC_MINISPIELE ? window.LC_MINISPIELE.sticker(() => S) : [])   // ein Sticker pro Minispiel (3 Sterne)
+    ...(window.LC_MINISPIELE ? window.LC_MINISPIELE.sticker(() => S) : []),   // ein Sticker pro Minispiel (3 Sterne)
+    ...(window.LC_RESTAURANT ? window.LC_RESTAURANT.sticker(() => S) : [])   // Feinschmecker (5 Restaurant-Besuche)
   ];
   // Prüft alle Sticker; neue gibt es mit 🧱 2 Bausteinen. still = beim ersten Mal (alte Spielstände) nur nachtragen.
   function sticker(still) {
@@ -895,7 +974,7 @@
   function erfolgeBlatt() {
     const st = S.statistik || { richtig: 0, falsch: 0 }, alle = alleFelder().flatMap(fe => Object.values(fe)), anzahl = alle.length, voll = alle.filter(g => (g.lvl || 1) >= MAX_LVL).length;
     blatt(`<h2>🏆 Deine Erfolge</h2>
-      <div class="erfolge"><span><b>${anzahl}</b>Gebäude</span><span><b>${voll}</b>mit 5 Sternen</span><span><b>${S.turm.stufe} / ${D.turm.stufen.length}</b>Mega-Turm-Etagen</span>${S.gold ? `<span><b>${radStufe()} / ${D.riesenrad.stufen.length}</b>Riesenrad-Stufen</span>` : ""}<span><b>${fmt(st.richtig)}</b>Aufgaben richtig</span><span><b>${S.stufe}</b>Stufe</span><span><b>${fmt(S.bausteine || 0)}</b>🧱 Bausteine</span>${S.muscheln && (ist3d() || S.muscheln.gesamt) ? `<span><b>${S.muscheln.gefunden.length} / ${MUSCHELN_PRO_TAG}</b>🐚 Muscheln heute (${fmt(S.muscheln.gesamt || 0)} insgesamt)</span>` : ""}</div>
+      <div class="erfolge"><span><b>${anzahl}</b>Gebäude</span><span><b>${voll}</b>mit 5 Sternen</span><span><b>${S.turm.stufe} / ${D.turm.stufen.length}</b>Mega-Turm-Etagen</span>${S.gold ? `<span><b>${radStufe()} / ${D.riesenrad.stufen.length}</b>Riesenrad-Stufen</span>` : ""}${S.palme ? `<span><b>${Object.keys(S.palme.felder).length}</b>🌴 Gebäude auf der Palmen-Insel</span>` : ""}<span><b>${fmt(st.richtig)}</b>Aufgaben richtig</span><span><b>${S.stufe}</b>Stufe</span><span><b>${fmt(S.bausteine || 0)}</b>🧱 Bausteine</span>${S.muscheln && (ist3d() || S.muscheln.gesamt) ? `<span><b>${S.muscheln.gefunden.length} / ${MUSCHELN_PRO_TAG}</b>🐚 Muscheln heute (${fmt(S.muscheln.gesamt || 0)} insgesamt)</span>` : ""}</div>
       ${albumHtml()}
       ${window.LC_MONSTER ? window.LC_MONSTER.menuHtml() : ""}`);
   }
@@ -950,7 +1029,7 @@
     cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); zeiger.set(e.pointerId, { x: e.clientX, y: e.clientY }); zug = { x: e.clientX, y: e.clientY, cx: R.cam.x, cy: R.cam.y, bewegt: false, dist: null, zoom: R.cam.zoom }; flugZiel = null; if (zeiger.size === 2) { const [a, b] = [...zeiger.values()]; zug.dist = Math.hypot(a.x - b.x, a.y - b.y); } });
     cv.addEventListener("pointermove", e => {
       if (!zeiger.has(e.pointerId) || !zug) return; zeiger.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (zeiger.size === 2 && zug.dist) { const [a, b] = [...zeiger.values()]; R.cam.zoom = Math.max(0.5, Math.min(2.5, zug.zoom * Math.hypot(a.x - b.x, a.y - b.y) / zug.dist)); zug.bewegt = true; return; }
+      if (zeiger.size === 2 && zug.dist) { const [a, b] = [...zeiger.values()]; R.cam.zoom = Math.max(R.zoomMin || 0.5, Math.min(2.5, zug.zoom * Math.hypot(a.x - b.x, a.y - b.y) / zug.dist)); zug.bewegt = true; return; }
       const dx = e.clientX - zug.x, dy = e.clientY - zug.y;
       if (Math.hypot(dx, dy) > 8) zug.bewegt = true;
       if (zug.bewegt && R.ist3d) { R.cam.x = zug.cx + dx; R.cam.y = zug.cy + dy; }
@@ -958,7 +1037,7 @@
     });
     const ende = e => { zeiger.delete(e.pointerId); if (zug && !zug.bewegt && zeiger.size === 0 && e.type === "pointerup") tippen(e.clientX, e.clientY); if (zeiger.size === 0) { if (zug && zug.bewegt && R.panEnde) R.panEnde(); zug = null; } };
     cv.addEventListener("pointerup", ende); cv.addEventListener("pointercancel", ende);
-    cv.addEventListener("wheel", e => { e.preventDefault(); R.cam.zoom = Math.max(0.5, Math.min(2.5, R.cam.zoom * (e.deltaY < 0 ? 1.1 : 0.9))); }, { passive: false });
+    cv.addEventListener("wheel", e => { e.preventDefault(); R.cam.zoom = Math.max(R.zoomMin || 0.5, Math.min(2.5, R.cam.zoom * (e.deltaY < 0 ? 1.1 : 0.9))); }, { passive: false });
   }
 
   function tippen(sx, sy) {
@@ -983,7 +1062,7 @@
     }
     const [i, j] = R.feldAn(sx, sy);
     if (frei(i, j)) { A.sfx("tap"); bauMenue(i, j); }
-    else if (i >= 0 && j >= 0 && i < N && j < N && welt.gesperrt(i, j)) { A.sfx("fehler"); sprich("bauleiter", amGold() ? `Dieses Gebiet ist noch abgesperrt. Ab Riesenrad-Stufe ${radStufe() < 2 ? 2 : 4} wird es zu neuem Bauland!` : `Dieses Gebiet ist noch abgesperrt. Ab Stufe ${S.stufe < 3 ? 3 : 5} wird es zu neuem Bauland!`); }
+    else if (i >= 0 && j >= 0 && i < N && j < N && welt.gesperrt(i, j)) { A.sfx("fehler"); sprich("bauleiter", amGold() ? `Dieses Gebiet ist noch abgesperrt. Ab Riesenrad-Stufe ${radStufe() < 2 ? 2 : 4} wird es zu neuem Bauland!` : amPalme() ? "Dieses Gebiet ist noch abgesperrt. Ab Stufe 10 wird es zu neuem Bauland!" : `Dieses Gebiet ist noch abgesperrt. Ab Stufe ${S.stufe < 3 ? 3 : 5} wird es zu neuem Bauland!`); }
     else if (welt.strasse(i, j)) toast("Auf der Straße kann man nicht bauen. Such dir ein Sandfeld!");
   }
 
@@ -1063,7 +1142,7 @@
       naechsterLambo -= dt;
       if (!lambo && naechsterLambo <= 0) { lambo = { s: -1, quer: Math.random() < 0.5 }; naechsterLambo = 40 + Math.random() * 40; A.sfx("lambo"); }
       naechsterTipp -= dt;
-      if (naechsterTipp <= 0) { naechsterTipp = 300; const tl = S.gold && D.tippsGold ? D.tipps.concat(D.tippsGold) : D.tipps; if ($("#blatt").hidden && $("#mathe").hidden && S.tut >= 4) sprich("yagmur", tl[(S.tipp = ((S.tipp || 0) + 1)) % tl.length], 5000); }
+      if (naechsterTipp <= 0) { naechsterTipp = 300; const tl = (S.gold && D.tippsGold ? D.tipps.concat(D.tippsGold) : D.tipps).concat(S.palme ? TIPPS_PALME : []); if ($("#blatt").hidden && $("#mathe").hidden && S.tut >= 4) sprich("yagmur", tl[(S.tipp = ((S.tipp || 0) + 1)) % tl.length], 5000); }
 
       leute.forEach(p => { p.s += p.v * dt; if (p.s > N) p.s = 0; if (p.s < 0) p.s = N; if (p.quer) { p.x = p.s; p.y = p.spur; } else { p.x = p.spur; p.y = p.s; } });
       // Autos fahren ihre Runde, halten Abstand zu Leon und zueinander (siehe verkehrSchritt)
@@ -1091,7 +1170,7 @@
       const tf = tutorialFeld();
       let ziel = tf ? R.iso(tf[0] + 0.5, tf[1] + 0.5) : null;
       if (!ziel && S.tut === 1 && coinsAnStellen.length) ziel = [coinsAnStellen[0].x, coinsAnStellen[0].y - 6];
-      if (!ziel && S.tut === 3 && !amGold()) { const [px, py] = R.iso(TURM[0] + 0.5, TURM[1] + 0.5); ziel = [px, (lastTops[TURM[0] + "," + TURM[1]] ?? py) - 4]; }
+      if (!ziel && S.tut === 3 && !amGold() && !amPalme()) { const [px, py] = R.iso(TURM[0] + 0.5, TURM[1] + 0.5); ziel = [px, (lastTops[TURM[0] + "," + TURM[1]] ?? py) - 4]; }
       if (ziel) { const by = ziel[1] - 34 - Math.abs(Math.sin(t * 5)) * 12; ctx.fillStyle = "#ff5d8f"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(ziel[0], by + 22); ctx.lineTo(ziel[0] - 13, by + 6); ctx.lineTo(ziel[0] - 5, by + 6); ctx.lineTo(ziel[0] - 5, by - 10); ctx.lineTo(ziel[0] + 5, by - 10); ctx.lineTo(ziel[0] + 5, by + 6); ctx.lineTo(ziel[0] + 13, by + 6); ctx.closePath(); ctx.stroke(); ctx.fill(); }
       ctx.restore();
 
@@ -1133,8 +1212,10 @@
   };
   if (window.LC_MONSTER) window.LC_MONSTER.init(spielApi);
   if (window.LC_MINISPIELE) window.LC_MINISPIELE.init(spielApi);
+  if (window.LC_RESTAURANT) window.LC_RESTAURANT.init(spielApi);
 
   // ---------- Freies Laufen (3D): Spiel-Logik für Joystick-Modus ----------
+  const TIPPS_PALME = ["Auf der Palmen-Insel stehen eigene Gebäude. Fahr mit dem Boot hin und bau etwas Neues! 🌴", "Von ganz oben sieht die Palmen-Insel aus wie eine riesige Palme – mit zwölf Palmwedeln voller Villen und Strände!"];
   // ---------- Goldene Muscheln (3D): jeden Tag 5 versteckte Muscheln pro Insel ----------
   const MUSCHELN_PRO_TAG = 5;
   function muschelStand() {
@@ -1144,18 +1225,18 @@
   }
   function zufallAus(txt) { let h = 2166136261; for (let i = 0; i < txt.length; i++) { h ^= txt.charCodeAt(i); h = Math.imul(h, 16777619); } return () => { h += 0x6d2b79f5; let x = h; x = Math.imul(x ^ (x >>> 15), x | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; }
   function muschelPlaetze() {
-    const ort = amGold() ? "gold" : "stadt", rnd = zufallAus(heute() + ort + code), liste = [];
+    const ort = ortJetzt(), rnd = zufallAus(heute() + ort + code), liste = [];
     // 2 an der Strandpromenade, 3 auf der Insel (gern in den Dünen am Rand, hinter Gebäuden oder auf einem Dach)
     for (let k = 0; k < 2; k++) liste.push({ id: ort + "-" + k, art: "promenade", u: (k * 0.5 + 0.1 + rnd() * 0.3) % 1, off: 0.18 + rnd() * 0.15 });
     const kand = []; for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (!welt.strasse(i, j) && !(i === TURM[0] && j === TURM[1]) && !welt.palmen.some(([a, b]) => a === i && b === j)) kand.push([i, j]);
     for (let k = 2; k < MUSCHELN_PRO_TAG && kand.length; k++) { const [i, j] = kand.splice(Math.floor(rnd() * kand.length), 1)[0]; liste.push({ id: ort + "-" + k, art: "feld", i, j }); }
     return liste;
   }
-  const muschelnRest = () => { if (!S) return 0; const st = muschelStand(), ort = amGold() ? "gold" : "stadt"; return MUSCHELN_PRO_TAG - st.gefunden.filter(id => String(id).indexOf(ort + "-") === 0).length; };
+  const muschelnRest = () => { if (!S) return 0; const st = muschelStand(), ort = ortJetzt(); return MUSCHELN_PRO_TAG - st.gefunden.filter(id => String(id).indexOf(ort + "-") === 0).length; };
   function muschelnFuer3d() {
     if (!S || S.tut < 4) return null;
     const st = muschelStand();
-    return { key: st.tag + (amGold() ? "gold" : "stadt"), liste: muschelPlaetze().filter(m => !st.gefunden.includes(m.id)) };
+    return { key: st.tag + ortJetzt(), liste: muschelPlaetze().filter(m => !st.gefunden.includes(m.id)) };
   }
   function muschelGefunden(id, x, y) {
     if (!S || !id) return;
@@ -1211,13 +1292,15 @@
     ziel: (art, i, j) => {
       if (!S) return null;
       if (art === "monster") return S.tut >= 4 ? { label: "Kämpfen!", icon: "⚔️" } : null;
-      if (art === "turm") { if (amGold()) return S.gold.rad.bauEnde ? { label: "Baustelle", icon: "🏗️" } : D.riesenrad.stufen[S.gold.rad.stufe] ? { label: "Riesenrad bauen", icon: "🎡" } : { label: "Riesenrad", icon: "🎡" };
+      if (art === "turm") { if (amPalme()) return { label: "Palmen-Insel", icon: "🌴" };
+        if (amGold()) return S.gold.rad.bauEnde ? { label: "Baustelle", icon: "🏗️" } : D.riesenrad.stufen[S.gold.rad.stufe] ? { label: "Riesenrad bauen", icon: "🎡" } : { label: "Riesenrad", icon: "🎡" };
         return S.turm.bauEnde ? { label: "Baustelle", icon: "🏗️" } : D.turm.stufen[S.turm.stufe] ? { label: "Etage bauen", icon: "🗼" } : { label: "Mega-Turm", icon: "🗼" }; }
       if (art === "gebaeude") {
         const g = F()[i + "," + j]; if (!g) return null;
         if (g.bauEnde && g.bauEnde > Date.now()) return { label: "Turbo!", icon: "⚡" };
         if ((g.lager || 0) >= 1) return { label: "Einsammeln", icon: "🪙" };
         if (msHat(g.id)) return { label: "Spielen", icon: "🎮" };
+        if (rsHat(g.id)) return { label: "Reingehen", icon: "🍽️" };
         return (g.lvl || 1) >= MAX_LVL ? { label: "Ansehen", icon: "⭐" } : { label: "Ausbauen", icon: "⭐" };
       }
       if (art === "frei") return frei(i, j) ? { label: "Hier bauen", icon: "🏗️" } : null;
@@ -1230,6 +1313,7 @@
         const g = F()[i + "," + j]; if (!g) return;
         A.sfx("tap");
         if (msHat(g.id) && !(g.bauEnde && g.bauEnde > Date.now()) && (g.lager || 0) < 1) { MS().start(g.id); return; }   // Minispiel direkt im Lauf-Modus
+        if (rsHat(g.id) && !(g.bauEnde && g.bauEnde > Date.now()) && (g.lager || 0) < 1) { RS().start(g.id); return; }   // ins Restaurant gehen
         feldAntippen(i, j); return;
       }
       if (art === "turm") { A.sfx("tap"); turmBlatt(); if (S.tut === 3) S.tut = 4; return; }
@@ -1254,7 +1338,7 @@
     $("#ic-geschenk").onclick = () => S && (S.tag !== heute() ? tagesbonus() : tagesInfo());
     $("#ic-helm").onclick = () => S && helmAktion();
     $("#ic-auftraege").onclick = () => S && auftraegeBlatt();
-    if ($("#dock-reise")) $("#dock-reise").onclick = () => { if (!S || !S.gold) return; A.sfx("tap"); reise(amGold() ? "stadt" : "gold"); };
+    if ($("#dock-reise")) $("#dock-reise").onclick = () => { if (!S || !(S.gold || S.palme)) return; A.sfx("tap"); if (S.palme) reiseWahl(); else reise(amGold() ? "stadt" : "gold"); };
     const tonKnopf = () => { const st = window.LC_AUDIO && window.LC_AUDIO.istStumm && window.LC_AUDIO.istStumm(); $("#dock-ton").textContent = st ? "🔇" : "🔊"; musikKnopf(); };
     $("#dock-ton").onclick = () => { if (!window.LC_AUDIO) return; const st = !window.LC_AUDIO.istStumm(); window.LC_AUDIO.stumm(st); if (!st) A.call("musik", true); tonKnopf(); };
 
@@ -1333,7 +1417,7 @@
     requestAnimationFrame(schleife);
     window.LC_DEBUG = { get S() { return S; }, plusMuenzen: n => plusMuenzen(n), zeit: x => { t = x; }, get autos() { return autoSpuren; }, get lambo() { return lambo; }, neuerLambo: quer => { lambo = { s: -1, quer: !!quer }; naechsterLambo = 999; return lambo; }, keinLambo: () => { lambo = null; naechsterLambo = 999; },
     autoDazu: (i, s) => { if (!autoSpuren || autoSpuren.length >= 8) return null; const a = Object.assign({}, autoSpuren[i], { s, k: 1, aus: 0, ausZiel: 0, warte: 0, gier: 0, latV: 0, hupe: 0 }); autoSpuren.push(a); return autoSpuren.length - 1; },
-    autosZurueck: () => { if (autoSpuren) autoSpuren.length = AUTO_SPUREN.length; }, reise: z => reise(z), kapitel2: () => kapitel2Feier() };
+    autosZurueck: () => { if (autoSpuren) autoSpuren.length = AUTO_SPUREN.length; }, reise: z => reise(z), kapitel2: () => kapitel2Feier(), palme: () => palmeFeier(), reiseWahl: () => reiseWahl() };
   }
   document.fonts && document.fonts.ready ? document.fonts.ready.then(los) : los();
 })();

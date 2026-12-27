@@ -28,7 +28,8 @@
  *                                            { x, z, r, h, y0 } runde Dünenfelder  |  { zellen: [[i,j]], h, y0 } Feld-Raster
  *   LC_UMGEBUNG.duenenZellen(welt, N)     -> [[i,j]] gesperrte Nicht-Straßen-Felder (für { zellen })
  *   LC_UMGEBUNG.strand(opts)              -> Mesh: animierte Schaumkante + Wasserfilm + nasser Sand (1 Draw Call)
- *                                            opts.formen = [{ typ:"rundrechteck", x0,z0,x1,z1,r } | { typ:"kreis", x,z,r }]
+ *                                            opts.formen = [{ typ:"rundrechteck", x0,z0,x1,z1,r } | { typ:"kreis", x,z,r }
+ *                                                          | { typ:"pfad", punkte:[[x,z],...] } (geschlossen, Fase wie die Insel)]
  *   LC_UMGEBUNG.update(dt, t)             -> Wind und Schaum (einmal pro Bild)
  *   LC_UMGEBUNG.wind(staerke)             -> Windstärke 0..2 (Standard 1)
  *   LC_UMGEBUNG.tageszeit({ nacht, gold })-> Schaumfarbe passend zur Tageszeit
@@ -681,6 +682,15 @@
     if (f.typ === "kreis") {
       const n = Math.max(24, Math.ceil(TAU * f.r / schritt));
       for (let i = 0; i <= n; i++) { const a = i / n * TAU, c = Math.cos(a), sn = Math.sin(a); add(f.x + c * f.r, f.z + sn * f.r, c, sn); }
+    } else if (f.typ === "pfad") {   // geschlossener Umriss [[x, z], ...] (z. B. die Palmen-Insel); Normale zeigt nach außen
+      const p = f.punkte, n = p.length; let fl = 0;
+      for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % n]; fl += a[0] * b[1] - b[0] * a[1]; }
+      const sg = fl > 0 ? 1 : -1;
+      for (let i = 0; i <= n; i++) {
+        const a = p[(i - 1 + n) % n], c = p[i % n], b = p[(i + 1) % n];
+        let tx = b[0] - a[0], tz = b[1] - a[1]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+        add(c[0], c[1], tz * sg, -tx * sg);
+      }
     } else {
       const { x0, z0, x1, z1 } = f, r = f.r || 0;
       const kante = (ax, az, bx, bz, nx, nz) => { const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / schritt)); for (let i = 0; i < n; i++) add(ax + (bx - ax) * i / n, az + (bz - az) * i / n, nx, nz); };
@@ -818,7 +828,7 @@
     const gb = cb.getContext("2d"), ga = ca.getContext("2d"), gm = cm.getContext("2d"), gl = cal.getContext("2d");
     function malen(welt, ex) {
       ex = ex || {};
-      const gold = ex.thema === "gold";   // Kapitel 2: Goldstrand-Insel – türkise Bauplätze, goldene Promenade
+      const gold = ex.thema === "gold" || ex.thema === "palme";   // Goldstrand- und Palmen-Insel: türkise Bauplätze, goldene Promenade
       const sp = (i, j) => i >= 0 && j >= 0 && i < N && j < N && welt.strasse(i, j);
       const gs = (i, j) => !!(welt.gesperrt && welt.gesperrt(i, j));
       gb.setTransform(1, 0, 0, 1, 0, 0); ga.setTransform(MS / S, 0, 0, MS / S, 0, 0); gm.setTransform(MS / S, 0, 0, MS / S, 0, 0); gl.setTransform(256 / S, 0, 0, 256 / S, 0, 0);

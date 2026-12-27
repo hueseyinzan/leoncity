@@ -533,6 +533,13 @@ html.lc3d #mu-toast{top:calc(52px + env(safe-area-inset-top));font-size:14px;pad
 html.lc3d #dock-reise{display:none!important}   /* 3D: Reise über den Turm-/Riesenrad-Knopf (oben ist kein Platz) */
 html.goldstrand #dock-reise{background:linear-gradient(160deg,#bff6ff,#4fe0d8)!important}
 html.lc3d.goldstrand #dock-turm{background:radial-gradient(circle at 35% 30%,#fff6c9,#ff9ec4 75%)!important}
+/* Palmen-Insel (dritte Insel) */
+html.palmeninsel #dock-reise{background:linear-gradient(160deg,#fff6c9,#4fe0d8)!important}
+html.lc3d.palmeninsel #dock-turm{background:radial-gradient(circle at 35% 30%,#fff6c9,#4fe0d8 75%)!important}
+.palmefeier .kap-schild{background:linear-gradient(90deg,#4fe0d8,#ffc531,#ff9ec4)}
+.insel-wahl{display:flex;flex-direction:column;gap:12px;margin:12px 0 4px}
+.insel-wahl .knopf.gross{font-size:24px;padding:18px 20px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.insel-wahl .knopf small{font-size:14px;font-weight:600;opacity:.75}
 .karte.goldk{background:linear-gradient(170deg,#fffbe8,#e4fbf8)}
 .kapitel2 .kap-schild{display:inline-block;margin:6px 0 0;padding:4px 14px;border-radius:999px;background:linear-gradient(90deg,#ffc531,#ff9ec4,#4fe0d8);color:#fff;font:700 15px Fredoka,system-ui;letter-spacing:.06em;text-transform:uppercase;text-shadow:0 1px 0 rgba(6,59,58,.25)}
 .kapitel2 h2{background:linear-gradient(90deg,#f2a412,#ff5d8f 55%,#16b5b0);-webkit-background-clip:text;background-clip:text;color:transparent}

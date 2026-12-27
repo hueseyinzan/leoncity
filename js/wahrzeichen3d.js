@@ -1678,6 +1678,460 @@
     return { gruppe, top: spitze, spitze, nachtMats: mats.filter(m => m.userData.nachtStark), mats, update };
   }
 
+  // =====================================================================
+  // Neue Wolkenkratzer für LeonCity, neues Segel-Hotel und drei Gebäude für die Palmen-Insel.
+  // Hell und bunt: Glas in Türkis und Himmelblau, Weiß und Gold – kein Braun.
+  // =====================================================================
+  const glasT = () => mat("glasT", { color: "#1fc3d8", roughness: 0.12, metalness: 0.35, envMapIntensity: 1.4, emissive: "#ffd890", emissiveIntensity: 0, nacht: 1.0 });
+  const glasH = () => mat("glasH", { color: "#4aa8ff", roughness: 0.12, metalness: 0.35, envMapIntensity: 1.4, emissive: "#ffd890", emissiveIntensity: 0, nacht: 1.0 });
+  const glasGold = () => mat("glasGold", { color: "#ffd25e", roughness: 0.15, metalness: 0.7, envMapIntensity: 1.4, emissive: "#ffd890", emissiveIntensity: 0, nacht: 1.0 });
+  const kristallM = () => mat("kristall", { color: "#5ab8ff", roughness: 0.14, metalness: 0.25, flatShading: true, envMapIntensity: 1.5, emissive: "#ffe6a8", emissiveIntensity: 0, nacht: 0.9 });
+  const kristallT = () => mat("kristallT", { color: "#2fd6cc", roughness: 0.14, metalness: 0.25, flatShading: true, envMapIntensity: 1.5, emissive: "#ffe6a8", emissiveIntensity: 0, nacht: 0.9 });
+  // Krone wie krone(), aber an beliebiger Stelle
+  function kroneAn(k, x, y, z, s) {
+    s = s || 1;
+    k.zyl(MM.gold(), 0.07 * s, 0.03 * s, x, y, z, 12);
+    for (let i = 0; i < 5; i++) { const a = i / 5 * TAU, cx = x + Math.cos(a) * 0.06 * s, cz = z + Math.sin(a) * 0.06 * s; k.kegel(MM.gold(), 0.018 * s, 0.05 * s, cx, y + 0.03 * s, cz, 6); k.kugel(F(["#ff5d8f", "#4fe0d8", "#b48cff", "#5fd36b", "#ffffff"][i]), 0.01 * s, cx, y + 0.085 * s, cz, 1, 1, 6); }
+    k.funkel.push([x, y + 0.1 * s, z]);
+  }
+  // Gedrehter Rahmen: lokale Achsen u (quer), y (hoch), w (Tiefe); ry dreht um die Hochachse
+  function rahmen(k, x, y, z, ry) {
+    const M = mx(x, y, z, 1, 1, 1, 0, ry, 0);
+    const teil = (m, geo, u, yy, w, sx, sy, sz, rx, ry2, rz) => k.geo(m, geo, M.clone().multiply(mx(u, yy, w, sx, sy, sz, rx, ry2, rz)));
+    return {
+      M, teil,
+      box: (m, su, sh, sw, u, y0, w, ry2) => teil(m, k.G.box, u, y0 + sh / 2, w, su, sh, sw, 0, ry2 || 0),
+      p: (u, yy, w) => new T3.Vector3(u, yy, w).applyMatrix4(M)
+    };
+  }
+  // Platz unter den Wolkenkratzern: weißer Sockel, Weg, Blumen, Palmen, Schild
+  function turmPlatz(k, name, grund) {
+    sockel(k, "#f6f1e6");
+    k.box(MM.weiss(), 0.9, 0.02, 0.9, 0, 0.04, 0);
+    k.box(F("#bff6f2"), 0.16, 0.004, 0.3, 0.3, 0.06, 0.3, PI / 4);
+    if (k.D >= 1) for (const [x, z] of [[0.4, 0.1], [0.1, 0.4]]) { k.box(MM.weiss(), 0.09, 0.03, 0.09, x, 0.06, z); k.kugel(F(x > 0.2 ? "#ff9ee6" : "#ffd84a"), 0.035, x, 0.1, z, 0.7); }
+    k.palme(0.4, -0.38, 0.6, 0.06); k.palme(-0.38, 0.4, 0.6, 0.06);
+    k.schild(name, grund || "#16b5b0", 0.3, 0.07, 0.3, 0.26, PI / 4, { verh: 0.24 });
+  }
+  // Etagen-Ringe an einem (verjüngten) Zylinder
+  function ringe(k, m, r0, r1, h, x, y0, z, abst, seg) {
+    for (let y = abst; y < h - 0.02; y += abst) { const r = r0 + (r1 - r0) * (y / h) + 0.005; k.zyl(m, r, 0.011, x, y0 + y, z, seg); }
+  }
+
+  // ---------- Spiral-Turm: Etagen drehen sich wie eine Wendeltreppe nach oben ----------
+  function spiralTurm(k, def, lvl) {
+    const D = k.D, y0 = 0.06, H = [1.15, 1.55, 1.95, 2.35, 2.75][lvl - 1], cx = -0.04, cz = -0.04;
+    turmPlatz(k, "Spiral-Turm", "#16b5b0");
+    // runde Glas-Lobby
+    k.zyl(MM.weiss(), 0.33, 0.03, cx, y0, cz, 28);
+    k.zyl(glasT(), 0.3, 0.1, cx, y0 + 0.03, cz, 28);
+    k.zyl(MM.gold(), 0.32, 0.014, cx, y0 + 0.13, cz, 28);
+    const yb = y0 + 0.144, n = Math.max(8, Math.round(H / [0.13, 0.075, 0.06][D])), h = H / n, dreh = PI * 0.62;
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1), b = 0.42 - 0.13 * t, a = t * dreh, y = yb + i * h;
+      k.box(glasT(), b, h * 0.76, b, cx, y, cz, a);
+      k.box(i % 4 === 3 && lvl >= 2 ? MM.goldHell() : MM.weiss(), b + 0.024, h * 0.24, b + 0.024, cx, y + h * 0.76, cz, a);
+      if (lvl >= 3 && D >= 1) for (const [px, pz] of [[1, 1], [1, -1], [-1, 1]]) {
+        const ux = px * b / 2, uz = pz * b / 2, c = Math.cos(a), s = Math.sin(a);
+        k.box(MM.gold(), 0.016, h * 0.76, 0.016, cx + ux * c + uz * s, y, cz - ux * s + uz * c, a);
+      }
+    }
+    // Spitze: goldene Laterne und Nadel
+    const yt = yb + H, at = dreh;
+    k.box(MM.gold(), 0.3, 0.03, 0.3, cx, yt, cz, at);
+    k.konus(glasT(), 0.12, 0.55, 0.14, cx, yt + 0.03, cz, 12);
+    k.zyl(MM.gold(), 0.075, 0.016, cx, yt + 0.17, cz, 12);
+    k.kegel(MM.gold(), 0.028, 0.22 + 0.035 * lvl, cx, yt + 0.186, cz, 8);
+    k.kugel(MM.goldHell(), 0.02, cx, yt + 0.24, cz, 1, 1, 10);
+    k.funkel.push([cx, yt + 0.21 + 0.035 * lvl, cz]);
+    if (lvl >= 4) for (let i = 0; i < [6, 10, 14][D]; i++) { const a = i / [6, 10, 14][D] * TAU; k.kugel(MM.birne(), 0.01, cx + Math.cos(a) * 0.125, yt + 0.04, cz + Math.sin(a) * 0.125, 1, 1, 6); }
+    if (lvl >= 5) kroneAn(k, cx, yt + 0.17, cz, 1.2);
+  }
+
+  // ---------- Kristall-Turm: funkelnder, spitzer Kristall aus Glas mit Nachbar-Kristallen ----------
+  function kristallTurm(k, def, lvl) {
+    const D = k.D, y0 = 0.06, H = [1.2, 1.6, 2.0, 2.45, 2.9][lvl - 1], cx = -0.06, cz = -0.06;
+    turmPlatz(k, "Kristall-Turm", "#7fb5ff");
+    const KR = kristallM(), KT = kristallT();
+    // Fuß: weißer Sechskant-Sockel mit Goldkante
+    k.zyl(MM.weiss(), 0.33, 0.05, cx, y0, cz, 6);
+    k.zyl(MM.gold(), 0.335, 0.012, cx, y0 + 0.05, cz, 6);
+    const yb = y0 + 0.062, r0 = 0.27, rt = 0.6, hK = H * 0.76, hS = H - hK;
+    k.konus(KR, r0, rt, hK, cx, yb, cz, 6);
+    k.kegel(KR, r0 * rt, hS, cx, yb + hK, cz, 6);
+    ringe(k, MM.weiss(), r0, r0 * rt, hK, cx, yb, cz, [0.2, 0.15, 0.12][D], 6);
+    // goldene Kanten
+    const kanten = D ? 6 : 3;
+    for (let i = 0; i < kanten; i++) {
+      const th = (i * (6 / kanten)) / 6 * TAU, s = Math.sin(th), c = Math.cos(th);
+      rohr(k, MM.goldHell(), cx + r0 * s, yb, cz + r0 * c, cx + r0 * rt * s, yb + hK, cz + r0 * rt * c, 0.006, 4);
+      rohr(k, MM.goldHell(), cx + r0 * rt * s, yb + hK, cz + r0 * rt * c, cx, yb + H, cz, 0.005, 4);
+    }
+    k.kegel(MM.gold(), 0.03, 0.14, cx, yb + H - 0.04, cz, 6);
+    k.funkel.push([cx, yb + H + 0.1, cz]);
+    // Nachbar-Kristalle (wachsen mit der Stufe)
+    const neben = [[0.24, -0.2, 0.42, 0.11, KT], [-0.2, 0.24, 0.32, 0.1, KT], [0.26, 0.04, 0.2, 0.08, KR], [0.04, 0.27, 0.16, 0.07, KR]].slice(0, lvl >= 4 ? 4 : lvl >= 3 ? 3 : lvl >= 2 ? 2 : 1);
+    neben.forEach(([x, z, f, r, m]) => {
+      const hh = H * f, hk = hh * 0.72;
+      k.konus(m, r, 0.62, hk, x, yb - 0.02, z, 6);
+      k.kegel(m, r * 0.62, hh - hk, x, yb - 0.02 + hk, z, 6);
+      k.zyl(MM.weiss(), r + 0.004, 0.01, x, yb + hk * 0.5, z, 6);
+      k.kegel(MM.goldHell(), 0.012, 0.05, x, yb - 0.02 + hh - 0.02, z, 6);
+    });
+    if (lvl >= 4) for (let i = 0; i < 6; i++) { const th = i / 6 * TAU; k.kugel(MM.birne(), 0.011, cx + Math.sin(th) * r0 * rt, yb + hK + 0.01, cz + Math.cos(th) * r0 * rt, 1, 1, 6); }
+    if (lvl >= 5) kroneAn(k, cx, yb + hK + 0.01, cz, 1.25);
+  }
+
+  // ---------- Zwillingstürme: zwei runde Glastürme mit goldener Himmelsbrücke ----------
+  function zwillingstuerme(k, def, lvl) {
+    const D = k.D, y0 = 0.06, H = [1.25, 1.7, 2.15, 2.6, 3.05][lvl - 1], seg = [12, 18, 24][D];
+    turmPlatz(k, "Zwillingstürme", "#16b5b0");
+    const T = [[0.16, -0.24], [-0.24, 0.16]], mxp = -0.04, mzp = -0.04;
+    // gemeinsames Podest
+    k.box(MM.weiss(), 0.78, 0.1, 0.3, mxp, y0, mzp, PI / 4);
+    k.box(glasT(), 0.74, 0.06, 0.31, mxp, y0 + 0.02, mzp, PI / 4);
+    k.box(MM.gold(), 0.8, 0.014, 0.32, mxp, y0 + 0.1, mzp, PI / 4);
+    const yb = y0 + 0.114, teile = [[0.135, 0.58], [0.115, 0.24], [0.092, 0.12]];
+    T.forEach(([x, z]) => {
+      let y = yb;
+      teile.forEach(([r, f], i) => {
+        const h = H * f, r1 = i < 2 ? r * 0.97 : r * 0.85;
+        k.konus(glasT(), r, r1 / r, h, x, y, z, seg);
+        ringe(k, MM.weiss(), r, r1, h, x, y, z, [0.16, 0.1, 0.085][D], seg);
+        if (D >= 1) for (let j = 0; j < 4; j++) { const a = PI / 4 + (j - 1.5) * 0.55; rohr(k, MM.goldHell(), x + Math.sin(a) * r, y, z + Math.cos(a) * r, x + Math.sin(a) * r1, y + h, z + Math.cos(a) * r1, 0.005, 4); }
+        y += h;
+        k.zyl(MM.gold(), r1 + 0.014, 0.02, x, y, z, seg);
+        y += 0.02;
+      });
+      k.zyl(MM.goldHell(), 0.05, 0.05, x, y, z, 10);
+      k.kegel(MM.gold(), 0.03, 0.24 + 0.03 * lvl, x, y + 0.05, z, 8);
+      k.kugel(MM.goldHell(), 0.018, x, y + 0.09, z, 1, 1, 10);
+      k.funkel.push([x, y + 0.29 + 0.03 * lvl, z]);
+      if (lvl >= 5) kroneAn(k, x, y + 0.005, z, 0.9);
+    });
+    // Himmelsbrücke mit goldenen Stützbeinen
+    const yB = yb + H * 0.46, L = Math.hypot(T[0][0] - T[1][0], T[0][1] - T[1][1]), bx = (T[0][0] + T[1][0]) / 2, bz = (T[0][1] + T[1][1]) / 2;
+    k.box(glasH(), L - 0.18, 0.07, 0.075, bx, yB, bz, PI / 4);
+    k.box(MM.gold(), L - 0.16, 0.014, 0.09, bx, yB - 0.014, bz, PI / 4);
+    k.box(MM.gold(), L - 0.16, 0.014, 0.09, bx, yB + 0.07, bz, PI / 4);
+    if (lvl >= 2) { const ux = Math.cos(PI / 4), uz = -Math.sin(PI / 4); for (const s of [-1, 1]) rohr(k, MM.gold(), bx + s * ux * 0.12, yB - 0.014, bz + s * uz * 0.12, bx + s * ux * 0.2, yB - 0.2, bz + s * uz * 0.2, 0.01, 6); }
+    if (lvl >= 4) birnen(k, D ? 7 : 4, T[0][0] - 0.12 * 0.707, yB + 0.085, T[0][1] + 0.12 * 0.707, T[1][0] + 0.12 * 0.707, yB + 0.085, T[1][1] - 0.12 * 0.707, 0.009);
+    if (lvl >= 3) { const y2 = yb + H * 0.72; k.box(glasH(), L - 0.2, 0.04, 0.05, bx, y2, bz, PI / 4); k.box(MM.goldHell(), L - 0.18, 0.01, 0.06, bx, y2 + 0.04, bz, PI / 4); }
+  }
+
+  // ---------- Gold-Nadel: sehr hoher, schlanker Turm mit goldener Spitze ----------
+  function goldNadel(k, def, lvl) {
+    const D = k.D, y0 = 0.06, H = [1.35, 1.9, 2.45, 3.0, 3.55][lvl - 1], cx = -0.03, cz = -0.03, seg = 8;
+    turmPlatz(k, "Gold-Nadel", "#ffb020");
+    // Stufen-Podest
+    k.zyl(MM.weiss(), 0.34, 0.04, cx, y0, cz, seg);
+    k.zyl(MM.gold(), 0.3, 0.03, cx, y0 + 0.04, cz, seg);
+    k.zyl(MM.weiss(), 0.27, 0.03, cx, y0 + 0.07, cz, seg);
+    const yb = y0 + 0.1, S = H * 0.74, ab = [[0.21, 0.36], [0.17, 0.28], [0.135, 0.2], [0.105, 0.16]];
+    let y = yb;
+    ab.forEach(([r, f], i) => {
+      const h = S * f, r1 = (ab[i + 1] ? ab[i + 1][0] : 0.08) * 1.08;
+      k.konus(i === 3 ? glasGold() : glasH(), r, r1 / r, h, cx, y, cz, seg);
+      ringe(k, MM.weiss(), r, r1, h, cx, y, cz, [0.18, 0.12, 0.1][D], seg);
+      for (let j = 0; j < 8; j += (D ? 1 : 2)) { const a = j / 8 * TAU; rohr(k, MM.gold(), cx + Math.sin(a) * r, y, cz + Math.cos(a) * r, cx + Math.sin(a) * r1, y + h, cz + Math.cos(a) * r1, 0.006, 4); }
+      y += h;
+      k.zyl(MM.gold(), r1 + 0.018, 0.022, cx, y, cz, seg);
+      y += 0.022;
+    });
+    // Aussichts-Ring und goldene Nadel
+    k.zyl(glasT(), 0.11, 0.05, cx, y, cz, 16);
+    k.zyl(MM.goldHell(), 0.12, 0.012, cx, y + 0.05, cz, 16);
+    k.konus(MM.gold(), 0.07, 0.4, 0.08, cx, y + 0.062, cz, seg);
+    const hn = H - (y + 0.142 - yb);
+    k.kegel(MM.gold(), 0.03, Math.max(0.25, hn), cx, y + 0.142, cz, 8);
+    k.kugel(MM.goldHell(), 0.022, cx, y + 0.142 + Math.max(0.25, hn) * 0.3, cz, 1, 1, 10);
+    k.funkel.push([cx, y + 0.142 + Math.max(0.25, hn), cz]);
+    if (lvl >= 3) for (let i = 0; i < [6, 10, 12][D]; i++) { const a = i / [6, 10, 12][D] * TAU; k.kugel(MM.birne(), 0.01, cx + Math.cos(a) * 0.122, y + 0.025, cz + Math.sin(a) * 0.122, 1, 1, 6); }
+    if (lvl >= 5) kroneAn(k, cx, y + 0.062, cz, 1.15);
+  }
+
+  // ---------- Segel-Hotel: elegantes Segel auf eigener Insel mit Brücke und Hubschrauber-Landeplatz ----------
+  function segelHotel(k, def, lvl) {
+    const D = k.D, H = [1.2, 1.55, 1.9, 2.25, 2.6][lvl - 1];
+    // Meer mit weißem Rand
+    k.box(MM.weiss(), 0.96, 0.02, 0.96, 0, 0, 0);
+    k.box(MM.wasser(), 0.92, 0.024, 0.92, 0, 0, 0);
+    const ix = -0.1, iz = -0.1, yI = 0.024;
+    k.zyl(MM.flach(), 0.38, 0.003, ix, yI, iz, 28);
+    k.zyl(MM.sand(), 0.3, 0.02, ix, yI, iz, 28);
+    k.zyl(MM.weiss(), 0.25, 0.022, ix, yI + 0.02, iz, 28);
+    k.zyl(MM.gold(), 0.255, 0.006, ix, yI + 0.04, iz, 28);
+    const yS = yI + 0.042;
+    // Brücke zum Ufer (nach vorne links) mit Laternen
+    { const ax = ix + 0.05, az = iz + 0.26, bx = 0.1, bz = 0.47, dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz), ry = Math.atan2(dx, dz), mxp = (ax + bx) / 2, mzp = (az + bz) / 2;
+      k.box(MM.weiss(), 0.075, 0.014, L, mxp, 0.04, mzp, ry);
+      k.box(F("#c9d3e8"), 0.05, 0.004, L, mxp, 0.054, mzp, ry);
+      for (const s of [-1, 1]) k.box(MM.goldHell(), 0.006, 0.014, L, mxp + Math.cos(ry) * s * 0.036, 0.054, mzp - Math.sin(ry) * s * 0.036, ry);
+      for (let i = 0; i < (D ? 3 : 2); i++) { const t = (i + 0.5) / (D ? 3 : 2); k.zyl(MM.weiss(), 0.012, 0.02, ax + dx * t, 0.022, az + dz * t, 8); }
+      if (D >= 1 && lvl >= 2) for (let i = 0; i < 3; i++) { const t = 0.2 + i * 0.3, px = ax + dx * t + Math.cos(ry) * 0.036, pz = az + dz * t - Math.sin(ry) * 0.036; k.zyl(MM.goldHell(), 0.003, 0.05, px, 0.054, pz, 4); k.kugel(MM.birne(), 0.008, px, 0.106, pz, 1, 1, 6); } }
+    // Das Segel (Profil u nach vorne, y hoch, Tiefe w)
+    const ry = PI / 4 - 0.62, R = rahmen(k, ix + 0.02, yS, iz + 0.02, ry), wd = 0.24, uM = -0.25, uV = 0.24;
+    const P0 = [uV, 0], P1 = [uV + 0.13, H * 0.55], P2 = [uM + 0.04, H];
+    const kurve = t => [(1 - t) * (1 - t) * P0[0] + 2 * (1 - t) * t * P1[0] + t * t * P2[0], (1 - t) * (1 - t) * P0[1] + 2 * (1 - t) * t * P1[1] + t * t * P2[1]];
+    const uBei = y => { let lo = 0, hi = 1; for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; if (kurve(m)[1] < y) lo = m; else hi = m; } return kurve((lo + hi) / 2)[0]; };
+    const sh = new T3.Shape();
+    sh.moveTo(uM, 0); sh.lineTo(uV, 0); sh.quadraticCurveTo(P1[0], P1[1], P2[0], P2[1]); sh.lineTo(uM, H); sh.lineTo(uM, 0);
+    const kg = new T3.ExtrudeGeometry(sh, { depth: wd, bevelEnabled: false, curveSegments: [8, 14, 22][D] });
+    kg.translate(0, 0, -wd / 2);
+    R.teil(MM.weiss(), kg, 0, 0, 0, 1, 1, 1); kg.dispose();
+    // Glasflächen an beiden Seiten (leicht türkis), mit weißen Etagenlinien
+    const sg = mat("segelGlas", { color: "#3cc4f0", roughness: 0.1, metalness: 0.3, envMapIntensity: 1.3, side: T3.DoubleSide, emissive: "#ffd890", emissiveIntensity: 0, nacht: 1.0 });
+    const ins = new T3.Shape(), e = 0.035;
+    ins.moveTo(uM + e, 0.06); ins.lineTo(uBei(0.06) - e, 0.06);
+    const nS = [6, 12, 18][D];
+    for (let i = 1; i <= nS; i++) { const yy = 0.06 + (H - 0.06 - 0.09) * i / nS; ins.lineTo(uBei(yy) - e, yy); }
+    ins.lineTo(uM + e, H - 0.09); ins.lineTo(uM + e, 0.06);
+    const ig = new T3.ShapeGeometry(ins);
+    for (const s of [-1, 1]) R.teil(sg, ig, 0, 0, s * (wd / 2 + 0.002), 1, 1, 1);
+    ig.dispose();
+    for (let yy = 0.14; yy < H - 0.1; yy += [0.16, 0.1, 0.08][D]) { const u1 = uBei(yy) - e, L = u1 - uM - e; if (L > 0.02) for (const s of [-1, 1]) R.box(MM.weiss(), L, 0.007, 0.006, uM + e + L / 2, yy, s * (wd / 2 + 0.004)); }
+    // Segeltuch vorne: helle, leicht türkise Haut mit Rippen
+    { const tuch = mat("segelTuch", { color: "#e6fdff", roughness: 0.35, metalness: 0.05, side: T3.DoubleSide, emissive: "#bff6ff", emissiveIntensity: 0.05, nacht: 0.5, nachtBasis: 0.05 });
+      const n = [10, 18, 28][D], pos = [], o = 0.012, w2 = wd / 2 - 0.012;
+      const pt = t => { const a = kurve(t), b = kurve(Math.min(1, t + 0.01)), c = kurve(Math.max(0, t - 0.01)), tx = b[0] - c[0], ty = b[1] - c[1], l = Math.hypot(tx, ty) || 1; return [a[0] + ty / l * o, a[1] - tx / l * o]; };
+      for (let i = 0; i < n; i++) {
+        const a = pt(i / n * 0.97), b = pt((i + 1) / n * 0.97);
+        pos.push(a[0], a[1], -w2, b[0], b[1], -w2, a[0], a[1], w2, b[0], b[1], -w2, b[0], b[1], w2, a[0], a[1], w2);
+      }
+      const tg = new T3.BufferGeometry(); tg.setAttribute("position", new T3.Float32BufferAttribute(pos, 3)); tg.computeVertexNormals();
+      R.teil(tuch, tg, 0, 0, 0, 1, 1, 1); tg.dispose();
+      const nr = [4, 6, 8][D];
+      for (let i = 1; i <= nr; i++) { const t = i / (nr + 1) * 0.95, p = pt(t), q = pt(t + 0.01), a = Math.atan2(q[1] - p[1], q[0] - p[0]); R.teil(lvl >= 3 ? MM.goldHell() : MM.weiss(), k.G.box, p[0], p[1], 0, 0.012, 0.012, wd + 0.012, 0, 0, a); }
+    }
+    // Mast hinten mit Spitze und Querstreben
+    R.box(MM.weiss(), 0.05, H + 0.12, 0.07, uM - 0.02, 0, 0);
+    R.teil(MM.weiss(), k.G.kegel(8), uM - 0.02, H + 0.12, 0, 0.035, 0.26 + 0.03 * lvl, 0.035);
+    R.box(MM.gold(), 0.06, 0.016, 0.08, uM - 0.02, H + 0.1, 0);
+    for (let i = 1; i <= (D ? 5 : 3); i++) { const yy = H * i / ((D ? 5 : 3) + 1); R.box(MM.goldHell(), 0.012, 0.012, wd + 0.02, uM - 0.004, yy, 0); }
+    const spitze = R.p(uM - 0.02, H + 0.38 + 0.03 * lvl, 0);
+    k.funkel.push([spitze.x, spitze.y, spitze.z]);
+    // Hubschrauber-Landeplatz (ab Stufe 2): ragt hinten am Mast zur Kamera-Seite (+w) heraus
+    if (lvl >= 2) {
+      const hu = uM - 0.08, hy = H * 0.84, hw = wd / 2 + 0.08;
+      R.teil(MM.weiss(), k.G.zyl(D ? 20 : 12), hu, hy, hw, 0.1, 0.014, 0.1);
+      R.teil(MM.tuerkis(), k.G.zyl(D ? 20 : 12), hu, hy + 0.014, hw, 0.085, 0.002, 0.085);
+      R.teil(MM.gold(), k.G.torus(D ? 24 : 14, 0.08), hu, hy + 0.016, hw, 0.088, 0.088, 0.088, PI / 2);
+      R.box(MM.weiss(), 0.012, 0.003, 0.07, hu - 0.025, hy + 0.016, hw); R.box(MM.weiss(), 0.012, 0.003, 0.07, hu + 0.025, hy + 0.016, hw); R.box(MM.weiss(), 0.05, 0.003, 0.012, hu, hy + 0.016, hw);
+      const a = R.p(hu + 0.04, hy, hw - 0.05), b = R.p(uM, hy - 0.14, wd / 2);
+      rohr(k, MM.goldHell(), a.x, a.y, a.z, b.x, b.y, b.z, 0.008, 6);
+      if (D >= 1) { const c = R.p(hu, hy + 0.02, hw); for (let i = 0; i < 6; i++) { const t = i / 6 * TAU; k.kugel(MM.birne(), 0.006, c.x + Math.cos(t) * 0.094, c.y, c.z + Math.sin(t) * 0.094, 1, 1, 6); } }
+    }
+    // Lichter am Mast (ab Stufe 4)
+    if (lvl >= 4) for (let i = 0; i < (D ? 5 : 3); i++) { const q = R.p(uM - 0.02, H + 0.14 + i * 0.045, 0.04); k.kugel(MM.birne(), 0.008, q.x, q.y, q.z, 1, 1, 6); }
+    // Palmen, Boote, Schild
+    k.palme(ix + 0.2, iz - 0.12, 0.42, yS); k.palme(ix - 0.13, iz + 0.19, 0.4, yS);
+    if (D >= 1) k.palme(ix + 0.19, iz + 0.12, 0.36, yS);
+    if (lvl >= 3 && D >= 1) boot(k, 0.34, 0.03, -0.32, 1.1, "#4fe0d8");
+    if (lvl >= 4 && D >= 1) boot(k, -0.36, 0.03, 0.34, 0.3, "#ff7fb0");
+    k.schild("Segel-Hotel", "#16b5b0", 0.26, 0.04, 0.2, 0.22, PI / 4, { verh: 0.24 });
+    if (lvl >= 5) kroneAn(k, spitze.x, spitze.y - 0.04, spitze.z, 1.1);
+  }
+
+  // ---------- Palmen-Insel: Atlantis-Palast – zwei rosa Türme, riesiger Bogen, Pool davor ----------
+  function atlantisPalast(k, def, lvl) {
+    const D = k.D, y0 = 0.05, H = [0.66, 0.8, 0.94, 1.08, 1.22][lvl - 1];
+    sockel(k, "#fff4e6");
+    k.box(F("#fff0c8"), 0.92, 0.01, 0.92, 0, 0.04, 0);
+    const R = rahmen(k, 0, 0, 0, PI / 4), wB = -0.13, dB = 0.2;
+    const koral = FG("#ff8f80"), lachs = F("#ffbfae"), weiss = MM.weiss(), gold = MM.gold();
+    // langes weißes Podest
+    R.box(weiss, 0.92, 0.06, 0.3, 0, y0, wB);
+    R.box(MM.fenster(), 0.86, 0.03, 0.005, 0, y0 + 0.015, wB + 0.152);
+    R.box(gold, 0.94, 0.01, 0.31, 0, y0 + 0.06, wB);
+    const yP = y0 + 0.07;
+    // zwei Türme
+    for (const s of [-1, 1]) {
+      const uC = s * 0.32, bw = 0.2;
+      R.box(koral, bw, H, dB, uC, yP, wB);
+      R.box(weiss, 0.02, H, dB + 0.01, uC + s * (bw / 2 - 0.01), yP, wB);   // weiße Außenkante
+      R.box(weiss, 0.02, H, dB + 0.01, uC - s * (bw / 2 - 0.01), yP, wB);
+      const rows = Math.floor((H - 0.06) / [0.12, 0.075, 0.06][D]);
+      for (let r = 0; r < rows; r++) {
+        const yy = yP + 0.04 + r * (H - 0.08) / rows;
+        R.box(weiss, bw - 0.03, 0.008, 0.012, uC, yy - 0.012, wB + dB / 2 + 0.004);
+        for (const c of [-1, 0, 1]) R.box(MM.fenster(), 0.035, 0.03, 0.005, uC + c * 0.05, yy, wB + dB / 2 + 0.002);
+      }
+      // Stufenkrone oben
+      const yt = yP + H;
+      R.box(gold, bw + 0.014, 0.014, dB + 0.014, uC, yt, wB);
+      R.box(lachs, bw * 0.72, 0.08, dB * 0.72, uC, yt + 0.014, wB);
+      R.box(gold, bw * 0.76, 0.01, dB * 0.76, uC, yt + 0.094, wB);
+      const kp = R.p(uC, yt + 0.104, wB);
+      k.halb(MM.goldHell(), 0.05, kp.x, kp.y, kp.z, 1.2);
+      k.zyl(gold, 0.004, 0.06, kp.x, kp.y + 0.05, kp.z, 5);
+      k.funkel.push([kp.x, kp.y + 0.12, kp.z]);
+      if (lvl >= 3) for (const c of [-1, 1]) R.box(gold, 0.008, H, 0.008, uC + c * (bw / 2), yP, wB + dB / 2 + 0.006);
+    }
+    // Mittelteil mit riesigem Bogen (Öffnung in der Mitte)
+    const Ht = H * 0.9, rA = 0.13, yA = Ht - 0.15 - rA, ub = 0.22, dM = dB * 0.86;
+    const sh = new T3.Shape();
+    sh.moveTo(-ub, 0); sh.lineTo(-rA, 0); sh.lineTo(-rA, yA); sh.absarc(0, yA, rA, PI, 0, true); sh.lineTo(rA, 0); sh.lineTo(ub, 0); sh.lineTo(ub, Ht); sh.lineTo(-ub, Ht); sh.lineTo(-ub, 0);
+    const bg = new T3.ExtrudeGeometry(sh, { depth: dM, bevelEnabled: false, curveSegments: [8, 14, 20][D] });
+    bg.translate(0, 0, -dM / 2);
+    R.teil(weiss, bg, 0, yP, wB, 1, 1, 1); bg.dispose();
+    R.teil(gold, k.G.bogen(D ? 24 : 14, 0.07, PI), 0, yP + yA, wB + dM / 2 + 0.004, rA + 0.008, rA + 0.008, rA + 0.008);
+    for (const s of [-1, 1]) R.box(gold, 0.012, yA, 0.012, s * (rA + 0.008), yP, wB + dM / 2 + 0.004);
+    // Fensterreihen über dem Bogen
+    for (let r = 0; r < 2; r++) for (let c = -3; c <= 3; c++) R.box(MM.fenster(), 0.03, 0.026, 0.005, c * 0.055, yP + Ht - 0.05 - r * 0.05, wB + dM / 2 + 0.002);
+    R.box(gold, 2 * ub, 0.014, dM + 0.01, 0, yP + Ht, wB);
+    R.box(lachs, 2 * ub - 0.04, 0.03, dM - 0.03, 0, yP + Ht + 0.014, wB);
+    // Pool davor
+    R.box(weiss, 0.64, 0.02, 0.24, 0, y0, 0.24);
+    R.box(MM.wasser(), 0.6, 0.022, 0.2, 0, y0 + 0.001, 0.24);
+    const pk = R.p(0, y0, 0.24);
+    if (D >= 1) { k.zyl(weiss, 0.05, 0.03, pk.x, y0, pk.z, 14); k.zyl(MM.flach(), 0.04, 0.032, pk.x, y0, pk.z, 14); }
+    if (lvl >= 4) { k.zyl(gold, 0.012, 0.06, pk.x, y0 + 0.02, pk.z, 8); k.kugel(MM.goldHell(), 0.018, pk.x, y0 + 0.09, pk.z); if (D >= 2) k.kegel(mat("fontaene", { color: "#e8ffff", transparent: true, opacity: 0.55, roughness: 0.1, depthWrite: false, emissive: "#bff7ff", emissiveIntensity: 0.2 }), 0.02, 0.07, pk.x, y0 + 0.1, pk.z, 8); }
+    if (D >= 1) for (const s of [-1, 1]) { const q = R.p(s * 0.24, y0, 0.24); k.torus(F(s > 0 ? "#ff7fb0" : "#ffd84a"), 0.022, 0.008, q.x, y0 + 0.026, q.z, PI / 2, 0, 0, 10); }
+    // Liegen und Palmen
+    for (let i = 0; i < (D ? 4 : 2); i++) { const q = R.p(-0.27 + i * 0.18, y0, 0.4); k.box(F("#ffffff"), 0.05, 0.012, 0.09, q.x, y0, q.z, PI / 4); k.box(F(i % 2 ? "#4fe0d8" : "#ff9e8f"), 0.045, 0.006, 0.08, q.x, y0 + 0.012, q.z, PI / 4); }
+    for (const s of [-1, 1]) { const q = R.p(s * 0.42, 0, 0.2); k.palme(q.x, q.z, 0.75, y0); }
+    if (lvl >= 2 && D >= 1) for (const s of [-1, 1]) { const q = R.p(s * 0.46, 0, -0.02); k.palme(q.x, q.z, 0.6, y0); }
+    k.schild("Atlantis-Palast", "#ff7f6e", 0.36, y0, 0.36, 0.26, PI / 4, { verh: 0.22 });
+    if (lvl >= 5) { const c = R.p(0, yP + Ht + 0.044, wB); kroneAn(k, c.x, c.y, c.z, 1.2); }
+  }
+
+  // ---------- Palmen-Insel: Welt-Dorf – bunter Markt mit Pavillons aus vielen Ländern ----------
+  function lampions(k, n, a, b, sag) {
+    const p = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t];
+    for (let i = 0; i < n; i++) { const q = p((i + 0.5) / n); k.kugel(F(["#ff5d8f", "#ffb020", "#ffd84a", "#ff7fb0"][i % 4]), 0.013, q[0], q[1] - 0.012, q[2], 1.25, 1, 8); if (k.D >= 1) k.zyl(MM.goldHell(), 0.007, 0.006, q[0], q[1] + 0.003, q[2], 6); }
+    for (let i = 0; i < (k.D ? 4 : 2); i++) { const P = p(i / (k.D ? 4 : 2)), Q = p((i + 1) / (k.D ? 4 : 2)); rohr(k, MM.weiss(), P[0], P[1], P[2], Q[0], Q[1], Q[2], 0.0016, 4); }
+  }
+  function wimpel(k, n, a, b, sag) {
+    const p = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t];
+    const ry = Math.atan2(b[0] - a[0], b[2] - a[2]) + PI / 2;
+    for (let i = 0; i < n; i++) { const q = p((i + 0.5) / n); k.geo(F(REGENBOGEN[i % REGENBOGEN.length]), k.G.kegel(3), mx(q[0], q[1], q[2], 0.016, 0.035, 0.004, PI, ry, 0)); }
+    for (let i = 0; i < (k.D ? 4 : 2); i++) { const P = p(i / (k.D ? 4 : 2)), Q = p((i + 1) / (k.D ? 4 : 2)); rohr(k, MM.weiss(), P[0], P[1], P[2], Q[0], Q[1], Q[2], 0.0016, 4); }
+  }
+  function marktstand(k, x, z, ry, f1, f2, y0) {
+    const c = Math.cos(ry), s = Math.sin(ry), P = (u, w) => [x + u * c + w * s, z - u * s + w * c];
+    k.box(MM.weiss(), 0.13, 0.05, 0.07, x, y0, z, ry);
+    k.box(F(f2), 0.135, 0.012, 0.075, x, y0 + 0.05, z, ry);
+    for (const [u, w] of [[-0.06, -0.03], [0.06, -0.03], [-0.06, 0.03], [0.06, 0.03]]) { const p = P(u, w); k.zyl(MM.weiss(), 0.004, 0.13, p[0], y0, p[1], 4); }
+    for (let i = 0; i < 4; i++) { const u = -0.054 + i * 0.036, p = P(u, 0.005); k.box(F(i % 2 ? "#ffffff" : f1), 0.036, 0.005, 0.11, p[0], y0 + 0.13, p[1], ry, 0.25); }
+    if (k.D >= 1) for (let i = 0; i < 4; i++) { const p = P(-0.045 + i * 0.03, 0.015); k.kugel(F(["#ff5d5d", "#ffd84a", "#5fd36b", "#ff9f43"][i]), 0.011, p[0], y0 + 0.072, p[1], 1, 1, 6); }
+  }
+  function weltDorf(k, def, lvl) {
+    const D = k.D, y0 = 0.05;
+    sockel(k, "#fff3d6");
+    k.box(F("#ffeab8"), 0.92, 0.01, 0.92, 0, 0.04, 0);
+    if (D >= 1) { k.zyl(F("#ffffff"), 0.16, 0.004, 0.04, y0, 0.04, 24); k.zyl(F("#bff6f2"), 0.12, 0.005, 0.04, y0, 0.04, 24); }
+    // Pavillon mit Kuppel (hinten links)
+    { const px = -0.24, pz = -0.24;
+      k.zyl(MM.weiss(), 0.13, 0.17, px, y0, pz, 8);
+      for (const ry of [PI / 4 - 0.4, PI / 4 + 0.4]) bogenFenster(k, FG("#16b5b0"), px + Math.sin(ry) * 0.123, y0, pz + Math.cos(ry) * 0.123, 0.05, 0.08, ry, MM.gold());
+      k.zyl(MM.gold(), 0.135, 0.014, px, y0 + 0.17, pz, 8);
+      k.zyl(MM.weiss(), 0.1, 0.03, px, y0 + 0.184, pz, 16);
+      k.halb(MM.tuerkisHell(), 0.1, px, y0 + 0.214, pz, 1.15);
+      k.zyl(MM.gold(), 0.005, 0.06, px, y0 + 0.32, pz, 5); k.kugel(MM.goldHell(), 0.014, px, y0 + 0.385, pz);
+      k.funkel.push([px, y0 + 0.4, pz]); }
+    // Pagode (ab Stufe 2, hinten rechts)
+    if (lvl >= 2) { const px = 0.24, pz = -0.27; let y = y0;
+      for (let i = 0; i < (lvl >= 4 ? 3 : 2); i++) {
+        const b = 0.15 - i * 0.03;
+        k.box(F(i ? "#ffffff" : "#ff5d5d"), b * 0.7, 0.07, b * 0.7, px, y, pz); y += 0.07;
+        k.dach(FG("#ff5d8f"), b * 1.35, 0.05, b * 1.35, px, y, pz);
+        k.box(MM.gold(), b * 1.0, 0.008, b * 1.0, px, y, pz); y += 0.035;
+      }
+      k.zyl(MM.gold(), 0.005, 0.07, px, y, pz, 5); k.kugel(MM.goldHell(), 0.012, px, y + 0.07, pz);
+      if (D >= 1) for (const s of [-1, 1]) k.kugel(F("#ff5d5d"), 0.016, px + 0.065, y0 + 0.05, pz + s * 0.04, 1.3, 1, 8); }
+    // Windmühle (ab Stufe 3, links vorne)
+    if (lvl >= 3) { const px = -0.3, pz = 0.16, hm = 0.26;
+      k.konus(MM.weiss(), 0.075, 0.65, hm, px, y0, pz, D ? 12 : 8);
+      k.box(FG("#7fb5ff"), 0.03, 0.06, 0.005, px + 0.05, y0, pz + 0.05, PI / 4);
+      k.kegel(FG("#7fb5ff"), 0.06, 0.08, px, y0 + hm, pz, D ? 12 : 8);
+      const hx = px + 0.055, hz = pz + 0.055, hy = y0 + hm - 0.01;
+      k.kugel(MM.gold(), 0.014, hx, hy, hz);
+      for (let i = 0; i < 4; i++) {
+        const a = i / 4 * TAU + 0.35, ox = -Math.sin(a) * 0.062, oy = Math.cos(a) * 0.062;
+        k.geo(MM.weiss(), k.G.box, mx(hx + 0.707 * ox + 0.004, hy + oy, hz - 0.707 * ox + 0.004, 0.032, 0.11, 0.004, 0, PI / 4, a));
+        k.geo(F(i % 2 ? "#ff7fb0" : "#ffd84a"), k.G.box, mx(hx + 0.707 * ox + 0.008, hy + oy, hz - 0.707 * ox + 0.008, 0.022, 0.095, 0.003, 0, PI / 4, a));
+      }
+      if (D >= 1) for (let i = 0; i < 4; i++) { const a = i / 4 * TAU; k.kugel(F(["#ff5d8f", "#ffd84a", "#b48cff", "#ff9f43"][i]), 0.014, px + Math.cos(a) * 0.1, y0 + 0.01, pz + Math.sin(a) * 0.1, 0.8); } }
+    // Marktstände
+    const staende = [[0.06, -0.1, 0, "#ff5d8f", "#ffd84a"], [0.34, 0.0, -PI / 2, "#4fe0d8", "#ff9f43"], [-0.08, 0.32, PI / 2 + PI / 2, "#b48cff", "#5fd36b"], [0.2, 0.18, PI / 4, "#ff9f43", "#7fb5ff"], [-0.1, 0.12, -PI / 4, "#5fd36b", "#ff7fb0"]];
+    staende.slice(0, [2, 3, 3, 4, 5][lvl - 1]).forEach(([x, z, ry, a, b]) => marktstand(k, x, z, ry, a, b, y0));
+    // Lampion- und Wimpelketten zwischen Masten
+    const masten = [[-0.42, -0.02], [0.02, -0.42], [0.42, 0.06], [0.06, 0.42]];
+    masten.forEach(([x, z]) => { k.zyl(MM.weiss(), 0.006, 0.3, x, y0, z, 6); k.kugel(MM.gold(), 0.012, x, y0 + 0.31, z); });
+    const mh = y0 + 0.29;
+    wimpel(k, D ? 10 : 6, [masten[0][0], mh, masten[0][1]], [masten[1][0], mh, masten[1][1]], 0.05);
+    lampions(k, D ? 8 : 5, [masten[1][0], mh, masten[1][1]], [masten[2][0], mh, masten[2][1]], 0.06);
+    if (lvl >= 4) { lampions(k, D ? 8 : 5, [masten[2][0], mh, masten[2][1]], [masten[3][0], mh, masten[3][1]], 0.06); wimpel(k, D ? 10 : 6, [masten[3][0], mh, masten[3][1]], [masten[0][0], mh, masten[0][1]], 0.05); }
+    // Eingangstor mit Schild
+    { const tx = 0.3, tz = 0.3, c = Math.cos(PI / 4), s = -Math.sin(PI / 4);
+      for (const q of [-1, 1]) { const x = tx + q * c * 0.16, z = tz + q * s * 0.16; k.zyl(FG("#16b5b0"), 0.016, 0.2, x, y0, z, 10); k.kegel(MM.gold(), 0.022, 0.04, x, y0 + 0.2, z, 10); }
+      k.box(MM.gold(), 0.34, 0.014, 0.02, tx, y0 + 0.2, tz, PI / 4);
+      k.schild("Welt-Dorf", "#ff5d8f", tx + 0.004, y0 + 0.13, tz + 0.004, 0.26, PI / 4, { verh: 0.25 }); }
+    // Riesen-Globus in der Mitte (ab Stufe 4)
+    if (lvl >= 4) { const gx = 0.04, gz = 0.04;
+      k.zyl(MM.weiss(), 0.05, 0.04, gx, y0, gz, 14); k.konus(MM.gold(), 0.03, 0.6, 0.08, gx, y0 + 0.04, gz, 10);
+      k.kugel(MM.tuerkisHell(), 0.09, gx, y0 + 0.21, gz, 1, 1, D ? 20 : 12);
+      if (D >= 1) [[0.6, 0.3], [2.2, -0.2], [3.6, 0.5], [5.0, -0.4], [1.2, -0.6]].forEach(([a, b]) => k.ellip(F("#5fd36b"), 0.035, 0.03, 0.022, gx + Math.cos(a) * Math.cos(b) * 0.085, y0 + 0.21 + Math.sin(b) * 0.085, gz + Math.sin(a) * Math.cos(b) * 0.085, 0, -a, b, 8));
+      k.torus(MM.gold(), 0.11, 0.006, gx, y0 + 0.21, gz, PI / 2 - 0.4, PI / 4, 0, D ? 28 : 16);
+      if (lvl >= 5) kroneAn(k, gx, y0 + 0.3, gz, 0.85); else k.funkel.push([gx, y0 + 0.32, gz]); }
+    k.palme(0.42, -0.42, 0.7, y0);
+    if (D >= 1) k.palme(-0.42, 0.42, 0.6, y0);
+  }
+
+  // ---------- Palmen-Insel: Lagunen-Wasserpark – hoher Rutschenturm, bunte Röhren, Wellenbecken ----------
+  function lagunenWasserpark(k, def, lvl) {
+    const D = k.D, y0 = 0.04, Ht = 0.5 + 0.09 * lvl, tx = -0.25, tz = -0.25;
+    sockel(k, "#fff6dc");
+    k.box(MM.sandHell(), 0.92, 0.01, 0.92, 0, y0, 0);
+    // Wellenbecken (diagonal, zur Kamera hin)
+    const lx = 0.13, lz = 0.13, rot = PI / 4;
+    k.geo(MM.sand(), k.G.zyl(32), mx(lx, y0, lz, 0.42, 0.012, 0.3, 0, rot));
+    k.geo(MM.weiss(), k.G.zyl(32), mx(lx, y0, lz, 0.38, 0.02, 0.26, 0, rot));
+    k.geo(MM.flach(), k.G.zyl(32), mx(lx, y0, lz, 0.355, 0.022, 0.235, 0, rot));
+    k.geo(MM.wasser(), k.G.zyl(32), mx(lx + 0.04, y0, lz + 0.04, 0.27, 0.024, 0.17, 0, rot));
+    const wl = [4, 6, 7][D];
+    for (let i = 0; i < wl; i++) { const t = (i + 0.5) / wl - 0.5, x = lx + t * 0.42, z = lz + t * 0.42; k.geo(F("#ffffff"), k.G.box, mx(x, y0 + 0.025, z, 0.008, 0.003, 0.3 - Math.abs(t) * 0.36, 0, rot)); }
+    // Rutschenturm
+    const legs = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    legs.forEach(([sx, sz]) => k.zyl(MM.gold(), 0.009, Ht, tx + sx * 0.075, y0, tz + sz * 0.075, 6));
+    const eb = [0.36, 0.7, 1].filter((f, i) => i < 2 || lvl >= 2);
+    eb.forEach(f => { const y = y0 + Ht * f; k.box(MM.tuerkis(), 0.19, 0.02, 0.19, tx, y - 0.02, tz); k.box(MM.weiss(), 0.19, 0.03, 0.006, tx, y, tz + 0.093); k.box(MM.weiss(), 0.006, 0.03, 0.19, tx + 0.093, y, tz); });
+    // Treppe im Zickzack
+    if (D >= 1) for (let i = 0; i < 6; i++) { const t = i / 6, y = y0 + Ht * t; k.box(F("#ffd84a"), 0.07, 0.008, 0.03, tx - 0.11, y, tz - 0.05 + (i % 2) * 0.1, 0, (i % 2 ? -1 : 1) * 0.5); }
+    // Dach: gestreiftes Zelt
+    const yd = y0 + Ht;
+    for (const [sx, sz] of legs) k.zyl(MM.weiss(), 0.004, 0.1, tx + sx * 0.085, yd, tz + sz * 0.085, 4);
+    k.kegel(FG("#ff5d8f"), 0.15, 0.1, tx, yd + 0.1, tz, D ? 12 : 8);
+    if (D >= 1) k.kegel(F("#ffffff"), 0.155, 0.02, tx, yd + 0.1, tz, D ? 12 : 8);
+    k.zyl(MM.gold(), 0.004, 0.06, tx, yd + 0.2, tz, 5); k.kugel(MM.goldHell(), 0.016, tx, yd + 0.26, tz);
+    k.funkel.push([tx, yd + 0.28, tz]);
+    // Röhrenrutschen
+    const rr = 0.024;
+    const kette = (pkt, farbe) => { for (let i = 0; i < pkt.length - 1; i++) { rohr(k, FG(farbe), ...pkt[i], ...pkt[i + 1], rr); if (D >= 1) k.kugel(FG(farbe), rr, ...pkt[i + 1], 1, 1, 8); } k.kugel(F("#ffffff"), 0.03, ...pkt[pkt.length - 1], 0.4, 1, 8); };
+    const nn = [8, 14, 20][D];
+    // 1) gelbe Spirale um den Turm
+    { const p = [], y1 = y0 + Ht * 0.7; for (let i = 0; i <= nn; i++) { const t = i / nn, a = PI * 0.25 + t * TAU * 1.5; p.push([tx + Math.cos(a) * 0.16, y1 - t * (y1 - y0 - 0.06), tz + Math.sin(a) * 0.16]); } p.push([tx + 0.25, y0 + 0.04, tz + 0.2]); kette(p, "#ffd84a"); }
+    // 2) pinke Wellenrutsche vom Dach ins Becken (ab Stufe 1)
+    { const p = [], y1 = yd - 0.01; for (let i = 0; i <= nn; i++) { const t = i / nn; const q = Math.sin(t * TAU) * 0.15; p.push([tx + 0.1 + t * 0.36 + q * 0.707, y1 - t * (y1 - y0 - 0.05), tz + 0.06 + t * 0.38 - q * 0.707]); } kette(p, "#ff5d8f"); }
+    // 3) türkiser Trichter (ab Stufe 3)
+    if (lvl >= 3) { const fx = 0.28, fz = -0.26, fy = y0 + 0.16;
+      for (const [sx, sz] of [[-1, 0], [1, 0], [0, 1]]) k.zyl(MM.weiss(), 0.006, 0.16, fx + sx * 0.06, y0, fz + sz * 0.06, 4);
+      k.konus(FG("#4fe0d8"), 0.04, 3.0, 0.08, fx, fy, fz, D ? 18 : 10);
+      k.torus(MM.gold(), 0.12, 0.008, fx, fy + 0.08, fz, PI / 2, 0, 0, D ? 24 : 14);
+      const p = [[tx + 0.09, y0 + Ht * 0.36 + 0.03, tz - 0.02], [0.02, fy + 0.12, -0.3], [fx - 0.1, fy + 0.1, fz]]; kette(p, "#4fe0d8");
+      const q = [[fx, fy, fz], [fx + 0.02, y0 + 0.08, fz + 0.18], [0.3, y0 + 0.04, 0.0]]; kette(q, "#4fe0d8"); }
+    // 4) lila Steil-Rutsche (ab Stufe 4)
+    if (lvl >= 4) { const p = [], y1 = y0 + Ht - 0.01; for (let i = 0; i <= 6; i++) { const t = i / 6; const q = Math.sin(t * PI) * 0.1; p.push([tx - 0.06 + t * 0.26 - q, y1 - (y1 - y0 - 0.05) * Math.pow(t, 0.8), tz + 0.1 + t * 0.4 + q]); } kette(p, "#b48cff"); }
+    // Schwimmreifen, Liegen, Schirme, Palmen
+    if (D >= 1) for (let i = 0; i < 4; i++) k.torus(F(REGENBOGEN[i * 2]), 0.026, 0.009, lx - 0.08 + i * 0.07, y0 + 0.028, lz + 0.1 - i * 0.05, PI / 2, 0, 0, 10);
+    for (let i = 0; i < (D ? 3 : 2); i++) { const x = 0.42, z = -0.06 + i * 0.12; k.box(F("#ffffff"), 0.05, 0.012, 0.1, x, y0, z); k.box(F(REGENBOGEN[i * 2 + 1]), 0.045, 0.006, 0.09, x, y0 + 0.012, z); }
+    sonnenschirm(k, 0.4, 0.4, 0.18, "#ffd84a");
+    if (lvl >= 2) sonnenschirm(k, -0.38, 0.38, 0.18, "#4fe0d8");
+    k.palme(-0.42, 0.1, 0.7, y0); if (D >= 1) k.palme(0.1, -0.42, 0.7, y0);
+    k.schild("Lagunen-Park", "#16b5b0", 0.1, y0, 0.42, 0.26, 0, { verh: 0.24 });
+    if (lvl >= 5) kroneAn(k, tx, yd + 0.2, tz, 0.9);
+  }
+
   // ---------- Verzeichnis ----------
   const MODELLE = {
     sushi_restaurant: sushiRestaurant,
@@ -1689,7 +2143,10 @@
     flughafen_terminal: flughafen,
     taj_hotel: tajHotel,
     eisdiele, karussell, aquarium, wasserpark, achterbahn,
-    raketen_startplatz: raketenStartplatz
+    raketen_startplatz: raketenStartplatz,
+    spiral_turm: spiralTurm, kristall_turm: kristallTurm, zwillingstuerme, gold_nadel: goldNadel,
+    segel_hotel: segelHotel,
+    atlantis_palast: atlantisPalast, welt_dorf: weltDorf, lagunen_wasserpark: lagunenWasserpark
   };
   const idVon = def => (def && (def.modell3d || def.id)) || "";
   function hat(id) { return Object.prototype.hasOwnProperty.call(MODELLE, typeof id === "object" ? idVon(id) : id); }

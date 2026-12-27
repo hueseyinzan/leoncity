@@ -69,17 +69,20 @@
 
   // ---------- Kamera ----------
   let camX = 0, camY = 0, zoom = 1;
+  // Palmen-Insel (Zustand; Aufbau weiter unten bei palmeBauen)
+  const PALME = { an: false, soll: false, gruppe: null, strand: null, kulisse: [], kulPalmen: 0, kulLampen: 0, lampSich: null, glowSich: null, bahnen: null, segel: null, form: null, zoom: 0.3 };   // zoom: Start der Übersicht (Krone mit den Gebäuden groß, Wedel drumherum; weiter raus bis 0,17 mit zwei Fingern)
   const ziel = new THREE.Vector3(5, 0, 5), blick = new THREE.Vector3(5, 0, 5);
   let distIst = 18, tempo = new THREE.Vector2(), letztesSchieben = 0, gleiten = false, flug = null;
   const cam = {
     get x() { return camX; }, set x(v) { const d = v - camX; camX = v; if (d) schiebe(d, 0); },
     get y() { return camY; }, set y(v) { const d = v - camY; camY = v; if (d) schiebe(0, d); },
-    get zoom() { return zoom; }, set zoom(v) { zoom = clamp(+v || 1, 0.45, 2.6); }
+    get zoom() { return zoom; }, set zoom(v) { zoom = clamp(+v || 1, PALME.an ? 0.17 : 0.45, 2.6); }
   };
   let hfov = 0.6;
   function sichtBreite() { return (W / H > 0.6 ? 9.2 : 6.6); }
   const distSoll = () => sichtBreite() / zoom / (2 * Math.tan(hfov / 2));
-  const neigung = d => lerp(0.36, 0.98, clamp((d - 5) / 30, 0, 1));
+  // Palmen-Insel: in der weiten Übersicht steiler von oben, damit die Palmenform gut zu erkennen ist
+  const neigung = d => lerp(0.36, 0.98, clamp((d - 5) / 30, 0, 1)) + (PALME.an ? 0.22 * clamp((d - 40) / 30, 0, 1) : 0);
   const kipp = d => lerp(0.2, 0.0, clamp((d - 8) / 26, 0, 1));   // Blick leicht anheben: oben Horizont + goldener Himmel
   function kameraSetzen() {
     const el = neigung(distIst), hz = Math.cos(el) * distIst;
@@ -1017,6 +1020,7 @@
   }
   function turmBauen(stufe, bau, art) {
     if (art === "rad") return radBauen(stufe, bau);
+    if (art === "palme") return palmBrunnenBauen();
     const { BASIS, KOERPER, NADEL, W0, L0, SXZ, SY } = TB;
     const halter = new THREE.Group(), inner = new THREE.Group();
     inner.scale.set(SXZ, SY, SXZ); inner.rotation.y = -PI / 12;
@@ -1693,7 +1697,7 @@
     const zx = fo ? fo.position.x : leon.pos.x, zz = fo ? fo.position.z : leon.pos.y;
     const cx = camera.position.x, cz = camera.position.z, vx = zx - cx, vz = zz - cz, l2 = vx * vx + vz * vz || 1;
     let neu = false;
-    for (let i = 0; i < palmenPos.length; i++) {
+    for (let i = PALME.an ? PALME.kulPalmen : 0; i < palmenPos.length; i++) {   // Palmen-Insel: Festland-Palmen bleiben versteckt
       const [x, z, s] = palmenPos[i];
       let ziel = 1;
       if (an && Math.abs(x - cx) < 4 && Math.abs(z - cz) < 4) {
@@ -1718,11 +1722,12 @@
     for (const x of [1.5, 7.5]) { stegPos.push([x, N + 1.0, true]); for (let z = N + 1.6; z < N + 3.6; z += 0.8) for (const s of [-1, 1]) if (rz() < 0.8) parken.push({ p: [x + s * 0.38, z], r: rz() < 0.5 ? PI / 2 : -PI / 2, s: 0.8 + rz() * 0.5 }); }
     const im = new THREE.InstancedMesh(jachtGeo, M.vcGlanz, parken.length);
     parken.forEach((e, i) => im.setMatrixAt(i, mx(e.p[0], -0.1, e.p[1], e.s, e.s, e.s, 0, e.r)));
-    im.castShadow = false; scene.add(im);
+    im.castShadow = false; im.userData.lcKulisse = true; scene.add(im);
     ups.push((dt, t) => { im.position.y = Math.sin(t * 1.5) * 0.012; });
     const k = new Kit();
+    const stegK = k;
     stegPos.forEach(([x, z, q]) => { if (!q) { k.geo(M.vc, G.box, mx(x + 1.4, 0.0, z, 2.8, 0.05, 0.22), "#f4f8fb"); for (let d = 0.3; d < 2.8; d += 0.7) k.geo(M.vc, zylG(6), mx(x + d, -0.1, z + 0.12, 0.03, 0.3, 0.03), "#9fd0dc"); } else { k.geo(M.vc, G.box, mx(x, 0.0, z + 1.4, 0.22, 0.05, 2.8), "#f4f8fb"); } });
-    scene.add(k.bauen(true));
+    { const g = stegK.bauen(true); g.userData.lcKulisse = true; scene.add(g); }
     // fahrende Boote mit Kielwasser
     const wake = tex(leinwand(64, 256, g => { const lg = g.createLinearGradient(0, 0, 0, 256); lg.addColorStop(0, "rgba(255,255,255,.95)"); lg.addColorStop(1, "rgba(255,255,255,0)"); g.strokeStyle = lg; g.lineWidth = 8; g.beginPath(); g.moveTo(32, 0); g.lineTo(4, 256); g.moveTo(32, 0); g.lineTo(60, 256); g.stroke(); g.fillStyle = lg; g.fillRect(24, 0, 16, 200); }), false);
     const wm = new THREE.MeshBasicMaterial({ map: wake, transparent: true, depthWrite: false, opacity: 0.8 });
@@ -1752,8 +1757,9 @@
       wIM.setMatrixAt(wi, mx(x - c * L, -0.23 + 0.1, z + sn * L, (seg ? 0.6 : 0.9) * sc, (seg ? 2.2 : 3.2) * sc, 1, -PI / 2, r, -PI / 2, "YXZ"));
     };
     ups.push((dt, t) => {
-      bahnen.forEach((f, i) => setze(jIM, i, f, t, i === 1 ? 1.7 : 1.1 + (i % 2) * 0.3, i, false));
-      segelBahnen.forEach((f, i) => setze(sIM, i, f, t, 1.0 + (i % 3) * 0.2, bahnen.length + i, true));
+      const pb = PALME.an && PALME.bahnen, ps = PALME.an && PALME.segel;   // Palmen-Insel: eigene Runden um die Wedel
+      bahnen.forEach((f, i) => setze(jIM, i, pb ? pb[i % pb.length] : f, t, i === 1 ? 1.7 : 1.1 + (i % 2) * 0.3, i, false));
+      segelBahnen.forEach((f, i) => setze(sIM, i, ps ? ps[i % ps.length] : f, t, 1.0 + (i % 3) * 0.2, bahnen.length + i, true));
       jIM.instanceMatrix.needsUpdate = true; sIM.instanceMatrix.needsUpdate = true; wIM.instanceMatrix.needsUpdate = true;
     });
   }
@@ -1947,6 +1953,153 @@
       } catch (e) { console.warn("LeonCity 3D Pflanzen:", e && e.message); }
     }
     extraIM.push([fIM, beete.length]);
+  }
+  // ---------- Palmen-Insel (dritte Insel): von oben eine Palme ----------
+  // Die Form kommt aus render.js (LC_RENDER.palmeForm, gleich für 2D und 3D). Gebaut wird erst beim ersten Besuch.
+  // Das Bau-Raster ist die Mitte der Krone. Auf der Palmen-Insel sind Festland, Skyline, Brücken und Marinas aus:
+  // rundherum ist offenes, türkises Meer (die Uferkarte von LC_EFFEKTE malt Flachwasser und Schaum um alle Wedel).
+  // Draw Calls: Sand 1, Wege/Leuchttürme 1, Villen 3, Palmen 1–2, Boote 1, Schaumkante 1.
+  // Ausblenden einzelner Instanzen: winzig und tief unter dem Meer (nicht Maßstab 0 – sonst landen ihre Kontaktschatten im Ursprung)
+  const wegMatrix = (a, o) => { for (let q = 0; q < 12; q++) a[o + q] *= 0.001; a[o + 13] = -60; };
+  function neueKinder(fn) { const vor = new Set(scene.children); fn(); return scene.children.filter(c => !vor.has(c)); }
+  // flaches Band entlang einer Linie (Wege, Straße) – Welt-Koordinaten, Oberseite nach oben
+  function bandGeo(pts, hw, y) {
+    const P = [], I = [];
+    pts.forEach((p, i) => {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l;
+      P.push(p[0] + nx * hw, y, p[1] + nz * hw, p[0] - nx * hw, y, p[1] - nz * hw);
+      if (i) { const o = (i - 1) * 2; I.push(o, o + 2, o + 1, o + 1, o + 2, o + 3); }
+    });
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
+    const n = g.attributes.normal.array; for (let i = 0; i < n.length; i += 3) { n[i] = 0; n[i + 1] = 1; n[i + 2] = 0; }
+    return g;
+  }
+  function villaGeo(dach) {
+    const k = new Kit();
+    k.geo(M.vc, G.box, mx(0, 0.075, -0.02, 0.3, 0.15, 0.22), "#ffffff");
+    k.geo(M.vc, G.box, mx(-0.05, 0.19, -0.04, 0.18, 0.08, 0.16), "#fdfbf4");
+    k.geo(M.vc, G.box, mx(0, 0.155, -0.02, 0.33, 0.014, 0.25), dach);
+    k.geo(M.vc, G.box, mx(-0.05, 0.235, -0.04, 0.2, 0.012, 0.18), dach);
+    k.geo(M.vc, G.box, mx(0.02, 0.06, 0.092, 0.2, 0.08, 0.006), "#7fe6ff");   // große Glasfront zum Meer
+    k.geo(M.vc, G.box, mx(0, 0.004, 0.16, 0.26, 0.008, 0.11), "#ffffff");      // Terrasse
+    k.geo(M.vc, G.box, mx(0.03, 0.009, 0.165, 0.17, 0.006, 0.07), "#3fd8e6");  // Pool
+    return k.nurGeo();
+  }
+  function palmeBauen() {
+    const F0 = (alt.palmeForm || R.palmeForm) ? (alt.palmeForm || R.palmeForm)(N) : null;
+    if (!F0) return null;
+    PALME.form = F0;
+    const grp = new THREE.Group(); grp.name = "LC_PalmenInsel";
+    // Oberkante etwas unter der Bau-Insel (-0,03) und dem Boden-Raster (0): sonst flimmern die großen, fast gleich hohen
+    // Flächen in der weiten Übersicht gegeneinander (Streifen). Die Bau-Insel steht dadurch als flaches Plateau in der Krone.
+    const Y0 = -0.11;
+    // Sand: Krone + Wedel + Stamm (ein Umriss) und der Wellenbrecher – eine Geometrie mit derselben Fase wie die Bau-Insel
+    const form = pts => { const s = new THREE.Shape(); pts.forEach(([x, z], i) => i ? s.lineTo(x, -z) : s.moveTo(x, -z)); s.closePath(); return s; };
+    const sg = new THREE.ExtrudeGeometry([form(F0.umriss), ...F0.ring.map(form)], { depth: 0.7, bevelEnabled: true, bevelThickness: 0.15, bevelSize: 0.25, bevelSegments: 2, curveSegments: 4 });
+    const sandM = std({ color: lin("#f5c968"), roughness: 0.95, envMapIntensity: 0.3 });   // goldener Sand (etwas kräftiger als die Bau-Insel, wirkt in der weiten Übersicht sonst blass)
+    const sand = new THREE.Mesh(sg, sandM); sand.rotation.x = -PI / 2; sand.position.y = Y0 - 0.85; sand.receiveShadow = true; sand.name = "LC_PalmeSand"; grp.add(sand);
+    // Wege: cremefarbene Promenade auf jedem Wedel, Ringweg auf der Krone, breite Straße auf dem Stamm (goldene Mittellinie)
+    const k = new Kit(), yw = Y0 + 0.004;
+    F0.wege.forEach(w => {
+      if (w.stamm) {
+        k.geo(M.vc, bandGeo(w.pts, w.b + 0.1, yw), null, "#ffffff");
+        k.geo(M.vc, bandGeo(w.pts, w.b, yw + 0.002), null, "#8e97b6");
+        for (let i = 1; i < w.pts.length - 1; i += 2) { const a = w.pts[i], b = w.pts[i + 1]; k.geo(M.vc, G.box, mx((a[0] + b[0]) / 2, yw + 0.004, (a[1] + b[1]) / 2, 0.16, 0.002, 0.03, 0, -F0.stammWinkel), "#ffd166"); }
+      } else k.geo(M.vc, bandGeo(w.pts, w.b, yw), null, "#fffaf0");
+    });
+    { const r = F0.krone - 0.35, pts = []; for (let q = 0; q <= 96; q++) { const a = q / 96 * TAU; pts.push([F0.mitte[0] + Math.cos(a) * r, F0.mitte[1] + Math.sin(a) * r]); } k.geo(M.vc, bandGeo(pts, 0.16, yw), null, "#fffaf0"); }
+    // runder Hafenplatz am Ende des Stamms
+    { const e = F0.arme[0].sp[F0.arme[0].sp.length - 1]; k.geo(M.vc, zylG(28), mx(e[0], yw - 0.002, e[1], 1.05, 0.006, 1.05), "#fffaf0"); k.geo(M.vc, zylG(28), mx(e[0], yw, e[1], 0.5, 0.008, 0.5), "#4fe0d8"); k.geo(M.vc, zylG(16), mx(e[0], yw, e[1], 0.12, 0.12, 0.12), "#ffc531"); }
+    // Leuchttürme an den Durchfahrten im Wellenbrecher (weiß mit rosa Streifen, goldene Laterne)
+    F0.leuchttuerme.forEach(([x, z]) => {
+      k.geo(M.vc, zylG(12, 0.8), mx(x, Y0 + 0.3, z, 0.1, 0.6, 0.1), "#ffffff");
+      [0.18, 0.4].forEach(h => k.geo(M.vc, zylG(12, 0.9), mx(x, Y0 + h, z, 0.093, 0.08, 0.093), "#ff7fb0"));
+      k.geo(M.vc, zylG(10), mx(x, Y0 + 0.64, z, 0.07, 0.08, 0.07), "#ffe58a");
+      k.geo(M.vc, kegelG(10), mx(x, Y0 + 0.73, z, 0.09, 0.1, 0.09), "#ff7fb0");
+    });
+    const deko = k.bauen(false); deko.children.forEach(m => { m.castShadow = false; m.receiveShadow = true; }); grp.add(deko);
+    // Villen: drei Dachfarben, je ein InstancedMesh
+    ["#4fe0d8", "#ffc531", "#ff9ec4"].forEach((dach, v) => {
+      const liste = F0.villen.filter(q => q[3] === v);
+      if (!liste.length) return;
+      const im = new THREE.InstancedMesh(villaGeo(dach), M.vc, liste.length);
+      liste.forEach(([x, z, a], i) => { const s = 0.9 + ((i * 7) % 5) * 0.06; im.setMatrixAt(i, mx(x, Y0, z, s, s * (0.9 + (i % 3) * 0.12), s, 0, Math.atan2(Math.cos(a), Math.sin(a)))); });
+      im.castShadow = false; im.receiveShadow = true; grp.add(im);
+    });
+    // Palmen am Strand der Wedel, auf dem Wellenbrecher, entlang des Stamms und als Ring auf der Krone
+    const ppos = F0.palmen.map(([x, z, s]) => [x, z, s, Y0]);
+    const pm = UG ? UG.palmen(ppos, { detail: "niedrig" }) : new THREE.InstancedMesh(G.palme, M.vc, ppos.length);
+    if (!UG) ppos.forEach(([x, z, s], i) => pm.setMatrixAt(i, mx(x, Y0, z, s, s, s, 0, (x * 3.7 + z * 1.3) % TAU)));
+    pm.castShadow = false; pm.receiveShadow = false; grp.add(pm); PALME.palmenIM = pm;
+    // Boote am Steg vor den Wedel-Spitzen
+    if (jachtGeo && F0.boote.length) {
+      const bm = new THREE.InstancedMesh(jachtGeo, M.vcGlanz, F0.boote.length);
+      F0.boote.forEach(([x, z, r, v], i) => bm.setMatrixAt(i, mx(x, -0.1, z, 0.75 + v * 0.2, 0.75 + v * 0.2, 0.75 + v * 0.2, 0, r)));
+      bm.castShadow = false; grp.add(bm);
+      ups.push((dt, t) => { if (PALME.an) bm.position.y = Math.sin(t * 1.4 + 1) * 0.01; });
+    }
+    // Fahrende Boote: Jachten kreisen zwischen Wedel-Spitzen und Wellenbrecher, Segelboote draußen vor dem Ring
+    const [cx, cz] = F0.mitte;
+    PALME.bahnen = [0, 1, 2, 3, 4].map(i => { const v = (0.018 + i * 0.004) * (i % 2 ? -1 : 1), a0 = i * 1.3; return t => { const a = a0 + t * v; return [cx + Math.cos(a) * F0.bahnR, cz + Math.sin(a) * F0.bahnR, 0]; }; });
+    PALME.segel = [0, 1, 2, 3, 4, 5].map(i => { const r = F0.aussen + 2.2 + (i % 3) * 1.6, v = (0.012 + (i % 2) * 0.006) * (i % 2 ? -1 : 1), a0 = i * 1.05; return t => { const a = a0 + t * v; return [cx + Math.cos(a) * r, cz + Math.sin(a) * r]; }; });
+    // Schaumkante und nasser Sand rund um alle Teile
+    if (UG && UG.strand) {
+      try { PALME.strand = UG.strand({ N, detail: UGD0(), formen: [{ typ: "pfad", punkte: F0.umriss }, ...F0.ring.map(r => ({ typ: "pfad", punkte: r }))] }); scene.add(PALME.strand); }
+      catch (e) { console.warn("LeonCity 3D Palmen-Strand:", e && e.message); PALME.strand = null; }
+    }
+    grp.visible = false; scene.add(grp);
+    return grp;
+  }
+  // Palmen und Laternen am Festland und auf den Brücken stecken in gemeinsamen InstancedMeshes: einzeln aus-/einblenden
+  function kulisseInstanzen(sichtbar) {
+    if (palmenIM && PALME.kulPalmen) {
+      for (let i = 0; i < PALME.kulPalmen && i < palmenPos.length; i++) { const [x, z, s] = palmenPos[i]; palmenIM.setMatrixAt(i, sichtbar ? mx(x, 0, z, s, s, s, 0, (x * 3.7 + z * 1.3) % TAU) : mx(x, -60, z, 0.001, 0.001, 0.001)); }
+      palmenIM.instanceMatrix.needsUpdate = true;
+    }
+    const n = PALME.kulLampen;
+    if (lampenIM && n) {
+      if (!PALME.lampSich) PALME.lampSich = lampenIM.map(m => m.instanceMatrix.array.slice(0, n * 16));
+      lampenIM.forEach((m, j) => { const a = m.instanceMatrix.array; a.set(PALME.lampSich[j]); if (!sichtbar) for (let i = 0; i < n; i++) wegMatrix(a, i * 16); m.instanceMatrix.needsUpdate = true; });
+      if (lampGlow) {
+        const pa = lampGlow.geometry.attributes.position;
+        if (!PALME.glowSich) PALME.glowSich = pa.array.slice(0, n * 3);
+        if (sichtbar) pa.array.set(PALME.glowSich); else for (let i = 0; i < n; i++) pa.array[i * 3 + 1] = -99;
+        pa.needsUpdate = true;
+      }
+    }
+  }
+  function palmeSetzen(an) {
+    if (an && !PALME.gruppe) { try { PALME.gruppe = palmeBauen(); } catch (e) { console.warn("LeonCity 3D Palmen-Insel:", e && e.message); PALME.gruppe = null; } }
+    PALME.an = !!an && !!PALME.gruppe;
+    if (!PALME.an && zoom < 0.45) zoom = 0.45;   // zurück in LeonCity/Goldstrand: nicht weiter hinaus als dort erlaubt
+    if (PALME.gruppe) PALME.gruppe.visible = PALME.an;
+    if (PALME.strand) PALME.strand.visible = PALME.an;
+    PALME.kulisse.forEach(o => { o.visible = !PALME.an; });
+    if (!fx) { if (lagunenMesh) lagunenMesh.visible = !PALME.an; if (schaumMesh) schaumMesh.visible = !PALME.an; }
+    try { kulisseInstanzen(!PALME.an); } catch (e) { }
+    if (fx && fx.uferNeu) { try { fx.uferNeu(); } catch (e) { } }
+    schattenNeu = true;
+  }
+  // Mitte der Palmen-Insel: goldene Palme über einem türkisen Brunnen (statt Mega-Turm / Riesenrad)
+  function palmBrunnenBauen() {
+    const halter = new THREE.Group(), k = new Kit();
+    k.zyl(M.weiss, 0.45, 0.08, 0, 0, 0, 32);
+    k.zyl(M.wasser, 0.4, 0.084, 0, 0, 0, 32);
+    k.zyl(M.weiss, 0.16, 0.16, 0, 0, 0, 16);
+    k.zyl(M.goldHell, 0.19, 0.03, 0, 0.16, 0, 20);
+    // goldener Stamm (leicht gebogen) und acht goldene Wedel
+    for (let i = 0; i < 7; i++) { const y = 0.18 + i * 0.13, b = Math.pow(i / 7, 1.6) * 0.12; k.geo(i % 2 ? M.goldHell : M.gold, zylG(8, 0.85), mx(b, y + 0.07, 0, 0.055 - i * 0.004, 0.14, 0.055 - i * 0.004)); }
+    const top = [0.13, 1.12, 0];
+    const blatt = new THREE.ConeGeometry(0.075, 0.42, 4); blatt.translate(0, 0.21, 0); blatt.scale(1, 1, 0.28);
+    for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; k.geo(i % 2 ? M.goldHell : M.gold, blatt, mx(top[0], top[1], top[2], 2.1, 2.1, 2.1, 1.0 + (i % 2) * 0.35, a, 0, "YXZ")); }
+    for (let i = 0; i < 3; i++) k.kugel(M.goldHell, 0.04, top[0] + Math.cos(i * 2.1) * 0.05, top[1] - 0.03, Math.sin(i * 2.1) * 0.05);
+    // Wasserstrahlen in alle vier Richtungen
+    for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + PI / 4; k.geo(M.weiss, zylG(6), mx(Math.cos(a) * 0.2, 0.2, Math.sin(a) * 0.2, 0.012, 0.16, 0.012, Math.sin(a) * 0.7, 0, -Math.cos(a) * 0.7)); }
+    blatt.dispose();
+    halter.add(k.bauen(true));
+    halter.position.set(TURM_F[0] + 0.5, 0, TURM_F[1] + 0.5);
+    halter.userData.feld = { x: TURM_F[0], y: TURM_F[1], turm: true };
+    return { halter, neuG: null, kran: null, geruest: null, top: 1.35, kranTop: 1.35, spitze: 1.35, finale: true };
   }
   // ---------- Stadtmöbel (MAXIMUM): Bordsteine, Ampeln, Bushaltestellen, Strand-Cafés, sitzende und stehende Leute, Fahnen ----------
   // Alles Statische in EINER Geometrie (Sammelmaterial M.vc); nur Leuchtendes und Bewegtes extra (Ampel-Lichter, Fahnen).
@@ -2264,7 +2417,7 @@
         if (i >= VK.bruecke) return;
         // d = Abstand vom Inselende der Brücke (z bzw. x = -1,25). Die Autos bleiben auf der Brücke (Leon kommt nie dorthin)
         // und werden an beiden Enden klein, statt auf der Insel aus dem Nichts aufzutauchen.
-        const P = L + 1.5, s = (t * a.v + a.o) % P, rueck = a.bahn % 2, d = rueck ? P - s : s, sk = clamp(Math.min(d, P - d) / 0.45, 0, 1);
+        const P = L + 1.5, s = (t * a.v + a.o) % P, rueck = a.bahn % 2, d = rueck ? P - s : s, sk = PALME.an ? 0 : clamp(Math.min(d, P - d) / 0.45, 0, 1);
         let x, z, r;
         if (a.bahn < 2) { x = 4.5 + (rueck ? 0.17 : -0.17); z = -1.25 - d; r = rueck ? -PI / 2 : PI / 2; }
         else { z = 4.5 + (rueck ? -0.17 : 0.17); x = -1.25 - d; r = rueck ? 0 : PI; }
@@ -2729,8 +2882,14 @@
       const boden = new THREE.Mesh(new THREE.CircleGeometry(90, 24), new THREE.MeshBasicMaterial({ color: lin("#ffc964") })); boden.rotation.x = -PI / 2; boden.position.y = -4; envS.add(boden);
       const pm = new THREE.PMREMGenerator(renderer); const rt = pm.fromScene(envS, 0.02, 0.1, 300); scene.environment = rt.texture; pm.dispose(); envDa = true;
     } catch (e) { envDa = false; }
-    meerBauen(); inselBauen(); festlandBauen(); skylineBauen(); brueckenBauen(); marinaBauen(); duenenBauen(); brunnenBauen(); palmenUndLampen(welt); dekoBauen(welt); try { stadtMoebelBauen(welt); } catch (e) { console.warn("LeonCity 3D Stadtmöbel:", e); } verkehrBauen(); effekteBauen();
-    if (UG) { try { scene.add(UG.strand({ N, detail: UGD0(), formen: [{ typ: "rundrechteck", x0: -1.2, z0: -1.2, x1: N + 1.2, z1: N + 1.2, r: 1.1 }, { typ: "kreis", x: -2.8, z: 17.5, r: 4.4 }, { typ: "kreis", x: 17.5, z: -2.8, r: 4.4 }] })); } catch (e) { console.warn("LeonCity 3D Strand:", e && e.message); } }
+    meerBauen(); inselBauen();
+    // Festland, Skyline, Brücken, Marinas und Seiten-Dünen: auf der Palmen-Insel ausgeblendet (PALME.kulisse)
+    PALME.kulisse = neueKinder(() => { festlandBauen(); skylineBauen(); brueckenBauen(); });
+    PALME.kulisse.push(...neueKinder(marinaBauen).filter(o => o.userData.lcKulisse), ...neueKinder(duenenBauen));
+    brunnenBauen();
+    PALME.kulPalmen = palmenPos.length; PALME.kulLampen = lampenPos.length;   // bis hier: Palmen/Laternen am Festland und auf den Brücken
+    palmenUndLampen(welt); dekoBauen(welt); try { stadtMoebelBauen(welt); } catch (e) { console.warn("LeonCity 3D Stadtmöbel:", e); } verkehrBauen(); effekteBauen();
+    if (UG) { try { PALME.kulisse.push(...neueKinder(() => scene.add(UG.strand({ N, detail: UGD0(), formen: [{ typ: "rundrechteck", x0: -1.2, z0: -1.2, x1: N + 1.2, z1: N + 1.2, r: 1.1 }, { typ: "kreis", x: -2.8, z: 17.5, r: 4.4 }, { typ: "kreis", x: 17.5, z: -2.8, r: 4.4 }] })))); } catch (e) { console.warn("LeonCity 3D Strand:", e && e.message); } }
     stadtGruppe = new THREE.Group(); scene.add(stadtGruppe);
     leonBauen();
     // Konsolen-Look aus js/effekte3d.js: Bloom, Shader-Himmel, animiertes Wasser, Material-Aufwertung, Partikel
@@ -3772,8 +3931,9 @@
       rennenAufraeumen();
       FR.fovIst = 0; fovSetzen(0);
       // aus der Nähe herausfliegen
-      distIst = Math.max(4, camera.position.distanceTo(FR.camZiel)); zoom = 1; flug = null; gleiten = false;
+      distIst = Math.max(4, camera.position.distanceTo(FR.camZiel)); zoom = PALME.an ? PALME.zoom : 1; flug = null; gleiten = false;
       ziel.set(clamp(leon.pos.x, -0.4, N + 0.4), 0, clamp(leon.pos.y, -0.4, N + 0.4)); blick.copy(ziel);
+      if (PALME.an) { ziel.set(N / 2 + 1.2, 0, N / 2 - 1.2); blick.copy(ziel); }   // Palmen-Insel: Übersicht zeigt die ganze Palme samt Stamm
     } else { FR.camNeu = true; leon.weg = []; leon.ziel = null; }
     freiZeigen(true);
     sfx("tap");
@@ -4331,10 +4491,14 @@
     // Overlay leeren
     ctx2.save(); ctx2.setTransform(1, 0, 0, 1, 0, 0); ctx2.clearRect(0, 0, cv2.width, cv2.height); ctx2.restore();
     FR.hinweisFeld = extras.hinweisFeld ? extras.hinweisFeld.join(",") : "";
-    { const ns = freiAktiv() ? 0.02 : 0.1; if (camera.near !== ns) { camera.near = ns; camera.updateProjectionMatrix(); } }   // Lauf-Modus: Kamera ganz nah an Leon
+    // Palmen-Insel-Übersicht (bis ca. 75 weit weg): Nahebene mitwachsen lassen, sonst reicht die Tiefen-Genauigkeit
+    // nicht und Boden-Raster und Sand flimmern als Streifen. In LeonCity und auf Goldstrand bleibt alles wie bisher.
+    { const ns = freiAktiv() ? 0.02 : PALME.an ? clamp(Math.round(distIst * 0.4) / 10, 0.1, 3) : 0.1; if (camera.near !== ns) { camera.near = ns; camera.updateProjectionMatrix(); } }   // Lauf-Modus: Kamera ganz nah an Leon
     if (freiAktiv()) { introPruefen(t); freiSchritt(dt, t, welt); if (INTRO.aktiv) introKamera(t); } else { FR.camNeu = true; if (blendeRecs.size) blendeAlleZurueck(); if (FR.fovIst) { FR.fovIst = 0; fovSetzen(0); } kameraUpdate(dt); }
     if (motorAn && !motorTick) motor(false); motorTick = false;   // Motor aus, sobald in diesem Bild nicht gefahren wurde
     massNeu();
+    { const pz = welt.ort === "palme"; if (pz !== PALME.soll) { PALME.soll = pz; palmeSetzen(pz); } }
+    if (scene.fog) { const weit = PALME.an && !freiAktiv(), nah = weit ? 110 : 28; if (scene.fog.near !== nah) { scene.fog.near = nah; scene.fog.far = weit ? 330 : 170; } }
     // Boden (nur bei Änderung neu malen)
     let maske = "";
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) maske += welt.strasse(i, j) ? "s" : welt.gesperrt && welt.gesperrt(i, j) ? "g" : ".";
@@ -4428,6 +4592,8 @@
   R.intro = { get aktiv() { return INTRO.aktiv; }, ende: introEnde, neu() { INTRO.gespielt = false; try { sessionStorage.removeItem("lcIntro"); } catch (e) { } } };
   Object.defineProperty(R, "monster3d", { get() { return !!renderer && !!scene && monsterModelleOk(); }, configurable: true });
   Object.defineProperty(R, "ctx", { get() { return ctx2 || (alt.ctx); }, configurable: true });
+  Object.defineProperty(R, "zoomMin", { get() { return PALME.an ? 0.17 : 0.5; }, configurable: true });
+  R.palme = { get an() { return PALME.an; }, form: () => PALME.form };   // nur für Tests
   Object.defineProperty(R, "W", { get() { return W; }, configurable: true });
   Object.defineProperty(R, "H", { get() { return H; }, configurable: true });
 })();
