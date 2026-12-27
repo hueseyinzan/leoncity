@@ -47,6 +47,7 @@ window.LC_DATA = {
     // ---------- Palmen-Insel (dritte Insel) ----------
     // insel: "palme" = nur dort baubar. Freigeschaltet über die normale Spieler-Stufe (ab).
     { id: "atlantis_palast", insel: "palme", name: "Atlantis-Palast", icon: "🏰", look: "palast", modell3d: "atlantis_palast", kosten: 48000, ertrag: 80, lager: 60, ab: 8, bauzeit: 26, farbe: "#ffb4a2", text: "Zwei rosa Türme mit einem riesigen Bogen dazwischen – und vorne ein Pool zum Reinspringen. Platsch!" },
+    { id: "royal_palast", insel: "palme", name: "Royal-Palast", icon: "👑", look: "palast", modell3d: "royal_palast", kosten: 54000, ertrag: 90, lager: 60, ab: 9, bauzeit: 27, farbe: "#e6f8ff", text: "Weiße Kästen, versetzt gestapelt wie Bauklötze – und ganz oben schwimmst du in einem Pool zwischen den Türmen!" },
     { id: "welt_dorf", insel: "palme", name: "Welt-Dorf", icon: "🎪", look: "laden", modell3d: "welt_dorf", kosten: 36000, ertrag: 64, lager: 60, ab: 8, bauzeit: 24, farbe: "#fff3d6", markise: "#ff5d8f", text: "Ein bunter Markt mit Häusern aus aller Welt: Lampions, Pagode, Windmühle und leckere Stände!" },
     { id: "lagunen_wasserpark", insel: "palme", name: "Lagunen-Wasserpark", icon: "💦", look: "park", modell3d: "lagunen_wasserpark", kosten: 60000, ertrag: 100, lager: 60, ab: 9, bauzeit: 28, farbe: "#46e3ea", text: "Hoch hinauf auf den Rutschenturm und dann ab durch die bunten Röhren – mitten ins Wellenbecken!" }
   ],

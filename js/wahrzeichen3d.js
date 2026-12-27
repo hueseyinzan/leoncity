@@ -1995,6 +1995,47 @@
     if (lvl >= 5) { const c = R.p(0, yP + Ht + 0.044, wB); kroneAn(k, c.x, c.y, c.z, 1.2); }
   }
 
+  // ---------- Palmen-Insel: Royal-Palast – weiße Bauklotz-Kästen, versetzt gestapelt, oben ein Himmels-Pool ----------
+  function royalPalast(k, def, lvl) {
+    const D = k.D, y0 = 0.05, n = [6, 7, 8, 9, 10][lvl - 1], hb = 0.075;
+    sockel(k, "#f2fbff");
+    k.box(F("#e6f8ff"), 0.92, 0.01, 0.92, 0, 0.04, 0);
+    const R = rahmen(k, 0, 0, 0, PI / 4), wB = -0.12;
+    const weiss = MM.weiss(), gold = MM.gold(), glas = FG("#7fd8f0"), gruen = F("#5fd36b"), creme = F("#fff6e0");
+    R.box(weiss, 0.9, 0.05, 0.34, 0, y0, wB);
+    R.box(gold, 0.92, 0.01, 0.35, 0, y0 + 0.05, wB);
+    const yP = y0 + 0.06, versatz = [0, 0.05, -0.04, 0.06, -0.03, 0.04, -0.06, 0.03, -0.05, 0.02];
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < n; i++) {
+        const quer = (i + (s > 0 ? 1 : 0)) % 2 === 0, su = quer ? 0.3 : 0.2, sw = quer ? 0.2 : 0.3;
+        const u = s * 0.25 + s * versatz[i], y = yP + i * hb;
+        R.box(i % 3 === 1 ? creme : weiss, su, hb - 0.006, sw, u, y, wB);
+        R.box(glas, su - 0.03, hb * 0.5, 0.006, u, y + hb * 0.2, wB + sw / 2 + 0.001);
+        if (D >= 1) R.box(glas, 0.006, hb * 0.5, sw - 0.03, u + s * (su / 2 + 0.001), y + hb * 0.2, wB);
+        R.box(gold, su + 0.004, 0.006, sw + 0.004, u, y + hb - 0.006, wB);
+        if (D >= 1 && i % 2 === 1) R.box(gruen, su * 0.5, 0.012, 0.03, u, y + hb, wB + sw / 2 - 0.02);
+      }
+    }
+    // Himmelsbrücke mit Pool ganz oben
+    const yT = yP + n * hb;
+    R.box(weiss, 0.86, 0.07, 0.24, 0, yT, wB);
+    R.box(glas, 0.8, 0.03, 0.006, 0, yT + 0.02, wB + 0.121);
+    R.box(gold, 0.88, 0.01, 0.25, 0, yT + 0.07, wB);
+    R.box(MM.wasser(), 0.78, 0.014, 0.18, 0, yT + 0.072, wB);
+    if (D >= 1) for (const s of [-1, 1]) { const q = R.p(s * 0.36, yT + 0.08, wB); k.palme(q.x, q.z, 0.35, q.y); }
+    const kp = R.p(0, yT + 0.09, wB); k.funkel.push([kp.x, kp.y + 0.06, kp.z]);
+    // kleine Brücke in der Mitte (ab Stufe 3)
+    if (lvl >= 3) { const ym = yP + Math.floor(n / 2) * hb; R.box(weiss, 0.3, 0.05, 0.14, 0, ym, wB); R.box(glas, 0.26, 0.025, 0.006, 0, ym + 0.012, wB + 0.071); }
+    // Pool und Liegen davor
+    R.box(weiss, 0.64, 0.02, 0.22, 0, y0, 0.26);
+    R.box(MM.wasser(), 0.6, 0.022, 0.18, 0, y0 + 0.001, 0.26);
+    if (D >= 1) for (const s of [-1, 1]) { const q = R.p(s * 0.22, y0, 0.26); k.torus(F(s > 0 ? "#ff7fb0" : "#ffd84a"), 0.02, 0.007, q.x, y0 + 0.026, q.z, PI / 2, 0, 0, 10); }
+    for (let i = 0; i < (D ? 4 : 2); i++) { const q = R.p(-0.27 + i * 0.18, y0, 0.41); k.box(F("#ffffff"), 0.05, 0.012, 0.09, q.x, y0, q.z, PI / 4); k.box(F(i % 2 ? "#4fe0d8" : "#7fb5ff"), 0.045, 0.006, 0.08, q.x, y0 + 0.012, q.z, PI / 4); }
+    for (const s of [-1, 1]) { const q = R.p(s * 0.43, 0, 0.22); k.palme(q.x, q.z, 0.7, y0); }
+    k.schild("Royal-Palast", "#16b5b0", 0.36, y0, 0.36, 0.26, PI / 4, { verh: 0.22 });
+    if (lvl >= 5) kroneAn(k, kp.x, kp.y + 0.02, kp.z, 1.1);
+  }
+
   // ---------- Palmen-Insel: Welt-Dorf – bunter Markt mit Pavillons aus vielen Ländern ----------
   function lampions(k, n, a, b, sag) {
     const p = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t];
@@ -2146,7 +2187,7 @@
     raketen_startplatz: raketenStartplatz,
     spiral_turm: spiralTurm, kristall_turm: kristallTurm, zwillingstuerme, gold_nadel: goldNadel,
     segel_hotel: segelHotel,
-    atlantis_palast: atlantisPalast, welt_dorf: weltDorf, lagunen_wasserpark: lagunenWasserpark
+    atlantis_palast: atlantisPalast, royal_palast: royalPalast, welt_dorf: weltDorf, lagunen_wasserpark: lagunenWasserpark
   };
   const idVon = def => (def && (def.modell3d || def.id)) || "";
   function hat(id) { return Object.prototype.hasOwnProperty.call(MODELLE, typeof id === "object" ? idVon(id) : id); }
