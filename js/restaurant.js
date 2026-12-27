@@ -619,6 +619,7 @@
   function start(id) {
     if (!KARTEN[id] || zustand !== "aus") return false;
     if (window.LC_MINISPIELE && window.LC_MINISPIELE.aktiv()) return false;
+    if (window.LC_FUSSBALL && window.LC_FUSSBALL.aktiv()) return false;
     if (!ov) baueDom();
     const def = defs()[id] || { name: "Restaurant", icon: "🍽️" }, K = KARTEN[id];
     akt = { id, name: def.name, icon: def.icon };

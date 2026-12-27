@@ -317,6 +317,21 @@
     fehler: function (c, d, t) {
       ton(c, d, t, 140, { type: "square", vol: 0.26, dur: 0.12, slideTo: 110, slideTime: 0.1, filter: { freq: 500 } });
       ton(c, d, t, 70, { type: "sine", vol: 0.35, dur: 0.12 });
+    },
+    // Fußball-Turnier (js/fussball.js): Schiri-Pfiff, Schuss, Jubel der Fans
+    pfiff: function (c, d, t) {
+      for (var i = 0; i < 9; i++) ton(c, d, t + i * 0.035, i % 2 ? 2850 : 3150, { type: "sine", vol: 0.11, attack: 0.003, dur: 0.04 });
+      rauschen(c, d, t, { ftype: "bandpass", freq: 3000, q: 5, vol: 0.05, dur: 0.32 });
+    },
+    kick: function (c, d, t) {
+      ton(c, d, t, 170, { type: "sine", vol: 0.42, dur: 0.09, slideTo: 60, slideTime: 0.08 });
+      rauschen(c, d, t, { ftype: "lowpass", freq: 1100, vol: 0.16, dur: 0.04 });
+    },
+    jubel: function (c, d, t) {
+      for (var i = 0; i < 4; i++) rauschen(c, d, t + i * 0.3, { ftype: "bandpass", freq: 1100 + i * 120, q: 0.6, vol: 0.12 + i * 0.03, attack: 0.12, dur: 0.4, pan: i % 2 ? 0.4 : -0.4 });
+      [72, 76, 79, 84].forEach(function (m, i) { ton(c, d, t + 0.08 + i * 0.11, mtof(m), { type: "square", vol: 0.07, dur: 0.22, filter: { freq: 2600 } }); });
+      ton(c, d, t + 0.52, mtof(84), { type: "triangle", vol: 0.13, hold: 0.3, dur: 0.5 });
+      ton(c, d, t + 0.52, mtof(88), { type: "sine", vol: 0.06, hold: 0.3, dur: 0.5 });
     }
   };
 

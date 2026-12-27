@@ -4,9 +4,11 @@
   const A = { sfx: n => { try { window.LC_AUDIO && window.LC_AUDIO.sfx(n); } catch (e) {} }, call: (f, ...a) => { try { window.LC_AUDIO && window.LC_AUDIO[f] && window.LC_AUDIO[f](...a); } catch (e) {} } };
   const $ = s => document.querySelector(s);
   // Minispiele (js/minispiele.js): solange eins offen ist, steht die Stadt still und Leon kann nicht laufen
-  const MS = () => window.LC_MINISPIELE || null, msAn = () => !!(MS() && MS().aktiv()) || rsAn(), msHat = id => !!(MS() && MS().hat(id));
+  const MS = () => window.LC_MINISPIELE || null, msAn = () => !!(MS() && MS().aktiv()) || rsAn() || fbAn(), msHat = id => !!(MS() && MS().hat(id));
   // Restaurant-Besuch (js/restaurant.js): zählt wie ein Minispiel (Stadt steht still)
   const RS = () => window.LC_RESTAURANT || null, rsAn = () => !!(RS() && RS().aktiv()), rsHat = id => !!(RS() && RS().hat(id));
+  // Fußball-Turnier im Stadion (js/fussball.js): zählt wie ein Minispiel (Stadt steht still)
+  const FB = () => window.LC_FUSSBALL || null, fbAn = () => !!(FB() && FB().aktiv()), fbHat = id => !!(FB() && FB().hat(id));
   const fmt = n => Math.floor(n).toLocaleString("de-DE");
   const defs = Object.fromEntries(D.gebaeude.map(g => [g.id, g]));
   const GEHEIM_HASH = "9806d112c6628c2c96c488430b804eb54ff0439b3530ab24bb26b144c7d5446d";
@@ -515,10 +517,12 @@
       <p>${def.text}</p>
       ${msHat(g.id) ? MS().knopfHtml(g.id) : ""}
       ${rsHat(g.id) ? RS().knopfHtml(g.id) : ""}
+      ${fbHat(g.id) ? FB().knopfHtml(g.id) : ""}
       ${max ? `<p class="ok">Voll ausgebaut! ⭐</p>` : `<button class="knopf" id="ausbau" ${S.muenzen < kosten ? "disabled" : ""}>Ausbauen auf ${(g.lvl || 1) + 1} Sterne · <i class="mz"></i> ${fmt(kosten)}</button>`}
       ${S.muenzen < kosten && !max ? `<p class="leise">Dir fehlen noch ${fmt(kosten - S.muenzen)} Münzen.</p>` : ""}`);
     if (msHat(g.id)) MS().binde(g.id);
     if (rsHat(g.id)) RS().binde(g.id);
+    if (fbHat(g.id)) FB().binde(g.id);
     const b = $("#ausbau");
     if (b) b.onclick = () => {
       const los = bonus => { S.muenzen -= kosten; if (bonus) plusMuenzen(bonus, R.W / 2, R.H * 0.5); g.lvl = (g.lvl || 1) + 1; g.bauEnde = Date.now() + def.bauzeit * 800 * g.lvl; g.bauDauer = def.bauzeit * 0.8 * g.lvl; plusXP(Math.round(kosten / 5)); ereignis("ausbauen", 1); hud(); dirty = true; zu(); A.sfx("bauen_start"); };
@@ -883,7 +887,8 @@
     { id: "silvester", icon: "🎆", name: "Silvester", tipp: "Spiel an Silvester", ok: () => (S.feiertage || []).includes("12-31") },
     { id: "neujahr", icon: "🥳", name: "Neujahr", tipp: "Spiel an Neujahr", ok: () => (S.feiertage || []).includes("01-01") },
     ...(window.LC_MINISPIELE ? window.LC_MINISPIELE.sticker(() => S) : []),   // ein Sticker pro Minispiel (3 Sterne)
-    ...(window.LC_RESTAURANT ? window.LC_RESTAURANT.sticker(() => S) : [])   // Feinschmecker (5 Restaurant-Besuche)
+    ...(window.LC_RESTAURANT ? window.LC_RESTAURANT.sticker(() => S) : []),   // Feinschmecker (5 Restaurant-Besuche)
+    ...(window.LC_FUSSBALL ? window.LC_FUSSBALL.sticker(() => S) : [])   // Pokalsieger (Fußball-Turnier gewonnen)
   ];
   // Prüft alle Sticker; neue gibt es mit 🧱 2 Bausteinen. still = beim ersten Mal (alte Spielstände) nur nachtragen.
   function sticker(still) {
@@ -1213,6 +1218,7 @@
   if (window.LC_MONSTER) window.LC_MONSTER.init(spielApi);
   if (window.LC_MINISPIELE) window.LC_MINISPIELE.init(spielApi);
   if (window.LC_RESTAURANT) window.LC_RESTAURANT.init(spielApi);
+  if (window.LC_FUSSBALL) window.LC_FUSSBALL.init(spielApi);
 
   // ---------- Freies Laufen (3D): Spiel-Logik für Joystick-Modus ----------
   const TIPPS_PALME = ["Auf der Palmen-Insel stehen eigene Gebäude. Fahr mit dem Boot hin und bau etwas Neues! 🌴", "Von ganz oben sieht die Palmen-Insel aus wie eine riesige Palme – mit zwölf Palmwedeln voller Villen und Strände!"];
@@ -1301,6 +1307,7 @@
         if ((g.lager || 0) >= 1) return { label: "Einsammeln", icon: "🪙" };
         if (msHat(g.id)) return { label: "Spielen", icon: "🎮" };
         if (rsHat(g.id)) return { label: "Reingehen", icon: "🍽️" };
+        if (fbHat(g.id)) return { label: "Turnier spielen", icon: "⚽" };
         return (g.lvl || 1) >= MAX_LVL ? { label: "Ansehen", icon: "⭐" } : { label: "Ausbauen", icon: "⭐" };
       }
       if (art === "frei") return frei(i, j) ? { label: "Hier bauen", icon: "🏗️" } : null;
@@ -1314,6 +1321,7 @@
         A.sfx("tap");
         if (msHat(g.id) && !(g.bauEnde && g.bauEnde > Date.now()) && (g.lager || 0) < 1) { MS().start(g.id); return; }   // Minispiel direkt im Lauf-Modus
         if (rsHat(g.id) && !(g.bauEnde && g.bauEnde > Date.now()) && (g.lager || 0) < 1) { RS().start(g.id); return; }   // ins Restaurant gehen
+        if (fbHat(g.id) && !(g.bauEnde && g.bauEnde > Date.now()) && (g.lager || 0) < 1) { FB().start(g.id); return; }   // Fußball-Turnier im Stadion
         feldAntippen(i, j); return;
       }
       if (art === "turm") { A.sfx("tap"); turmBlatt(); if (S.tut === 3) S.tut = 4; return; }
