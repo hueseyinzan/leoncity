@@ -452,13 +452,15 @@
       try {
         const r = await fetch("nachricht.json?t=" + Date.now(), { cache: "no-store" });
         if (!r.ok) return;
-        const n = await r.json();
-        if (!n || !n.id || !n.text) return;
-        let gesehen = null; try { gesehen = localStorage.getItem("lc_nachricht"); } catch (e) {}
-        if (gesehen === String(n.id) || $("#nachricht")) return;
-        // Beim ersten Start nach dem Einbau: alte Nachrichten nicht mehr zeigen, die älter als 1 Tag sind
-        if (n.zeit && Date.now() - Date.parse(n.zeit) > 86400000) { try { localStorage.setItem("lc_nachricht", String(n.id)); } catch (e) {} return; }
-        nachrichtZeigen(n);
+        const j = await r.json();
+        if ($("#nachricht")) return;
+        // Eine Nachricht oder eine Liste. "ab": erst ab diesem Zeitpunkt zeigen. Älter als 1 Tag: nicht mehr zeigen.
+        let gesehen = []; try { const a = localStorage.getItem("lc_nachrichten"); gesehen = a ? JSON.parse(a) : []; const alt = localStorage.getItem("lc_nachricht"); if (alt) gesehen.push(alt); } catch (e) {}
+        if (!Array.isArray(gesehen)) gesehen = [];
+        const jetzt = Date.now();
+        const n = (Array.isArray(j) ? j : [j]).find(m => m && m.id && m.text && !gesehen.includes(String(m.id))
+          && !(m.ab && jetzt < Date.parse(m.ab)) && !(Date.parse(m.ab || m.zeit) && jetzt - Date.parse(m.ab || m.zeit) > 86400000));
+        if (n) nachrichtZeigen(n);
       } catch (e) { /* offline oder file:// – egal */ }
     };
     setTimeout(pruefen, 4000);
@@ -472,7 +474,7 @@
       ${n.titel ? `<h2>${esc(n.titel)}</h2>` : ""}<p>${esc(n.text).replace(/\n/g, "<br>")}</p><button class="knopf gold gross" id="nachricht-ok">${esc(n.knopf || "Danke! ❤️")}</button></div>`;
     document.body.appendChild(el);
     try { konfetti(); } catch (e) {}
-    el.querySelector("#nachricht-ok").onclick = () => { try { localStorage.setItem("lc_nachricht", String(n.id)); } catch (e) {} A.sfx("tap"); el.remove(); };
+    el.querySelector("#nachricht-ok").onclick = () => { try { let g = []; try { g = JSON.parse(localStorage.getItem("lc_nachrichten") || "[]"); } catch (e) {} if (!Array.isArray(g)) g = []; g.push(String(n.id)); localStorage.setItem("lc_nachrichten", JSON.stringify(g.slice(-30))); localStorage.setItem("lc_nachricht", String(n.id)); } catch (e) {} A.sfx("tap"); el.remove(); };
   }
   function zu() { if (!$("#blatt").hidden) A.sfx("schliessen"); $("#blatt").hidden = true; auswahl = null; }
 

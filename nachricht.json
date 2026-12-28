@@ -1,8 +1,19 @@
-{
-  "id": "turnier-20261227212805",
-  "zeit": "2026-12-27T21:28:05Z",
-  "von": "Hüseyin",
-  "titel": "⚽ Das Fußball-Turnier ist da!",
-  "text": "Chef Leon, es geht los! 🏆\nLade das Spiel einmal neu.\nDann gehst du ins Fußballstadion 🏟️ und tippst auf „⚽ Turnier spielen“.\nLeonCity FC gegen die ganze Welt – ich halte jeden Ball! 🧤\nHol dir den goldenen Pokal!",
-  "knopf": "Los geht's! ⚽"
-}
+[
+  {
+    "id": "turnier-20261227212805",
+    "zeit": "2026-12-27T21:28:05Z",
+    "von": "Hüseyin",
+    "titel": "⚽ Das Fußball-Turnier ist da!",
+    "text": "Chef Leon, es geht los! 🏆\nLade das Spiel einmal neu.\nDann gehst du ins Fußballstadion 🏟️ und tippst auf „⚽ Turnier spielen“.\nLeonCity FC gegen die ganze Welt – ich halte jeden Ball! 🧤\nHol dir den goldenen Pokal!",
+    "knopf": "Los geht's! ⚽"
+  },
+  {
+    "id": "urlaub-20261229",
+    "ab": "2026-12-29T00:00:00+01:00",
+    "zeit": "2026-12-29T00:00:00+01:00",
+    "von": "Hüseyin",
+    "titel": "☀️ Noch 2 Tage!",
+    "text": "Leon, noch 2 Tage, dann geht's in den Urlaub! ✈️\nSonne, Strand und ein riesiges Flugzeug!\nIch freu mich so auf dich! 🏖️",
+    "knopf": "Juhu! ☀️"
+  }
+]
