@@ -332,6 +332,18 @@
       [72, 76, 79, 84].forEach(function (m, i) { ton(c, d, t + 0.08 + i * 0.11, mtof(m), { type: "square", vol: 0.07, dur: 0.22, filter: { freq: 2600 } }); });
       ton(c, d, t + 0.52, mtof(84), { type: "triangle", vol: 0.13, hold: 0.3, dur: 0.5 });
       ton(c, d, t + 0.52, mtof(88), { type: "sine", vol: 0.06, hold: 0.3, dur: 0.5 });
+    },
+    // Grätsche: Rutschen über den Rasen
+    rutsch: function (c, d, t) {
+      rauschen(c, d, t, { ftype: "bandpass", freq: 1800, freqTo: 700, q: 1.2, vol: 0.2, attack: 0.02, dur: 0.38 });
+      ton(c, d, t, 260, { type: "triangle", vol: 0.08, dur: 0.2, slideTo: 140, slideTime: 0.2 });
+    },
+    // Superschuss: Fauchen, Aufsteigen und ein heller Glanz
+    superschuss: function (c, d, t) {
+      ton(c, d, t, 120, { type: "sine", vol: 0.5, dur: 0.16, slideTo: 50, slideTime: 0.14 });
+      rauschen(c, d, t, { ftype: "bandpass", freq: 500, freqTo: 4200, q: 1.4, vol: 0.22, attack: 0.03, dur: 0.75 });
+      [67, 74, 79, 86, 91].forEach(function (m, i) { ton(c, d, t + 0.05 + i * 0.06, mtof(m), { type: "sine", vol: 0.08, attack: 0.01, dur: 0.35, pan: i % 2 ? 0.5 : -0.5 }); });
+      ton(c, d, t + 0.05, mtof(55), { type: "sawtooth", vol: 0.07, dur: 0.6, slideTo: mtof(79), slideTime: 0.5, filter: { freq: 1800 } });
     }
   };
 
