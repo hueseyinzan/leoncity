@@ -3,14 +3,19 @@
  * Rolle „Stürmer“: Leon steuert den Mitspieler am Ball (goldener Ring), Hüseyin steht im Tor.
  * Rolle „Torwart“: Leon steht selbst im Tor (Hechtsprung, Fangen, Abwurf), Hüseyin stürmt, alle anderen spielen per KI.
  * Steuerung wie an der Konsole: linker Stick laufen, rechter Stick zielen und schießen (antippen = Pass / Wechseln),
- * dazu Knöpfe Sprint, Grätsche, Heber und Superschuss (goldene Leiste lädt sich auf). Keine Fouls, keine Karten.
+ * dazu Knöpfe Sprint, Grätsche, Heber und Superschuss (goldene Leiste lädt sich auf).
+ * Fouls: Grätsche an den Mann statt an den Ball = Pfiff, Schiedsrichterin Frida läuft hin, gelbe / gelb-rote / (sehr selten) rote Karte.
+ * Danach Freistoß (Mauer, goldener Zielpunkt, gestrichelte Flugbahn, Kurve) oder – im Strafraum – ein einzelner Elfmeter.
+ * Rote Karte: Spieler winkt und geht vom Platz; trifft es Leon, steuert er einfach einen Mitspieler weiter.
+ * Torwart Leon: Kamera hinter dem eigenen Tor („Torwart-Sicht“, in der Pause umschaltbar auf „Übersicht“).
  * Unentschieden → Elfmeterschießen (ins Tor tippen oder wischen; beim Halten tippt Leon eine Seite an).
  * Eigenes Vollbild-Fenster (#fb) mit eigener three.js-Szene (eigener Renderer, wird beim Schließen komplett abgebaut).
  * Ohne WebGL: dasselbe Spiel von oben auf einer 2D-Leinwand.
  * Schnittstelle (wie js/restaurant.js): window.LC_FUSSBALL = { init(api), start(id), hat(id), aktiv(), schliessen(), knopfHtml(id), binde(id), sticker(getS) }
  * Spielstand: S.fussball = { siege, pokale, spiele, tore, runde, turnier: { teams: [8 Ids], runde: 0..2, erg: {...} },
- *   rolle: "sturm" | "tw", hilfe: 0/1 (Steuerung schon erklärt), hilfeTw: 0/1, supertore } (alte Spielstände haben die Felder nicht).
- * Regeln: hell und bunt, kein Braun, keine Fouls, keine echten Vereine oder Marken; keine Zeichen <, >, & in Texten.
+ *   rolle: "sturm" | "tw", hilfe: 0/1 (Steuerung schon erklärt), hilfeTw: 0/1, supertore, twKam: "ueber" (nur wenn umgeschaltet) }
+ *   (alte Spielstände haben die Felder nicht). Karten gelten nur im laufenden Spiel, es gibt keine Sperren.
+ * Regeln: hell und bunt, kein Braun, niemand verletzt sich (Gefoulte purzeln mit Sternchen und stehen auf), keine echten Vereine oder Marken.
  */
 (function () {
   "use strict";
@@ -71,6 +76,7 @@
     ["siege", "pokale", "spiele", "tore", "supertore"].forEach(k => { F[k] = zahl(F[k]); });
     F.rolle = F.rolle === "tw" ? "tw" : "sturm";
     F.hilfe = F.hilfe ? 1 : 0; F.hilfeTw = F.hilfeTw ? 1 : 0;
+    if (F.twKam !== "ueber") delete F.twKam;
     if (!turnierOk(F.turnier)) F.turnier = null;
     F.runde = F.turnier ? F.turnier.runde : 0;
     return F;
@@ -235,6 +241,38 @@
 @media (max-height:430px){#fb .fb-box{padding:8px 12px}#fb .fb-box h2{font-size:20px}#fb .fb-box p{font-size:14px;margin:4px 0}#fb .fb-vs i{font-size:30px}#fb .fb-gold{font-size:60px}#fb .fb-ergebnis{font-size:30px}
   #fb .fb-blase{font-size:14px;padding:5px 12px;top:calc(44px + env(safe-area-inset-top))}
   #fb .fb-e-tw{bottom:calc(54px + env(safe-area-inset-bottom))}#fb .fb-e-tw button{height:54px}}
+/* Karten-Zähler an der Anzeigetafel */
+#fb .fb-kz{display:inline-flex;gap:2px;align-items:center}
+#fb .fb-kz:empty{display:none}
+#fb .fb-kz i{display:inline-block;width:9px;height:13px;border-radius:2px;border:1.5px solid #fff;box-shadow:0 1px 2px rgba(6,59,58,.35)}
+#fb .fb-kz i.g{background:#ffd23f}
+#fb .fb-kz i.r{background:#ff4d6d}
+/* Schiedsrichter-Karte groß */
+#fb .fb-kartei{position:absolute;left:50%;top:47%;transform:translate(-50%,-50%);z-index:5;pointer-events:none;display:none;flex-direction:column;align-items:center;gap:4px}
+#fb .fb-kartei.an{display:flex;animation:fbKiAus 2.5s ease-in forwards}
+#fb .fb-kk{position:relative;width:min(24vw,110px);height:min(33vw,150px)}
+#fb .fb-kk i{position:absolute;inset:0;border-radius:14px;border:5px solid #fff;box-shadow:0 8px 0 rgba(6,59,58,.18),0 0 34px 10px rgba(255,236,150,.85);background:linear-gradient(160deg,#fff27a,#ffd23f 55%,#ffb300)}
+#fb .fb-kk i::after{content:"";position:absolute;left:12%;top:8%;width:30%;height:70%;border-radius:8px;background:rgba(255,255,255,.35)}
+#fb .fb-kk i.r{background:linear-gradient(160deg,#ff9aae,#ff4d6d 60%,#ff2d78)}
+#fb .fb-kartei.an .fb-kk i{animation:fbKarte .7s cubic-bezier(.2,1.6,.4,1) both}
+#fb .fb-kartei.an .fb-kk i.zwei{animation-delay:.75s;left:34%;top:-6%}
+#fb .fb-kartei b{font:700 min(10vw,52px) Fredoka,system-ui;color:#ffd23f;-webkit-text-stroke:3px #fff;text-shadow:0 5px 0 #0b9f99,0 8px 20px rgba(6,59,58,.3);white-space:nowrap;animation:fbKiText .5s .35s cubic-bezier(.2,1.6,.4,1) both}
+#fb .fb-kartei.rot b{color:#ff4d6d;text-shadow:0 5px 0 #c2185b,0 8px 20px rgba(6,59,58,.3)}
+#fb .fb-kartei small{font:700 16px Fredoka,system-ui;background:#fff;border-radius:12px;padding:3px 12px;color:#063b3a;box-shadow:0 4px 0 rgba(6,59,58,.15);animation:fbKiText .4s .55s both}
+@keyframes fbKarte{from{transform:translateY(120%) rotate(-38deg) scale(.6);opacity:0}to{transform:translateY(0) rotate(-7deg)}}
+@keyframes fbKiText{from{transform:scale(.3);opacity:0}}
+@keyframes fbKiAus{0%,85%{opacity:1}100%{opacity:0}}
+/* Freistoß: Zielen mit dem rechten Stick, Tippen ins Tor, Kurve */
+#fb .fb-fs-zone{position:absolute;left:0;right:0;top:44px;bottom:0;z-index:1;display:none;touch-action:none}
+#fb.fs .fb-fs-zone{display:block}
+#fb.fs .fb-zone{top:auto;height:42%;width:38%}
+#fb.fs .fb-a1{display:none!important}
+#fb .fb-fs-info{position:absolute;left:50%;top:calc(46px + env(safe-area-inset-top));transform:translateX(-50%);z-index:3;display:none;background:#fff;border-radius:16px;padding:5px 12px;font:700 13px/1.3 Fredoka,system-ui;color:#063b3a;text-align:center;box-shadow:0 4px 0 rgba(6,59,58,.15);pointer-events:none;width:max-content;max-width:min(92vw,560px)}
+#fb .fb-fs-info b{color:#e0a325}
+#fb.fs .fb-fs-info{display:block}
+#fb .fb-fs-kraft{display:block;height:7px;border-radius:4px;background:#e6f4f2;margin-top:3px;overflow:hidden}
+#fb .fb-fs-kraft i{display:block;height:100%;width:0;border-radius:4px;background:linear-gradient(90deg,#ffd23f,#ff9a2e,#ff5d8f)}
+@media (max-height:430px){#fb .fb-fs-info{top:calc(42px + env(safe-area-inset-top));font-size:12px;padding:3px 10px}#fb.fs .fb-zone{height:48%}}
 #fb-lauf{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(196px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:6px;height:50px;padding:0 16px 0 10px;border-radius:25px;border:4px solid #fff;background:linear-gradient(135deg,#ffd84a,#f2a412);color:#063b3a;font:700 17px Fredoka,system-ui;box-shadow:0 5px 0 rgba(6,59,58,.3),0 8px 20px rgba(242,164,18,.4);z-index:9;animation:aktionRein .3s cubic-bezier(.2,1.6,.4,1)}
 #fb-lauf[hidden]{display:none}
 #fb-lauf span{font-size:22px}
@@ -266,9 +304,11 @@
   function baueDom() {
     stilEinbauen();
     ov = document.createElement("div"); ov.id = "fb"; ov.hidden = true; ov.lang = "de";
-    ov.innerHTML = `<div class="fb-kopf"><div class="fb-tafel"><span class="fb-i fb-i1">⭐</span><span class="fb-n fb-n1">LeonCity</span><b class="fb-stand">0 : 0</b><span class="fb-n fb-n2"></span><span class="fb-i fb-i2"></span><span class="fb-uhr">2:00</span></div></div>
+    ov.innerHTML = `<div class="fb-kopf"><div class="fb-tafel"><span class="fb-i fb-i1">⭐</span><span class="fb-n fb-n1">LeonCity</span><span class="fb-kz fb-kz1"></span><b class="fb-stand">0 : 0</b><span class="fb-kz fb-kz2"></span><span class="fb-n fb-n2"></span><span class="fb-i fb-i2"></span><span class="fb-uhr">2:00</span></div></div>
       <button class="fb-raus" type="button">⏸ Pause</button>
       <div class="fb-blitz"></div><div class="fb-blase weg"></div><div class="fb-gross"></div>
+      <div class="fb-kartei"><div class="fb-kk"></div><b></b><small></small></div>
+      <div class="fb-fs-zone"></div><div class="fb-fs-info"></div>
       <div class="fb-zone"></div><div class="fb-stick"><b>Laufen</b><i></i></div>
       <div class="fb-rs"><span class="fb-kraft"></span><b class="fb-rs-t">Schießen</b><i></i></div>
       <button class="fb-a fb-a1" type="button"><b><span>💨</span>Sprint</b><em class="fb-puste"><i></i></em></button>
@@ -284,6 +324,7 @@
       blase: q(".fb-blase"), gross: q(".fb-gross"), blitz: q(".fb-blitz"), zone: q(".fb-zone"), stick: q(".fb-stick"), knauf: q(".fb-stick i"),
       rs: q(".fb-rs"), rsKnauf: q(".fb-rs i"), rsT: q(".fb-rs-t"), kraft: q(".fb-kraft"),
       a1: q(".fb-a1"), a2: q(".fb-a2"), a3: q(".fb-a3"), a4: q(".fb-a4"), puste: q(".fb-puste i"), fuell: q(".fb-fuell"),
+      kz1: q(".fb-kz1"), kz2: q(".fb-kz2"), kartei: q(".fb-kartei"), fsZone: q(".fb-fs-zone"), fsInfo: q(".fb-fs-info"),
       zonen: q(".fb-e-zonen"), tw: q(".fb-e-tw"), punkte: q(".fb-e-punkte"), einfo: q(".fb-e-info"), karte: q(".fb-karte"), box: q(".fb-box") };
     el.raus.addEventListener("click", e => { e.stopPropagation(); rausKnopf(); });
     ov.addEventListener("contextmenu", e => e.preventDefault());
@@ -311,6 +352,7 @@
       if (rsId !== null) return; e.preventDefault(); e.stopPropagation(); rsId = e.pointerId; try { el.rs.setPointerCapture(e.pointerId); } catch (x) { }
       const r = el.rs.getBoundingClientRect(); rsX0 = r.left + r.width / 2; rsY0 = r.top + r.height / 2;
       ein.an = true; ein.t = 0; ein.max = 0; ein.ax = ein.ay = 0; ein.sofort = false; el.rs.classList.add("aktiv");
+      ein.fs = fsAktiv(); ein.t0 = performance.now(); if (ein.fs) fsLaden();
       rsZiehen(e.clientX, e.clientY);
     });
     el.rs.addEventListener("pointermove", e => { if (e.pointerId === rsId) rsZiehen(e.clientX, e.clientY); });
@@ -334,6 +376,12 @@
       elferZiel(d > 25 ? x + (x - w.x) * 0.6 : x, d > 25 ? y + (y - w.y) * 0.6 : y);
     });
     el.tw.querySelectorAll("button").forEach(b => b.addEventListener("click", e => { e.stopPropagation(); elferTorwart(+b.dataset.s); }));
+    // Freistoß: ins Tor tippen oder wischen = Zielpunkt setzen
+    let fsFinger = null;
+    const fsTipp = e => { const r = ov.getBoundingClientRect(); fsZielBildschirm(e.clientX - r.left, e.clientY - r.top); };
+    el.fsZone.addEventListener("pointerdown", e => { e.preventDefault(); if (fsFinger !== null || !fsAktiv()) return; fsFinger = e.pointerId; try { el.fsZone.setPointerCapture(e.pointerId); } catch (x) { } fsTipp(e); });
+    el.fsZone.addEventListener("pointermove", e => { if (e.pointerId === fsFinger) fsTipp(e); });
+    ["pointerup", "pointercancel", "lostpointercapture"].forEach(n => el.fsZone.addEventListener(n, e => { if (e.pointerId === fsFinger) fsFinger = null; }));
   }
   function stickRuhe() { ein.x = ein.y = 0; if (!el.stick) return; el.stick.style.left = ""; el.stick.style.top = ""; el.knauf.style.transform = ""; el.stick.classList.remove("aktiv"); }
   function rsZiehen(cx, cy) {
@@ -341,15 +389,17 @@
     ein.ax = l > 5 ? dx / l * m : 0; ein.ay = l > 5 ? -dy / l * m : 0; ein.max = Math.max(ein.max, m);
     if (m > 0.35) { ein.lx = dx / l; ein.ly = -dy / l; }
     const k = l > RS_MAX ? RS_MAX / l : 1; el.rsKnauf.style.transform = `translate(${dx * k}px,${dy * k}px)`;
+    if (ein.fs) { fsStick(); return; }
     // ohne Ball: weit ziehen = sofort grätschen (Torwart: sofort hechten) – da zählt jede Zehntelsekunde
     if (!ein.sofort && m > 0.62 && aktiv() && spiel.ball.owner !== spiel.ctrl) {
       if (stickSofort(einheit(weltRichtung(dx / l, -dy / l)))) ein.sofort = true;
     }
   }
-  function rsRuhe() { rsId = null; ein.an = false; ein.ax = ein.ay = 0; ein.max = 0; ein.t = 0; if (!el.rs) return; el.rsKnauf.style.transform = ""; el.rs.classList.remove("aktiv"); el.kraft.style.setProperty("--p", "0%"); }
+  function rsRuhe() { rsId = null; ein.an = false; ein.ax = ein.ay = 0; ein.max = 0; ein.t = 0; ein.fs = false; if (!el.rs) return; el.rsKnauf.style.transform = ""; el.rs.classList.remove("aktiv"); el.kraft.style.setProperty("--p", "0%"); }
   function rsLos(ausfuehren) {
-    const tipp = ein.max < 0.35 && ein.t < 0.35, sofort = ein.sofort, kr = kraft(), w = einheit(weltRichtung(ein.lx, ein.ly));
+    const tipp = ein.max < 0.35 && ein.t < 0.35, sofort = ein.sofort, kr = kraft(), w = einheit(weltRichtung(ein.lx, ein.ly)), warFs = ein.fs, fsTippen = ein.max < 0.25 && performance.now() - (ein.t0 || 0) < 230;
     rsRuhe();
+    if (warFs) { fsLos(ausfuehren, fsTippen); return; }
     if (!ausfuehren || sofort) return;
     if (tipp) aktionTipp(); else aktionZiel(w, kr);
   }
@@ -360,6 +410,11 @@
     if (zustand === "aus") return;
     const k = (e.key || "").toLowerCase(), runter = e.type === "keydown";
     if (k === "escape" && runter) { e.preventDefault(); rausKnopf(); return; }
+    if (fsAktiv() || (ein.fsTaste && !runter)) {   // Freistoß am PC: Pfeile/WASD zielen, Leertaste halten = Kraft, Q/E Kurve, F Pass
+      if (k === " " || k === "spacebar") { e.preventDefault(); if (runter && !e.repeat) { ein.fsTaste = true; fsLaden(); } else if (!runter && ein.fsTaste) { ein.fsTaste = false; fsLos(true, false); } return; }
+      if (runter && !e.repeat && (k === "q" || k === "e")) { e.preventDefault(); fsEffet(k === "q" ? -1 : 1); return; }
+      if (runter && !e.repeat && k === "f") { e.preventDefault(); fsPassen(); return; }
+    }
     const lauf = { w: "o", s: "u", a: "l", d: "r" }, pfeil = { arrowup: "o", arrowdown: "u", arrowleft: "l", arrowright: "r" };
     if (lauf[k]) { e.preventDefault(); tasten[lauf[k]] = runter; ein.tx = (tasten.r ? 1 : 0) - (tasten.l ? 1 : 0); ein.ty = (tasten.o ? 1 : 0) - (tasten.u ? 1 : 0); return; }
     if (pfeil[k]) { e.preventDefault(); tasten["p" + pfeil[k]] = runter; ein.px = (tasten.pr ? 1 : 0) - (tasten.pl ? 1 : 0); ein.py = (tasten.po ? 1 : 0) - (tasten.pu ? 1 : 0); return; }
@@ -394,22 +449,41 @@
   const karteZu = () => { el.karte.hidden = true; if (welt && welt.versatz) welt.versatz(false); };
   function modus(m) {
     el.raus.textContent = m === "spiel" || m === "elfer" ? "⏸ Pause" : "🚪 Raus"; ov.classList.toggle("spiel", m === "spiel"); ov.classList.toggle("elfer", m === "elfer");
-    if (m !== "spiel") { stickId = null; stickRuhe(); rsRuhe(); ein.schuss = false; ein.sprint = false; [el.a1, el.a2, el.a3, el.a4].forEach(b => b.classList.remove("druck")); }
+    if (m !== "spiel") { stickId = null; stickRuhe(); rsRuhe(); ein.schuss = false; ein.sprint = false; ein.fsTaste = false; [el.a1, el.a2, el.a3, el.a4].forEach(b => b.classList.remove("druck")); ov.classList.remove("fs"); fsUiAn = false; }
     else knoepfeBeschriften();
   }
   // Knöpfe je nach Rolle beschriften (Stürmer / Torwart)
   const uiAlt = {};
+  let fsUiAn = false;
   function knoepfeBeschriften() {
     const tw = !!(spiel && spiel.leonTw);
     const B = (b, ic, t) => { b.querySelector("span").textContent = ic; b.querySelector(".fb-l").textContent = t; };
+    if (fsAktiv()) {   // Freistoß: Kurve nach links / rechts, Pass
+      B(el.a2, "⤺", "Kurve"); B(el.a3, "⤻", "Kurve"); B(el.a4, "👟", "Pass");
+      for (const k in uiAlt) delete uiAlt[k];
+      [el.a2, el.a3, el.a4].forEach(b => b.classList.remove("aus", "voll")); el.fuell.style.height = "0"; el.rsT.textContent = "Zielen"; el.rs.classList.remove("ohne");
+      return;
+    }
     B(el.a2, tw ? "🤸" : "🦵", tw ? "Hecht" : "Grätsche"); B(el.a3, tw ? "🧤" : "🌈", tw ? "Fangen" : "Heber"); B(el.a4, tw ? "👐" : "🔥", tw ? "Abwurf" : "Super");
     for (const k in uiAlt) delete uiAlt[k];
     ov.classList.toggle("tw", tw); el.a4.classList.remove("voll"); el.fuell.style.height = "0";
   }
   const setz = (k, v, f) => { if (uiAlt[k] !== v) { uiAlt[k] = v; f(v); } };
   // Anzeigen im Spiel: Schusskraft am rechten Stick, Puste am Sprint-Knopf, goldene Superschuss-Leiste
+  function fsInfoHtml() {
+    const sp = spiel, tw = sp && sp.leonTw, pc = !!(window.matchMedia && matchMedia("(pointer:fine)").matches);
+    return `${tw ? `<b>${esc(sp.fs.schuetze.name)} schießt – du zielst!</b> ` : ""}🎯 <b>Rechter Stick:</b> ziehen = zielen · halten = Kraft · loslassen = Schuss!<br>👆 Ins Tor tippen = Ziel · ⤺ ⤻ Kurve · Stick antippen = Pass${pc ? "<br>⌨️ Pfeile zielen · Leertaste halten · Q/E Kurve · F Pass" : ""}<span class="fb-fs-kraft"><i></i></span>`;
+  }
   function ui() {
     const sp = spiel; if (!sp || !el.rs || elfer) return;
+    const fs = fsAktiv();
+    if (fs !== fsUiAn) { fsUiAn = fs; ov.classList.toggle("fs", fs); knoepfeBeschriften(); if (fs) el.fsInfo.innerHTML = fsInfoHtml(); }
+    if (fs) {
+      const F = sp.fs;
+      setz("kraft", Math.round(F.kraft * 20) * 5, v => { el.kraft.style.setProperty("--p", v + "%"); const i = el.fsInfo.querySelector(".fb-fs-kraft i"); if (i) i.style.width = v + "%"; });
+      setz("eff", F.effet, v => { el.a2.classList.toggle("voll", v < 0); el.a3.classList.toggle("voll", v > 0); });
+      return;
+    }
     const hat = sp.ball.owner === sp.ctrl;
     setz("kraft", Math.round(kraft() * 20) * 5, v => el.kraft.style.setProperty("--p", v + "%"));
     setz("puste", Math.round(sp.puste * 20) * 5, v => { el.puste.style.width = v + "%"; });
@@ -430,6 +504,7 @@
     el.i1.textContent = HEIM.icon; el.n1.textContent = hoch() ? HEIM.kurz : HEIM.name;
     el.i2.textContent = g.icon; el.n2.textContent = hoch() ? g.kurz : g.name;
     el.stand.textContent = `${spiel.tore[0]} : ${spiel.tore[1]}`;
+    [el.kz1, el.kz2].forEach((e, t) => { const K = spiel.karten && spiel.karten[t], h = K ? '<i class="g"></i>'.repeat(Math.min(4, K.gelb)) + '<i class="r"></i>'.repeat(Math.min(2, K.rot)) : ""; if (e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; } });
     const s = Math.max(0, Math.ceil(spiel.rest)); el.uhr.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
     ov.classList.toggle("knapp", zustand === "spiel" && s <= 10 && s > 0 && spiel.phase === "lauf");
   }
@@ -441,7 +516,8 @@
   const sgn = t => t === 0 ? 1 : -1;   // Angriffsrichtung: Team 0 spielt nach +x
   function neuerSpieler(team, rolle, name, art, nr) {
     return { team, rolle, name, art, nr, x: 0, z: 0, vx: 0, vz: 0, a: team === 0 ? Math.PI / 2 : -Math.PI / 2, cd: 0, stealCd: 0, stun: 0, sprint: 0, sprintCd: 0, halte: 0, erwartet: 0, jubel: 0, tauch: 0, tauchVor: 0, rennt: 0,
-      slide: 0, slideX: 0, slideZ: 0, slideTreffer: false, auf: 0, fall: 0, graetschCd: 0, hecht: 0, hechtX: 0, hechtZ: 0, hechtSeite: 0, kickT: 0, sprintAn: false };
+      slide: 0, slideX: 0, slideZ: 0, slideTreffer: false, auf: 0, fall: 0, graetschCd: 0, hecht: 0, hechtX: 0, hechtZ: 0, hechtSeite: 0, kickT: 0, sprintAn: false,
+      gelb: 0, rot: false, weg: false, bank: null, hopp: 0, sprungT: null, mauerT: 0, foulAbsicht: false, fsZiel: null };
   }
   function neuesSpiel(gegnerId, runde, rolle) {
     const tw = rolle === "tw";
@@ -456,9 +532,14 @@
       ],
       ball: { x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0, owner: null, letzter: null, team: -1, schuss: null, pass: null, rot: 0, super: null },
       ctrl: null, hinweis30: false, torschuetzen: [], gesagt: {},
-      stat: { schuss: [0, 0], plan: [0, 0], daneben: [0, 0], gehalten: [0, 0], torSchuss: [0, 0], torAnders: [0, 0], graetsche: [0, 0], graetscheGut: [0, 0], umgefallen: [0, 0], superschuss: 0, heber: 0, paesse: 0, abgewehrt: 0 }
+      schiri: { x: 0, z: -B + 1.4, vx: 0, vz: 0, a: 0, rennt: 0, karte: null, kT: 0 }, foul: null, fs: null, mauer: null, mauerBis: 0, foulSperre: 0,
+      karten: [{ gelb: 0, rot: 0 }, { gelb: 0, rot: 0 }], platzverweis: [0, 0], kiFoul: null, elferSchuetze: null,
+      twKam: !(stand() && stand().twKam === "ueber"),
+      stat: { schuss: [0, 0], plan: [0, 0], daneben: [0, 0], gehalten: [0, 0], torSchuss: [0, 0], torAnders: [0, 0], graetsche: [0, 0], graetscheGut: [0, 0], umgefallen: [0, 0], superschuss: 0, heber: 0, paesse: 0, abgewehrt: 0,
+        fouls: [0, 0], karten: [], platzverweis: [0, 0], freistoss: [0, 0], fsTore: [0, 0], elferTore: [0, 0], mauer: 0 }
     };
     sp.ctrl = tw ? sp.spieler[0] : sp.spieler[1];
+    foulPlan(sp);
     return sp;
   }
   const leonVon = sp => sp.spieler.find(p => p.art === "leon");
@@ -468,14 +549,16 @@
     const P = sp.spieler, b = sp.ball;
     const POS = { tw: [-L + 0.8, 0], sturm: [-1.2, 0], fluegel: [-4, 4.6], abwehr: [-8.5, -1.5] };
     P.forEach(p => {
+      p.fsZiel = null; p.mauerT = 0; p.sprungT = null; p.hopp = 0; p.foulAbsicht = false;
+      if (p.weg) { p.x = p.bank.x; p.z = p.bank.z; p.vx = p.vz = 0; p.slide = 0; p.fall = 0; p.hecht = 0; p.jubel = 0; return; }
       const [u, v] = POS[p.rolle], s = sgn(p.team);
       p.x = s * u; p.z = p.team === 0 ? v : -v; p.vx = p.vz = 0; p.a = Math.atan2(s, 0); p.cd = 0; p.stun = 0; p.sprint = 0; p.halte = 0; p.erwartet = 0; p.jubel = 0; p.tauch = 0; p.tauchVor = 0;
       p.slide = 0; p.fall = 0; p.auf = 0; p.hecht = 0; p.kickT = 0; p.graetschCd = 0;
       if (p.rolle === "sturm" && p.team !== team) { p.x = s * -3.6; }
     });
-    const stuermer = P.find(p => p.team === team && p.rolle === "sturm");
+    const stuermer = P.find(p => p.team === team && p.rolle === "sturm" && !p.weg) || P.find(p => p.team === team && p.rolle !== "tw" && !p.weg);
     stuermer.x = sgn(team) * -0.5; stuermer.z = 0;
-    b.x = 0; b.z = 0; b.y = 0; b.vx = b.vz = b.vy = 0; b.schuss = null; b.pass = null; b.super = null; b.letzterSchuss = null; b.owner = stuermer; b.letzter = stuermer; b.team = team;
+    b.x = 0; b.z = 0; b.y = 0; b.vx = b.vz = b.vy = 0; b.schuss = null; b.pass = null; b.super = null; b.kurve = null; b.letzterSchuss = null; b.owner = stuermer; sp.mauer = null; sp.fs = null; sp.foul = null; b.letzter = stuermer; b.team = team;
     if (team === 0 && !sp.leonTw) sp.ctrl = stuermer;
     sp.phase = "anstoss"; sp.phaseT = 0; sp.anstossTeam = team; sp.zeitlupe = 1; sp.torJubel = null;
   }
@@ -483,8 +566,13 @@
   const torwart = (sp, team) => sp.spieler[team === 0 ? 0 : 4];
   // Bildschirm-Richtung → Welt-Richtung (quer: rechts = +x, oben = -z; hochkant: rechts = +z, oben = +x)
   // Hochformat im Torwart-Modus: Blick von der anderen Seite (das eigene Tor ist oben, nicht unter den Knöpfen)
-  const gedreht = () => hoch() && !!spiel && !!spiel.leonTw && !elfer;
-  function weltRichtung(x, y) { return hoch() ? (gedreht() ? { x: -y, z: -x } : { x: y, z: x }) : { x: x, z: -y }; }
+  // Torwart-Sicht: Kamera hinter dem eigenen Tor, Stick hoch = ins Feld, links = links aus Sicht der Kamera
+  const twSicht = () => !!spiel && !!spiel.leonTw && !!spiel.twKam && !elfer && !!welt && !welt.zweiD;
+  const gedreht = () => hoch() && !!spiel && !!spiel.leonTw && !elfer && !twSicht();
+  function weltRichtung(x, y) {
+    if (twSicht() && welt.blick) { const f = welt.blick(); return { x: -f.z * x + f.x * y, z: f.x * x + f.z * y }; }
+    return hoch() ? (gedreht() ? { x: -y, z: -x } : { x: y, z: x }) : { x: x, z: -y };
+  }
 
   function zieleBewegung(p, tx, tz, v, dt, bremse) {
     let dx = tx - p.x, dz = tz - p.z; const d = Math.hypot(dx, dz);
@@ -512,11 +600,11 @@
     u += besitz * 2.2;
     return { x: s * clamp(u, -L + 2.5, L - 2), z: clamp(v, -B + 1.2, B - 1.2) };
   }
-  function freiheit(sp, p) { let m = 99; sp.spieler.forEach(o => { if (o.team !== p.team) m = Math.min(m, dist(o, p)); }); return m; }
+  function freiheit(sp, p) { let m = 99; sp.spieler.forEach(o => { if (o.team !== p.team && !o.weg) m = Math.min(m, dist(o, p)); }); return m; }
   function passZiel(sp, p, fx, fz) {
     let best = null, bw = -1e9;
     sp.spieler.forEach(c => {
-      if (c === p || c.team !== p.team || c.rolle === "tw") return;
+      if (c === p || c.team !== p.team || c.rolle === "tw" || c.weg) return;
       const dx = c.x - p.x, dz = c.z - p.z, d = Math.hypot(dx, dz); if (d < 1.5) return;
       const cos = (dx * fx + dz * fz) / d;
       const w = cos * 2.2 - d / 18 + Math.min(3, freiheit(sp, c)) * 0.25 + (c.x - p.x) * sgn(p.team) * 0.03;
@@ -646,7 +734,7 @@
     if (!p || kannNicht(p) || p.auf > 0 || p.graetschCd > 0 || p.rolle === "tw" || sp.ball.owner === p) return false;
     let dx = w ? w.x : Math.sin(p.a), dz = w ? w.z : Math.cos(p.a); const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
     p.slide = SLIDE; p.slideX = dx; p.slideZ = dz; p.a = Math.atan2(dx, dz); p.slideTreffer = false;
-    p.graetschCd = p === sp.ctrl && !sp.leonTw ? 0.8 : 2.5; p.vx = dx * 9.5; p.vz = dz * 9.5;
+    p.leonSlide = p === sp.ctrl && !sp.leonTw; p.graetschCd = p.leonSlide ? 0.8 : 2.5; p.vx = dx * 9.5; p.vz = dz * 9.5;
     sp.stat.graetsche[p.team]++;
     sfx("rutsch");
     if (welt && welt.staub) welt.staub(p);
@@ -654,7 +742,7 @@
   }
   function slideKontakt(sp, p) {
     const b = sp.ball, fx = p.x + p.slideX * 0.5, fz = p.z + p.slideZ * 0.5;
-    if (!p.slideTreffer && b.owner !== p && !b.super && b.y < 0.6 && Math.hypot(b.x - fx, b.z - fz) < 0.75) {
+    if (!p.foulAbsicht && !p.slideTreffer && b.owner !== p && !b.super && !b.kurve && b.y < 0.6 && Math.hypot(b.x - fx, b.z - fz) < 0.75) {
       const alt = b.owner;
       if (!(alt && (alt.team === p.team || alt.rolle === "tw"))) {
         p.slideTreffer = true;
@@ -671,16 +759,21 @@
       }
     }
     for (const o of sp.spieler) {
-      if (o.team === p.team || o.rolle === "tw" || o.fall > 0 || o.slide > 0) continue;
-      if (Math.hypot(o.x - fx, o.z - fz) < 0.62) umfallen(sp, o, p);
+      if (o.team === p.team || o.rolle === "tw" || o.fall > 0 || o.slide > 0 || o.weg) continue;
+      if (Math.hypot(o.x - fx, o.z - fz) < 0.62) {
+        if (p.slideTreffer) { umfallen(sp, o, p); continue; }   // erst den Ball gespielt: fair
+        if (sp.phase === "lauf" && foulErlaubt(sp, p)) { foulPfiff(sp, p, o); return; }   // nur den Gegner getroffen: Foul!
+        if (o.sprungT == null) o.sprungT = 0;   // sonst hüpft er einfach drüber
+      }
     }
   }
-  function umfallen(sp, o, von) {
+  function umfallen(sp, o, von, foul) {
     const b = sp.ball;
     o.fall = FALL; o.slide = 0; o.hecht = 0; o.vx = von.slideX * 2.5; o.vz = von.slideZ * 2.5; sp.stat.umgefallen[o.team]++;
     if (b.owner === o) { b.owner = null; b.vx = von.slideX * 4.5 + rnd(-1.2, 1.2); b.vz = von.slideZ * 4.5 + rnd(-1.2, 1.2); b.vy = 1; b.letzter = o; b.schuss = null; b.pass = null; }
     sfx("boing");
     if (welt && welt.staub) welt.staub(o);
+    if (foul) return;
     if (o === sp.ctrl && !sp.leonTw) reporter(["Hoppla, Leon purzelt! Schnell wieder aufstehen!", "Ups! Alles gut – weiter geht's!"][rint(2)], 1600);
     else if (o.team === 1 && Math.random() < 0.35) reporter(["Hoppla! Schon steht er wieder – alles fair!", "Purzelbaum! Aber nichts passiert."][rint(2)], 1500);
   }
@@ -708,7 +801,7 @@
     const b = sp.ball; if (b.owner !== p) return;
     if (!w) {
       let best = null, bw = -1e9;
-      sp.spieler.forEach(c => { if (c.team === p.team && c !== p) { const v = Math.min(4, freiheit(sp, c)) + c.x * sgn(p.team) * 0.05; if (v > bw) { bw = v; best = c; } } });
+      sp.spieler.forEach(c => { if (c.team === p.team && c !== p && !c.weg) { const v = Math.min(4, freiheit(sp, c)) + c.x * sgn(p.team) * 0.05; if (v > bw) { bw = v; best = c; } } });
       passe(sp, p, best, true);
     } else if (power > 0.72) {
       const v = 15 + power * 6; kick(sp, p, w.x * v, w.z * v, 5 + power * 2.5);
@@ -721,7 +814,7 @@
   function spielerWechsel(sp) {
     if (sp.leonTw) return;
     const b = sp.ball, vor = { x: b.x + b.vx * 0.25, z: b.z + b.vz * 0.25 };
-    const kand = sp.spieler.filter(p => p.team === 0 && p.rolle !== "tw" && p !== sp.ctrl).sort((a, c) => dist(a, vor) - dist(c, vor));
+    const kand = sp.spieler.filter(p => p.team === 0 && p.rolle !== "tw" && p !== sp.ctrl && !p.weg).sort((a, c) => dist(a, vor) - dist(c, vor));
     if (!kand.length) return;
     sp.ctrl = kand[0]; sp.wechselSperre = 1.3; sfx("tap");
   }
@@ -729,6 +822,318 @@
     if (!sp || sp.leonTw || sp.superL >= 1) return;
     sp.superL = Math.min(1, sp.superL + n);
     if (sp.superL >= 1 && !sp.superBereit) { sp.superBereit = true; sfx("geheim"); reporter("🔥 Superschuss bereit! Hol dir den Ball und drück auf „Super“!", 2600); }
+  }
+
+  // ======================================================================
+  // Fouls, Karten, Freistöße, Elfmeter im Spiel
+  // ======================================================================
+  const STRAF_T = 6, STRAF_B = 5.5, ZMAX = GW / 2 + 1.5, MAUER_H = 1.5;
+  const imStrafraum = (x, z, team) => Math.abs(z) < STRAF_B && sgn(team) * x < -(L - STRAF_T);   // Strafraum vor dem Tor von team
+  const dabei = p => !p.weg;
+  const werIst = p => p.name || `Nr. ${p.nr}`;
+  let foulRegel = null, fsRegel = null;   // nur für Tests
+  function foulPlan(sp) {   // KI-Fouls: die Gegner 1–3 Mal pro Spiel, Leons Mitspieler höchstens einmal
+    const n = [1, 1, 2, 2, 3][rint(5)];
+    sp.kiFoul = { rest: [Math.random() < 0.45 ? 1 : 0, n], zeiten: Array.from({ length: n }, (_, i) => SPIELZEIT * (0.1 + 0.78 * (i + rnd(0.2, 0.8)) / n)) };
+  }
+  function foulErlaubt(sp, p) {
+    if (p.leonSlide) return true;   // Leons eigene Grätsche wird immer gepfiffen
+    if (sp.foulSperre > 0 || !sp.kiFoul) return false;
+    return sp.kiFoul.rest[p.team] > 0;
+  }
+  function foulPfiff(sp, t, o) {
+    const b = sp.ball, hatteBall = b.owner === o;
+    const hinten = Math.sin(o.a) * t.slideX + Math.cos(o.a) * t.slideZ > 0.35;   // in Laufrichtung des Gefoulten = von hinten
+    const ballWeit = !hatteBall && Math.hypot(b.x - o.x, b.z - o.z) > 2.2;
+    const s = sgn(o.team);
+    const letzter = hatteBall && Math.abs(s * L - o.x) < 14 && !sp.spieler.some(q => q.team === t.team && q !== t && q.rolle !== "tw" && dabei(q) && s * (q.x - o.x) > 0);
+    const leon = !!t.leonSlide;
+    let karte = null;
+    if (hinten && letzter && Math.random() < 0.5) karte = "rot";
+    else if ((hinten || ballWeit) && (leon || Math.random() < 0.55)) karte = "gelb";
+    if (foulRegel && foulRegel.karte !== undefined) karte = foulRegel.karte;
+    if (karte === "gelb" && t.gelb > 0) karte = "gelbrot";
+    if ((karte === "rot" || karte === "gelbrot") && sp.platzverweis[t.team]) karte = t.gelb > 0 ? "warnung" : "gelb";   // höchstens ein Platzverweis pro Team
+    umfallen(sp, o, t, true);
+    const straf = imStrafraum(o.x, o.z, t.team);
+    sp.phase = "foul"; sp.phaseT = 0; sp.foulSperre = 8; sp.zeitlupe = 1;
+    b.schuss = null; b.pass = null; b.super = null; b.kurve = null;
+    sp.stat.fouls[t.team]++;
+    if (!leon && sp.kiFoul && sp.kiFoul.rest[t.team] > 0) { sp.kiFoul.rest[t.team]--; if (t.team === 1) sp.kiFoul.zeiten.shift(); }
+    sp.foul = { t, o, x: o.x, z: o.z, karte, gezeigt: false, ende: karte ? 4.2 : 2.1, straf };
+    sp.spieler.forEach(p => { p.foulAbsicht = false; });
+    sfx("pfiff"); setTimeout(() => sfx("pfiff"), 230);
+    gross(straf ? "Elfmeter! 😮" : "Foul! 😮", 1300, true);
+    const g = TEAM[sp.gegner].kurz, fuer = o.team === 0 ? "LeonCity" : "die " + g, was = straf ? "Elfmeter" : "Freistoß";
+    if (leon) reporter(`Pfiff! Das war ein Foul von ${t.name}. Erst den Ball spielen, dann klappt's! ${was} für ${fuer}.`, 3000);
+    else if (o.team === 0) reporter(`Pfiff! Foul an ${o.name}! ${was} für LeonCity!${o.art === "leon" ? " Aufstehen, Leon – alles gut!" : ""}`, 2800);
+    else reporter(`Pfiff! Foul von ${werIst(t)}. ${was} für ${fuer}.`, 2600);
+    if (welt && welt.foul) welt.foul(sp.foul);
+  }
+  let karteTimer = 0;
+  function karteZeigen(sp, F) {
+    const t = F.t, k = F.karte, team = t.team;
+    if (k === "warnung") { reporter(`Schiri Frida: „Letzte Warnung, ${werIst(t)}! Jetzt schön fair bleiben!“`, 2800); return; }
+    if (k === "gelb" || k === "gelbrot") { t.gelb++; if (k === "gelb") sp.karten[team].gelb++; }
+    if (k === "rot" || k === "gelbrot") { t.rot = true; sp.karten[team].rot++; sp.platzverweis[team] = 1; sp.stat.platzverweis[team]++; }
+    sp.stat.karten.push({ team, wer: werIst(t), karte: k });
+    sp.schiri.karte = k; sp.schiri.kT = 2.5;
+    sfx(k === "gelb" ? "pfiff" : "falsch");
+    const rot = k !== "gelb";
+    el.kartei.querySelector(".fb-kk").innerHTML = k === "gelbrot" ? '<i></i><i class="r zwei"></i>' : rot ? '<i class="r"></i>' : "<i></i>";
+    el.kartei.querySelector("b").textContent = k === "gelb" ? "GELBE KARTE" : k === "rot" ? "ROTE KARTE" : "GELB-ROT";
+    el.kartei.querySelector("small").textContent = `für ${werIst(t)}${t.team === 1 ? " (" + TEAM[sp.gegner].kurz + ")" : ""}`;
+    el.kartei.classList.toggle("rot", rot); el.kartei.classList.remove("an"); void el.kartei.offsetWidth; el.kartei.classList.add("an");
+    clearTimeout(karteTimer); karteTimer = setTimeout(() => el.kartei.classList.remove("an"), 2600);
+    clearTimeout(grossTimer); el.gross.classList.remove("an");
+    tafel(); blaseWeg();
+    if (!rot) { setTimeout(() => { if (spiel === sp) reporter(t.art === "leon" ? "Gelbe Karte für Leon! Pass auf – noch eine, und du musst kurz raus!" : `Gelbe Karte für ${werIst(t)}. Schön fair bleiben!`, 2600); }, 2300); return; }
+    platzverweis(sp, t);
+  }
+  function platzverweis(sp, t) {
+    t.weg = true; t.slide = 0; t.hecht = 0; t.fsZiel = null;
+    t.bank = { x: clamp(t.x, -L + 3, L - 3), z: (t.z >= 0 ? 1 : -1) * (B + 1.5) };
+    const b = sp.ball; if (b.owner === t) { b.owner = null; }
+    if (t.team === 0 && !sp.leonTw && sp.ctrl === t) {
+      const neu = sp.spieler.filter(p => p.team === 0 && p.rolle !== "tw" && dabei(p)).sort((a, c) => dist(a, t) - dist(c, t))[0];
+      if (neu) sp.ctrl = neu;
+    }
+    const txt = t.art === "leon" ? `Leon winkt und geht vom Platz – aber du spielst einfach als ${sp.ctrl.name} weiter! 💪`
+      : t.team === 0 ? `${t.name} muss vom Platz und winkt – LeonCity spielt jetzt mit einem weniger. Ihr schafft das!` : `${werIst(t)} muss vom Platz und winkt fröhlich. Die ${TEAM[sp.gegner].kurz} sind nur noch zu dritt!`;
+    setTimeout(() => { if (spiel === sp) reporter(txt, 3400); }, 2300);
+    if (t.art === "leon") setTimeout(() => { if (spiel === sp) mama("Alles gut, mein Schatz! Jetzt zeigst du's als " + sp.ctrl.name + "! 💛", 2800); }, 5900);
+  }
+  function standardStart(sp) {
+    const F = sp.foul; sp.foul = null;
+    sp.spieler.forEach(p => { if (p.fall > 0) { p.fall = 0; p.auf = 0.05; } });
+    if (F.straf) { elferEinzel(sp, F.o.team, F.o); return; }
+    freistossStart(sp, F.o.team, F.x, F.z);
+  }
+  // Schiedsrichterin Frida läuft mit, zum Foul hin und zeigt die Karte
+  function schiriSchritt(sp, dt) {
+    const S = sp.schiri, b = sp.ball; if (!S) return;
+    let tx, tz, v = 4.4, bx = b.x, bz = b.z;
+    if (sp.phase === "foul" && sp.foul) { const F = sp.foul; tx = F.x + (F.x > 0 ? -0.9 : 0.9); tz = F.z + (F.z > 0 ? -1.5 : 1.5); v = 6.8; bx = F.t.x; bz = F.t.z; }
+    else if (sp.phase === "fs" && sp.fs) { const F = sp.fs; tx = F.x + F.u.x * 1.6 - F.u.z * 2.6; tz = F.z + F.u.z * 1.6 + F.u.x * 2.6; v = 6; }
+    else { tx = clamp(b.x * 0.8, -L + 4, L - 4); tz = clamp(b.z + (b.z > 0 ? -3.6 : 3.6), -B + 1, B - 1); }
+    tz = clamp(tz, -B + 0.5, B - 0.5); tx = clamp(tx, -L + 1, L - 1);
+    const dx = tx - S.x, dz = tz - S.z, d = Math.hypot(dx, dz), sv = d > 0.25 ? Math.min(v, d * 2.4) : 0;
+    const k = Math.min(1, dt * 6); S.vx += ((d > 0.01 ? dx / d * sv : 0) - S.vx) * k; S.vz += ((d > 0.01 ? dz / d * sv : 0) - S.vz) * k;
+    S.x += S.vx * dt; S.z += S.vz * dt; S.rennt = Math.hypot(S.vx, S.vz);
+    const soll = S.rennt > 0.8 ? Math.atan2(S.vx, S.vz) : Math.atan2(bx - S.x, bz - S.z);
+    let dr = soll - S.a; while (dr > Math.PI) dr -= TAU; while (dr < -Math.PI) dr += TAU; S.a += dr * Math.min(1, dt * 8);
+    S.kT = Math.max(0, S.kT - dt); if (S.kT <= 0) S.karte = null;
+  }
+
+  // ---------- Freistoß ----------
+  function freistossStart(sp, team, fx, fz) {
+    const s = sgn(team), gx = s * L, b = sp.ball, P = sp.spieler;
+    const x = clamp(fx, -L + 1.5, L - 1.5), z = clamp(fz, -B + 1, B - 1);
+    const dx = gx - x, dz = -z, d = Math.max(1, Math.hypot(dx, dz)), ux = dx / d, uz = dz / d;
+    b.owner = null; b.x = x; b.z = z; b.y = 0; b.vx = b.vz = b.vy = 0; b.schuss = b.pass = b.super = b.kurve = null; b.letzter = null; b.team = team; b.letzterSchuss = null;
+    const feld = t => P.filter(p => p.team === t && p.rolle !== "tw" && dabei(p));
+    const leon = leonVon(sp);
+    let schuetze = team === 0 ? (sp.leonTw ? P[1] : (dabei(leon) ? leon : sp.ctrl)) : feld(1).sort((a, c) => dist(a, b) - dist(c, b))[0];
+    if (!schuetze || !dabei(schuetze) || schuetze.rolle === "tw") schuetze = feld(team)[0];
+    const ziele = new Map();
+    const setze = (p, px, pz, bx, bz) => { const qx = clamp(px, -L + 0.6, L - 0.6), qz = clamp(pz, -B + 0.5, B - 0.5); ziele.set(p, { x: qx, z: qz, a: Math.atan2(bx - qx, bz - qz) }); };
+    setze(schuetze, x - ux * 1.9, z - uz * 1.9, gx, 0);
+    // Mauer: zwischen Ball und kurzem Pfosten, gut 3 m vor dem Ball (2–3 Spieler, je nach Abstand)
+    const verteid = feld(1 - team).sort((a, c) => dist(a, b) - dist(c, b));
+    const nM = Math.max(1, Math.min(verteid.length, d < 12.5 ? 3 : 2));
+    const zp = clamp(z * 0.3, -GW / 2 + 0.7, GW / 2 - 0.7), mdx = gx - x, mdz = zp - z, md = Math.max(1, Math.hypot(mdx, mdz)), mux = mdx / md, muz = mdz / md;
+    const A = Math.min(3.3, d * 0.4), wx = x + mux * A, wz = z + muz * A;
+    const mauer = [];
+    for (let i = 0; i < nM && i < verteid.length; i++) { const q = verteid[i], o = (i - (nM - 1) / 2) * 0.58; setze(q, wx - muz * o, wz + mux * o, x, z); mauer.push(q); }
+    verteid.slice(nM).forEach((q, i) => setze(q, gx - s * 2.8, (i % 2 ? 1 : -1) * 2.1, x, z));
+    feld(team).filter(p => p !== schuetze).forEach((p, i) => setze(p, gx - s * (4.2 + i * 0.9), (i % 2 ? -1 : 1) * (2.7 - i * 0.5), gx, 0));
+    const twD = torwart(sp, 1 - team), twO = torwart(sp, team);
+    setze(twD, gx - s * 0.55, clamp(-(zp >= 0 ? 1 : -1) * 0.55 + z * 0.06, -1.5, 1.5), x, z);
+    setze(twO, -gx + s * 0.8, 0, x, z);
+    P.forEach(p => { p.fsZiel = p.weg ? null : ziele.get(p) || null; p.slide = 0; p.hecht = 0; p.tauch = 0; p.tauchVor = 0; p.stun = 0; p.cd = 0; p.halte = 0; p.foulAbsicht = false; });
+    const fs = { team, x, z, gx, u: { x: ux, z: uz }, d, schuetze, mauer, t: 0, phase: "aufbau", zielZ: zp >= 0 ? -1.75 : 1.75, zielY: 1.5, effet: 0, kraft: 0, laden: false, basis: null,
+      nSeite: 1, zAchse: { x: 1, y: 0 }, direkt: d < 17, pass: false };
+    sp.fs = fs; sp.phase = "fs"; sp.phaseT = 0; sp.mauer = mauer;
+    if (team === 0 && !sp.leonTw) sp.ctrl = schuetze;
+    if (welt && welt.freistoss) welt.freistoss(fs);
+    if (team === 0) reporter(sp.leonTw ? `Freistoß für LeonCity! ${schuetze.name} schießt – und du zielst, Leon!` : fs.direkt ? "Freistoß für LeonCity! Die Mauer steht. Zirkel ihn rein, Leon!" : "Freistoß für LeonCity! Schieß aufs Tor – oder tipp kurz für einen Pass!", 2600);
+    else reporter(`Freistoß für die ${TEAM[sp.gegner].kurz}. LeonCity stellt die Mauer!${sp.leonTw ? " Pass gut auf, Leon!" : ""}`, 2400);
+  }
+  // Flugbahn des Freistoßes: Kurve (Effet) in der Fläche, Bogen in der Höhe. Weicher geschossen = höherer Bogen.
+  function fsBahn(sp, fs, kraftWert) {
+    const s = sgn(fs.team), kr = kraftWert == null ? fs.kraft : kraftWert, x0 = fs.x, z0 = fs.z, x1 = s * (L + 0.6);
+    const y1 = fs.zielY + Math.max(0, kr - 0.78) * 2.8, z1 = fs.zielZ;
+    const dx = x1 - x0, dz = z1 - z0, d = Math.max(1, Math.hypot(dx, dz)), nx = -dz / d, nz = dx / d;
+    const bogen = fs.effet * (fs.nSeite || 1) * clamp(d * 0.2, 0.9, 3.0);
+    const cx = (x0 + x1) / 2 + nx * bogen, cz = clamp((z0 + z1) / 2 + nz * bogen, -B + 0.4, B - 0.4);
+    const v = 10 + kr * 14, T = clamp(d * (1 + Math.abs(fs.effet) * 0.08) / v, 0.5, 2.1), arc = 0.35 + (1 - kr) * 2.2;
+    return { x0, z0, y0: 0.11, x1, z1, y1, cx, cz, arc, T, team: fs.team, d, t: 0 };
+  }
+  function bahnPunkt(K, k, o) {
+    const u = 1 - k;
+    o.x = u * u * K.x0 + 2 * u * k * K.cx + k * k * K.x1; o.z = u * u * K.z0 + 2 * u * k * K.cz + k * k * K.z1;
+    o.y = lerp(K.y0, K.y1, k) + Math.sin(k * Math.PI) * K.arc; return o;
+  }
+  const sprungHoehe = tau => tau > 0 && tau < 0.6 ? Math.sin(tau / 0.6 * Math.PI) * 0.5 : 0;
+  const _bp = {};
+  function bahnBlock(K, mauer) {   // Bahn-Anteil (0..1), an dem der Ball an die Mauer prallt, sonst -1
+    for (let i = 1; i <= 60; i++) {
+      const k = i / 60; bahnPunkt(K, k, _bp); const tau = k * K.T - 0.12;
+      for (const m of mauer) if (!m.weg && Math.hypot(_bp.x - m.x, _bp.z - m.z) < 0.42 && _bp.y < MAUER_H + sprungHoehe(tau)) return k;
+    }
+    return -1;
+  }
+  const fsAktiv = () => zustand === "spiel" && !!spiel && spiel.phase === "fs" && !!spiel.fs && spiel.fs.team === 0 && spiel.fs.phase === "zielen" && !elfer;
+  const feldBild = (x, y, z) => !welt ? null : welt.zweiD ? (welt.feld ? welt.feld(x, z) : null) : welt.proj(x, y, z);
+  function fsSchritt(sp, dt) {
+    const fs = sp.fs, P = sp.spieler; fs.t += dt;
+    P.forEach(p => {
+      if (p.weg || kannNicht(p)) return;
+      const Z = p.fsZiel;
+      if (!Z) { lenke(p, 0, 0, dt); return; }
+      if (fs.phase === "anlauf" && p === fs.schuetze) return;
+      zieleBewegung(p, Z.x, Z.z, 7, dt);
+      if (dist(p, Z) < 0.6) blick(p, Math.sin(Z.a), Math.cos(Z.a), dt, 8);
+    });
+    if (fs.phase === "aufbau") {
+      if (fs.t > 1.5) {
+        P.forEach(p => { const Z = p.fsZiel; if (Z && !p.weg) { p.x = Z.x; p.z = Z.z; p.a = Z.a; p.vx = p.vz = 0; p.fall = 0; p.auf = 0; p.slide = 0; } });
+        fs.phase = fs.team === 0 ? "zielen" : "ki"; fs.t = 0;
+        if (fs.team === 0) { blaseWeg(); rsRuhe(); }
+      }
+    } else if (fs.phase === "zielen") {
+      // Bildschirm-Richtung des Tores (für Stick und Kurve passend zur Kamera)
+      const p0 = feldBild(fs.gx, 1, 0), p1 = feldBild(fs.gx, 1, 1);
+      if (p0 && p1) { const vx = p1.x - p0.x, vy = p1.y - p0.y, l = Math.hypot(vx, vy); if (l > 0.5) fs.zAchse = { x: vx / l, y: vy / l }; }
+      fs.nSeite = Math.sign(fs.u.x * fs.zAchse.x) || 1;   // Kurve: ⤻ biegt den Ball auf dem Bildschirm nach rechts
+      if (fs.laden) fs.kraft = Math.min(1, fs.kraft + dt / 1.1);
+      // linker Stick / Tasten verschieben den Zielpunkt
+      const sx = clamp(ein.x + ein.tx + ein.px, -1, 1), sy = clamp(ein.y + ein.ty + ein.py, -1, 1);
+      if (Math.abs(sx) + Math.abs(sy) > 0.1 && !fs.basis) {
+        fs.zielZ = clamp(fs.zielZ + (sx * fs.zAchse.x - sy * fs.zAchse.y) * 2.6 * dt, -ZMAX, ZMAX);
+        if (!welt || !welt.zweiD) fs.zielY = clamp(fs.zielY + sy * 1.5 * dt, 0.15, GH + 0.9);
+      }
+    } else if (fs.phase === "ki") {
+      if (fs.t > 1.0) fsKi(sp, fs);
+    } else if (fs.phase === "anlauf") {
+      const S = fs.schuetze, k = clamp(fs.t / 0.5, 0, 1), ax = S.x, az = S.z;
+      S.x = lerp(fs.start.x, fs.x - fs.u.x * 0.42, k); S.z = lerp(fs.start.z, fs.z - fs.u.z * 0.42, k);
+      S.vx = (S.x - ax) / Math.max(dt, 0.001); S.vz = (S.z - az) / Math.max(dt, 0.001); S.a = Math.atan2(fs.u.x, fs.u.z);
+      if (fs.t >= 0.5) { S.vx = S.vz = 0; fsSchuss(sp, fs); }
+    }
+  }
+  function fsAnlauf(sp, fs) {
+    fs.phase = "anlauf"; fs.t = 0; fs.laden = false; fs.basis = null; fs.start = { x: fs.schuetze.x, z: fs.schuetze.z };
+    if (fs.team === 0) sfx("tap");
+  }
+  function fsLaden() { if (!fsAktiv()) return; const fs = spiel.fs; fs.laden = true; fs.kraft = 0; fs.basis = { z: fs.zielZ, y: fs.zielY }; }
+  function fsStick() {
+    const fs = spiel && spiel.fs; if (!fs || !fs.basis || !fsAktiv()) return;
+    const A = fs.zAchse, sx = ein.ax, sy = -ein.ay;
+    fs.zielZ = clamp(fs.basis.z + (sx * A.x + sy * A.y) * 2.8, -ZMAX, ZMAX);
+    if (!welt || !welt.zweiD) fs.zielY = clamp(fs.basis.y + ein.ay * 1.5, 0.15, GH + 0.9);
+  }
+  function fsLos(ausfuehren, tipp) {
+    if (!fsAktiv()) return;
+    const fs = spiel.fs; fs.laden = false; fs.basis = null;
+    if (!ausfuehren) { fs.kraft = 0; return; }
+    if (tipp) { fsPassen(); return; }
+    fs.kraft = Math.max(0.12, fs.kraft); fsAnlauf(spiel, fs);
+  }
+  function fsEffet(r) { if (!fsAktiv()) return; const fs = spiel.fs; fs.effet = clamp(Math.round((fs.effet + r * 0.5) * 2) / 2, -1, 1); sfx("tap"); }
+  function fsPassen() { if (!fsAktiv()) return; const fs = spiel.fs; fs.pass = true; fsAnlauf(spiel, fs); }
+  function fsZielBildschirm(sx, sy) {
+    if (!fsAktiv() || !welt || !welt.torPunkt) return;
+    const fs = spiel.fs, P = welt.torPunkt(sx, sy, fs.gx); if (!P) return;
+    fs.zielZ = clamp(P.z, -ZMAX, ZMAX); if (P.y != null) fs.zielY = clamp(P.y, 0.15, GH + 0.9);
+    if (fs.basis) { fs.basis.z = fs.zielZ; fs.basis.y = fs.zielY; }
+  }
+  function fsKi(sp, fs) {
+    if (fs.d > 16) fs.pass = true;
+    else {
+      const fehler = [0.55, 0.4, 0.3][sp.runde];
+      for (let i = 0; i < 8; i++) {
+        fs.zielZ = (Math.random() < 0.5 ? -1 : 1) * rnd(0.9, 2.1); fs.zielY = rnd(0.7, 1.75); fs.effet = rnd(-1, 1); fs.kraft = rnd(0.32, 0.75);
+        if (bahnBlock(fsBahn(sp, fs), fs.mauer) < 0 && Math.random() > 0.15) break;
+      }
+      fs.zielZ += rnd(-1, 1) * fehler;
+    }
+    fsAnlauf(sp, fs);
+  }
+  function fsSchuss(sp, fs) {
+    const S = fs.schuetze, b = sp.ball;
+    sp.phase = "lauf"; sp.phaseT = 0; sp.fs = null;
+    sp.spieler.forEach(p => { p.fsZiel = null; });
+    S.a = Math.atan2(fs.u.x, fs.u.z);
+    if (fs.pass) {
+      sp.mauer = null;
+      passe(sp, S, passZiel(sp, S, fs.u.x, fs.u.z));
+      if (welt && welt.weich) welt.weich("spiel");
+      return;
+    }
+    const K = fsBahn(sp, fs), tw = torwart(sp, 1 - fs.team);
+    kick(sp, S, 0, 0, 0);
+    b.x = K.x0; b.z = K.z0; b.y = K.y0;
+    const imTor = Math.abs(K.z1) < GW / 2 - 0.12 && K.y1 < GH - 0.1 && K.y1 > 0;
+    const manuell = fs.team === 1 && sp.leonTw;
+    let halten = false;
+    if (imTor && !manuell) {
+      if (fs.team === 0) {
+        const weit = Math.abs(K.z1 - tw.z), hochS = K.y1 > 1.35, ecke = Math.abs(K.z1) > GW / 2 - 0.8;
+        halten = Math.random() < clamp(0.6 - weit * 0.16 - (hochS ? 0.1 : 0) - (ecke && hochS ? 0.12 : 0) + (K.d > 13 ? 0.12 : 0) + (K.d > 18 ? 0.15 : 0) + sp.runde * 0.04 - Math.abs(fs.effet) * 0.05, 0.06, 0.8);
+      } else halten = Math.random() < clamp(sp.k.hueHalten * 0.85, 0.3, 0.8);
+    }
+    if (fsRegel && fsRegel.halten != null) halten = !!fsRegel.halten;
+    K.halten = halten; b.kurve = K;
+    b.schuss = { team: fs.team, zielZ: K.z1, zielY: K.y1, halten, daneben: !imTor, power: fs.kraft, fs: true, manuell };
+    if (manuell) b.schuss.marke = { z: K.z1, y: clamp(K.y1, 0.2, 2.4) };
+    b.letzterSchuss = b.schuss; sp.schuesse[fs.team]++; sp.stat.schuss[fs.team]++; sp.stat.freistoss[fs.team]++;
+    fs.mauer.forEach(m => { m.sprungT = -0.12; m.mauerT = 1.0; });
+    sp.mauerBis = 2.5;
+    if (welt && welt.fsSchuss) welt.fsSchuss(fs.team);
+    if (fs.team === 0 && Math.random() < 0.7) reporter(["Der Freistoß … über die Mauer?!", "Angelaufen – geschossen!", "Jetzt wird's spannend!"][rint(3)], 1500);
+  }
+  function mauerAbpraller(sp, b, m) {
+    const K = b.kurve, s = sgn(K.team);
+    b.kurve = null; b.schuss = null; b.letzterSchuss = null;
+    b.vx = -s * rnd(3, 6); b.vz = rnd(-3.5, 3.5); b.vy = 2.6; b.letzter = m; b.team = m.team;
+    sp.stat.mauer++; sfx("boing");
+    reporter(K.team === 0 ? ["An die Mauer! Nochmal probieren – höher oder mit Kurve!", "Die Mauer springt und blockt!"][rint(2)] : "Die Mauer hält! Stark, LeonCity!", 2000);
+  }
+  function vorbei(sp, K) {
+    const b = sp.ball, tw = torwart(sp, 1 - K.team);
+    b.kurve = null; b.schuss = null;
+    b.owner = tw; b.letzter = tw; b.team = tw.team; tw.halte = 0; b.vx = b.vz = b.vy = 0;
+    if (K.team === 0) reporter(["Knapp vorbei! Fast drin!", "Uii – ganz knapp!", "Drüber! Nächstes Mal etwas weniger fest."][K.y1 > GH ? 2 : rint(2)], 2000);
+    else reporter("Vorbei! Glück gehabt, LeonCity!", 1800);
+  }
+  // ---------- Elfmeter mitten im Spiel (Foul im Strafraum) ----------
+  function elferEinzel(sp, team, opfer) {
+    zustand = "spiel";
+    const leon = leonVon(sp);
+    sp.elferSchuetze = team === 0 ? (sp.leonTw ? (dabei(sp.spieler[1]) ? sp.spieler[1] : null) : (dabei(leon) ? leon : sp.ctrl)) : (opfer && dabei(opfer) && opfer.rolle !== "tw" ? opfer : null);
+    elfer = { tore: [[], []], wer: team, phase: "wahl", t: 0, wahl: null, tw: null, treffer: false, fertig: false, einzel: true };
+    modus("elfer"); blaseWeg(); el.punkte.style.display = "none";
+    gross("ELFMETER!", 1500, true);
+    elferAufbau();
+  }
+  function elferEinzelEnde() {
+    const e = elfer, sp = spiel; elfer = null; el.punkte.style.display = "";
+    const team = e.wer, schuetze = sp.elferSchuetze; sp.elferSchuetze = null; sp.mauer = null;
+    if (e.treffer) {
+      sp.tore[team]++; sp.stat.elferTore[team]++;
+      sp.torschuetzen.push({ team, name: team === 0 && schuetze ? schuetze.name : "", super: false });
+      aufstellen(sp, 1 - team);
+      reporter(team === 0 ? "Elfmeter verwandelt! Anstoß für die Gäste." : "Der Elfmeter war drin. Anstoß für LeonCity – weiter geht's!", 2200);
+    } else {
+      aufstellen(sp, 1 - team);
+      const b = sp.ball, tw = torwart(sp, 1 - team);
+      b.owner = tw; b.letzter = tw; b.team = tw.team; tw.halte = 0;
+      if (team === 1 && sp.leonTw) sp.stat.gehalten[0]++;
+      reporter(team === 0 ? "Nicht drin – aber weiter geht's!" : "Gehalten! LeonCity hat den Ball!", 2000);
+    }
+    modus("spiel"); tafel();
+    if (welt) welt.kamera("spiel");
   }
 
   // ---------- Eingaben ----------
@@ -766,6 +1171,7 @@
     return sp.leonTw ? hechtsprung(sp, c, w) : graetsche(sp, c, w);
   }
   function knopfAktion(n) {
+    if (fsAktiv()) { if (n === 2) fsEffet(-1); else if (n === 3) fsEffet(1); else if (n === 4) fsPassen(); return; }
     if (!aktiv()) return;
     const sp = spiel, c = sp.ctrl, b = sp.ball, hat = b.owner === c;
     const knopfEl = [null, el.a1, el.a2, el.a3, el.a4][n];
@@ -795,6 +1201,7 @@
     if (hat) passeRichtung(sp, c); else spielerWechsel(sp);
   }
   function schussAn() {
+    if (fsAktiv()) { ein.fsTaste = true; fsLaden(); return; }
     if (!aktiv()) return;
     if (spiel.leonTw && spiel.ball.owner !== spiel.ctrl) { fangen(); return; }
     ein.schuss = true; ein.schussT = 0;
@@ -811,14 +1218,14 @@
 
   // ---------- KI ----------
   function kiSpieler(sp, p, dt) {
-    if (p.slide > 0 || p.fall > 0) return;
-    if (p.auf > 0) { lenke(p, 0, 0, dt); return; }
+    if (p.slide > 0 || p.fall > 0 || p.weg) return;
+    if (p.auf > 0 || p.mauerT > 0) { lenke(p, 0, 0, dt); return; }
     const b = sp.ball, k = sp.k, s = sgn(p.team);
     const vMax = (p.team === 0 ? (sp.leonTw ? 5.45 : 5.4) : k.speed) * (p.sprint > 0 ? 1.3 : 1) * (p.stun > 0 ? 0.35 : 1);
     if (b.owner === p) {   // mit Ball
       const gx = s * L, dx = gx - p.x, dz = -p.z, d = Math.hypot(dx, dz);
       p.halte += dt;
-      let gegner = null, gd = 99; sp.spieler.forEach(o => { if (o.team !== p.team && o.rolle !== "tw" && o.fall <= 0) { const dd = dist(o, p); if (dd < gd) { gd = dd; gegner = o; } } });
+      let gegner = null, gd = 99; sp.spieler.forEach(o => { if (o.team !== p.team && o.rolle !== "tw" && o.fall <= 0 && !o.weg) { const dd = dist(o, p); if (dd < gd) { gd = dd; gegner = o; } } });
       if (p.halte > 0.35) {
         if (d < 5.5 || (d < k.schussR && Math.random() < k.schussRate * dt * (p.team === 0 ? 1.4 : 1))) { schiesse(sp, p, rnd(0.45, 0.95), null, p.team === 0 ? 0.6 : k.fehler); return; }
         if (gd < 1.8 && Math.random() < (p.team === 0 ? 1.6 : k.passRate) * dt * 2) { const z = passZiel(sp, p, dx / d, dz / d); if (z && freiheit(sp, z) > 2) { passe(sp, p, z); return; } }
@@ -835,7 +1242,7 @@
       return;
     }
     // ohne Ball
-    const team = sp.spieler.filter(o => o.team === p.team && o.rolle !== "tw");
+    const team = sp.spieler.filter(o => o.team === p.team && o.rolle !== "tw" && !o.weg);
     const vorhersage = { x: b.x + b.vx * 0.3, z: b.z + b.vz * 0.3 };
     if (p.erwartet > 0 && b.pass && b.pass.ziel === p) {   // Pass annehmen: dem Ball entgegen
       zieleBewegung(p, b.x + b.vx * 0.15, b.z + b.vz * 0.15, vMax, dt, false); return;
@@ -846,7 +1253,15 @@
       const naechste = team.slice().sort((a, c) => dist(a, vorhersage) - dist(c, vorhersage));
       if (naechste[0] === p) {
         // selten und fair: Grätsche, wenn der Ballführende nah ist
-        const o = b.owner;
+        const o = b.owner, KF = sp.kiFoul;
+        if (p.team === 1 && KF && KF.rest[1] > 0 && KF.zeiten.length && SPIELZEIT - sp.rest > KF.zeiten[0] && sp.foulSperre <= 0 && o && o.team === 0 && o.rolle !== "tw" && o.fall <= 0 && !o.weg && p.graetschCd <= 0) {
+          const d = dist(p, o);   // ab und zu foulen die Gegner (1–3 Mal pro Spiel): Grätsche an den Mann
+          if (d > 0.8 && d < 2.5 && Math.random() < 3 * dt) {
+            p.foulAbsicht = true;
+            if (graetsche(sp, p, einheit({ x: o.x + o.vx * 0.22 - p.x, z: o.z + o.vz * 0.22 - p.z }))) return;
+            p.foulAbsicht = false;
+          }
+        }
         if (o && o.team !== p.team && o.rolle !== "tw" && o.fall <= 0 && p.graetschCd <= 0 && sp.graetschGlobal[p.team] <= 0) {
           const d = dist(p, o), rate = p.team === 1 ? [0.25, 0.4, 0.45][sp.runde] : (sp.leonTw ? 0.6 : 0.4);
           if (d > 0.9 && d < 2.1 && Math.random() < rate * dt) {
@@ -869,7 +1284,7 @@
     const v = p.team === 0 ? 5.2 : 3.9 + sp.runde * 0.5;
     if (b.owner === p) {   // Ball in den Händen: kurz halten, dann zum freiesten Mitspieler
       p.halte += dt; lenke(p, 0, 0, dt); blick(p, s, 0, dt);
-      if (p.halte > 0.9) { let best = null, bw = -1e9; sp.spieler.forEach(c => { if (c.team === p.team && c !== p) { const w = Math.min(4, freiheit(sp, c)) + c.x * s * 0.05; if (w > bw) { bw = w; best = c; } } }); passe(sp, p, best); }
+      if (p.halte > 0.9) { let best = null, bw = -1e9; sp.spieler.forEach(c => { if (c.team === p.team && c !== p && !c.weg) { const w = Math.min(4, freiheit(sp, c)) + c.x * s * 0.05; if (w > bw) { bw = w; best = c; } } }); passe(sp, p, best); }
       return;
     }
     const sch = b.schuss;
@@ -887,7 +1302,7 @@
     if (p.tauch) { p.tauch = Math.sign(p.tauch) * Math.max(0, Math.abs(p.tauch) - dt * 2.5); if (Math.abs(p.tauch) < 0.01) p.tauch = 0; }
     // freier Ball im Strafraum und Torwart ist am nächsten: rauslaufen
     if (!b.owner && Math.abs(b.x - s * -L) < 5 && Math.abs(b.z) < 5.5) {
-      let naechster = true; sp.spieler.forEach(o => { if (o !== p && dist(o, b) < dist(p, b) - 0.3) naechster = false; });
+      let naechster = true; sp.spieler.forEach(o => { if (o !== p && !o.weg && dist(o, b) < dist(p, b) - 0.3) naechster = false; });
       if (naechster && Math.hypot(b.vx, b.vz) < 9) { zieleBewegung(p, b.x, b.z, v, dt, false); blick(p, b.x - p.x, b.z - p.z, dt); return; }
     }
     zieleBewegung(p, gx, clamp(b.z * 0.38, -1.9, 1.9), v, dt);
@@ -927,14 +1342,23 @@
         aufstellen(sp, sp.anstossTeam);
         reporter(sp.anstossTeam === 0 ? "Anstoß für LeonCity FC!" : "Anstoß! Weiter geht's!", 1600);
       }
+    } else if (sp.phase === "foul") {
+      const F = sp.foul;
+      P.forEach(p => { if (!kannNicht(p) && !p.weg) lenke(p, 0, 0, dt); });
+      if (F.karte && !F.gezeigt && sp.phaseT > 1.2) { F.gezeigt = true; karteZeigen(sp, F); }
+      if (sp.phaseT > F.ende) standardStart(sp);
+    } else if (sp.phase === "fs") {
+      fsSchritt(sp, dt);
     } else if (sp.phase === "lauf") {
-      sp.rest -= dt;
+      sp.rest -= dt; sp.foulSperre = Math.max(0, sp.foulSperre - dt);
+      if (sp.mauer) { sp.mauerBis -= dt; if (sp.mauerBis <= 0 && !sp.ball.kurve) sp.mauer = null; }
       if (!sp.hinweis30 && sp.rest < 30) { sp.hinweis30 = true; reporter(sp.tore[0] > sp.tore[1] ? "Noch 30 Sekunden! LeonCity führt!" : sp.tore[0] === sp.tore[1] ? "Noch 30 Sekunden – wer schießt das Siegtor?" : sp.leonTw ? "Noch 30 Sekunden! Halt den Kasten sauber, Leon!" : "Noch 30 Sekunden! Gib alles, Leon!", 2600); }
       if (sp.rest <= 0) { sp.rest = 0; spielAbpfiff(); return; }
       sp.wechselSperre = Math.max(0, sp.wechselSperre - dt); sp.graetschGlobal[0] -= dt; sp.graetschGlobal[1] -= dt;
       superPlus(sp, dt * 0.0045);
       // Wen steuert Leon? Als Torwart immer den Torwart, sonst den Spieler am Ball
-      const feld0 = P.filter(p => p.team === 0 && p.rolle !== "tw");
+      const feld0 = P.filter(p => p.team === 0 && p.rolle !== "tw" && !p.weg);
+      if (!sp.leonTw && sp.ctrl.weg && feld0.length) sp.ctrl = feld0[0];
       if (sp.leonTw) sp.ctrl = P[0];
       else if (b.owner && b.owner.team === 0 && b.owner.rolle !== "tw") sp.ctrl = b.owner;
       else if (sp.wechselSperre <= 0 && !kannNicht(sp.ctrl) && !(b.pass && b.pass.ziel.team === 0 && b.pass.ziel.rolle !== "tw")) {
@@ -961,20 +1385,29 @@
           if (wl > 0.15) blick(c, lw.x, lw.z, dt, 16);
         }
       }
-      P.forEach(p => { if (p === c) return; if (p.rolle === "tw") kiTorwart(sp, p, dt); else kiSpieler(sp, p, dt); });
-      // Zeitlupe: Superschuss, oder ein Schuss kommt auf Torwart Leon zu
-      const zl = b.super ? 0.42 : (b.schuss && b.schuss.manuell && !b.owner) ? [0.5, 0.56, 0.62][sp.runde] : 1;
+      P.forEach(p => { if (p === c || p.weg) return; if (p.rolle === "tw") kiTorwart(sp, p, dt); else kiSpieler(sp, p, dt); });
+      // Zeitlupe: Superschuss, Freistoß von LeonCity, oder ein Schuss kommt auf Torwart Leon zu
+      const zl = b.super ? 0.42 : (b.kurve && b.kurve.team === 0) ? 0.5 : (b.schuss && b.schuss.manuell && !b.owner) ? [0.5, 0.56, 0.62][sp.runde] : 1;
       sp.zeitlupe += (zl - sp.zeitlupe) * Math.min(1, dt * (zl < sp.zeitlupe ? 16 : 4));
     }
     if (sp.phase !== "lauf") sp.zeitlupe += (1 - sp.zeitlupe) * Math.min(1, dt * 3);
+    schiriSchritt(sp, dt);
     // Bewegen
     P.forEach(p => {
+      p.mauerT = Math.max(0, p.mauerT - dt);
+      if (p.sprungT != null) { p.sprungT += dt; p.hopp = sprungHoehe(p.sprungT); if (p.sprungT > 0.65) { p.sprungT = null; p.hopp = 0; } }
+      if (p.weg) {   // vom Platz gestellt: winkt und geht zur Bank
+        const d = Math.hypot(p.bank.x - p.x, p.bank.z - p.z);
+        if (d > 0.15) { zieleBewegung(p, p.bank.x, p.bank.z, 2.4, dt); blick(p, p.vx, p.vz, dt, 6); } else { lenke(p, 0, 0, dt); blick(p, 0, -Math.sign(p.bank.z), dt, 4); }
+        p.x += p.vx * dt; p.z += p.vz * dt; p.rennt = Math.hypot(p.vx, p.vz); p.fall = 0; p.slide = 0;
+        return;
+      }
       p.cd = Math.max(0, p.cd - dt); p.stealCd = Math.max(0, p.stealCd - dt); p.stun = Math.max(0, p.stun - dt); p.sprint = Math.max(0, p.sprint - dt); p.sprintCd = Math.max(0, p.sprintCd - dt);
       p.erwartet = Math.max(0, p.erwartet - dt); p.auf = Math.max(0, p.auf - dt); p.graetschCd = Math.max(0, p.graetschCd - dt); p.kickT = Math.max(0, p.kickT - dt); p.fangT = Math.max(0, (p.fangT || 0) - dt);
       if (p.slide > 0) {
         const k = p.slide / SLIDE, v = 1.8 + 7.8 * k; p.vx = p.slideX * v; p.vz = p.slideZ * v; p.slide -= dt;
         if (sp.phase === "lauf") slideKontakt(sp, p);
-        if (p.slide <= 0) { p.slide = 0; p.auf = p.slideTreffer ? 0.1 : 0.3; }
+        if (p.slide <= 0) { p.slide = 0; p.auf = p.slideTreffer ? 0.1 : 0.3; p.foulAbsicht = false; }
       } else if (p.fall > 0) {
         p.fall -= dt; const k = Math.max(0, 1 - dt * 5); p.vx *= k; p.vz *= k;
         if (p.fall <= 0) { p.fall = 0; p.auf = 0.05; }
@@ -998,7 +1431,7 @@
     // Spieler weichen einander etwas aus
     for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
       const a = P[i], c = P[j], dx = c.x - a.x, dz = c.z - a.z, d = Math.hypot(dx, dz);
-      if (d > 0.001 && d < 0.6 && !a.slide && !c.slide) { const k = (0.6 - d) / d * 0.5; a.x -= dx * k; a.z -= dz * k; c.x += dx * k; c.z += dz * k; }
+      if (d > 0.001 && d < 0.6 && !a.slide && !c.slide && !a.weg && !c.weg && !(sp.phase === "fs" && (a.fsZiel || c.fsZiel))) { const k = (0.6 - d) / d * 0.5; a.x -= dx * k; a.z -= dz * k; c.x += dx * k; c.z += dz * k; }
     }
     ballSchritt(sp, dt);
   }
@@ -1013,7 +1446,7 @@
       // Ball erobern (keine Fouls: einfach wegspitzeln)
       if (sp.phase === "lauf" && o.rolle !== "tw") {
         for (const p of P) {
-          if (p.team === o.team || p.stealCd > 0 || p.stun > 0 || p.rolle === "tw" || kannNicht(p) || p.auf > 0) continue;
+          if (p.team === o.team || p.stealCd > 0 || p.stun > 0 || p.rolle === "tw" || kannNicht(p) || p.auf > 0 || p.weg) continue;
           if (Math.hypot(p.x - b.x, p.z - b.z) < 0.8) {
             p.stealCd = p === sp.ctrl ? 0.3 : 0.7;
             const chance = p === sp.ctrl ? 0.72 - sp.runde * 0.06 : p.team === 0 ? (sp.leonTw ? 0.4 : 0.3) : sp.k.steal;
@@ -1045,6 +1478,29 @@
       }
       return;
     }
+    // Freistoß: fliegt auf seiner Kurve; prallt an der Mauer ab, wird gehalten oder geht rein
+    if (b.kurve) {
+      const K = b.kurve, altX = b.x, altY = b.y; K.t += dt;
+      const k = Math.min(1, K.t / K.T); bahnPunkt(K, k, _bp);
+      const iv = 1 / Math.max(dt, 0.001);
+      b.vx = (_bp.x - b.x) * iv; b.vz = (_bp.z - b.z) * iv; b.vy = (_bp.y - altY) * iv; b.x = _bp.x; b.z = _bp.z; b.y = _bp.y;
+      const v = Math.hypot(b.vx, b.vz); b.rot += v * dt / BR;
+      if (sp.phase !== "lauf") return;
+      if (sp.mauer) for (const m of sp.mauer) { if (!m.weg && Math.hypot(b.x - m.x, b.z - m.z) < 0.42 && b.y < MAUER_H + (m.hopp || 0)) { mauerAbpraller(sp, b, m); return; } }
+      const tw = torwart(sp, 1 - K.team);
+      if (b.schuss && b.schuss.manuell) { if (leonHaelt(sp, b, tw, altX, v)) { b.kurve = null; return; } }
+      else if (K.halten && ((altX - tw.x) * (b.x - tw.x) <= 0 || Math.abs(b.x - tw.x) < 0.5) && Math.abs(b.z - tw.z) < 2.0) {
+        b.kurve = null; b.owner = tw; tw.halte = 0; tw.tauch = tw.tauch || 0.3; b.schuss = null; sp.stat.gehalten[tw.team]++; sfx("richtig");
+        if (tw.team === 0) { hue("Den Freistoß hab ich! 🧤", 2000); gross("Gehalten! 🧤", 1100, true); }
+        else reporter(["Gehalten! Toller Freistoß, aber der Torwart fliegt!", "Was für eine Parade! Fast drin!"][rint(2)], 2200);
+        return;
+      }
+      const imTor = Math.abs(b.z) < GW / 2 - BR * 0.5 && b.y < GH - 0.05;
+      if (Math.abs(b.x) > L - BR && !imTor) { vorbei(sp, K); return; }
+      if (Math.abs(b.x) > L + 0.3) { b.kurve = null; tor(sp, b.x > 0 ? 0 : 1); return; }
+      if (k >= 1) { b.kurve = null; b.schuss = null; }
+      return;
+    }
     // freier Ball
     const altX = b.x;
     b.x += b.vx * dt; b.z += b.vz * dt;
@@ -1063,25 +1519,7 @@
     if (b.schuss && sp.phase === "lauf") {
       const tw = torwart(sp, 1 - b.schuss.team);
       if (b.schuss.manuell) {
-        // Torwart Leon: berührt er den Ball? Mit „Fangen“ (oder im Hechtsprung) gefangen, sonst abgewehrt
-        const hechtAn = tw.hecht > 0 && HECHT - tw.hecht < 0.72;
-        const quert = (altX - tw.x) * (b.x - tw.x) <= 0 || Math.abs(b.x - tw.x) < 0.45;
-        const mitte = tw.z + (hechtAn ? tw.hechtZ * 0.45 : 0), reichZ = hechtAn ? 1.4 : 0.62, reichY = hechtAn ? 1.55 : 2.15;
-        if (quert && Math.abs(b.z - mitte) < reichZ && b.y < reichY) {
-          const fang = zeitT - ein.fangenT < 0.7 || (hechtAn && Math.random() < 0.72) || v < 11;
-          sp.stat.gehalten[0]++;
-          if (fang) {
-            b.owner = tw; tw.halte = 0; b.schuss = null; b.letzter = tw; b.team = 0; sfx("richtig");
-            gross(["Gefangen! 🧤", "Gehalten! 🧤", "Super Parade! 🧤"][rint(3)], 1200, true);
-            reporter(["Leon hält! Was für eine Parade!", "Gefangen! Leon ist ein Klasse-Torwart!", "Leon fliegt – und hält den Ball fest!"][rint(3)], 2000);
-            if (sp.stat.gehalten[0] === 1) setTimeout(() => { if (spiel === sp) mama("Toll gehalten, mein Schatz! 🧤💛", 2400); }, 1300);
-          } else {
-            b.vx = Math.abs(b.vx) * 0.32 + 1.5; b.vz = b.vz * 0.4 + rnd(-4, 4); b.vy = Math.abs(b.vy) * 0.3 + 2.2; b.schuss = null; b.letzter = tw; b.team = 0; tw.cd = 0.35;
-            sp.stat.abgewehrt++; sfx("richtig"); gross("Abgewehrt! 🧤", 1000, true);
-            if (Math.random() < 0.5) reporter("Abgewehrt! Tipp: Drück „Fangen“, dann hält Leon den Ball fest!", 2000);
-          }
-          return;
-        }
+        if (leonHaelt(sp, b, tw, altX, v)) return;
       } else if (b.schuss.halten && ((altX - tw.x) * (b.x - tw.x) <= 0 || Math.abs(b.x - tw.x) < 0.6) && Math.abs(b.z - tw.z) < 1.7) {
         b.owner = tw; tw.halte = 0; tw.tauch = tw.tauch || 0.3; b.schuss = null; sp.stat.gehalten[tw.team]++;
         sfx("richtig");
@@ -1097,7 +1535,7 @@
     if (sp.phase !== "lauf") return;
     let best = null, bd = 9;
     for (const p of P) {
-      if (p.cd > 0 || p.stun > 0 || p.fall > 0 || p.slide > 0) continue;
+      if (p.cd > 0 || p.stun > 0 || p.fall > 0 || p.slide > 0 || p.weg) continue;
       const r = p.rolle === "tw" ? (b.y < 2.2 ? (p.hecht > 0 ? 1.3 : 1.0) : 0) : (b.y < 0.9 ? (v > 16 && !(b.pass && b.pass.ziel === p) ? 0.45 : 0.65) : 0);
       if (b.schuss && p.rolle === "tw" && p.team !== b.schuss.team && (!b.schuss.halten || b.schuss.manuell)) continue;   // nicht gehaltener Schuss geht vorbei
       const d = Math.hypot(p.x - b.x, p.z - b.z);
@@ -1109,11 +1547,32 @@
       if (best.team === 0 && best.rolle !== "tw" && !sp.leonTw) sp.ctrl = best;
     }
   }
+  // Torwart Leon: berührt er den Ball? Mit „Fangen“ (oder im Hechtsprung) gefangen, sonst abgewehrt
+  function leonHaelt(sp, b, tw, altX, v) {
+    const hechtAn = tw.hecht > 0 && HECHT - tw.hecht < 0.72;
+    const quert = (altX - tw.x) * (b.x - tw.x) <= 0 || Math.abs(b.x - tw.x) < 0.45;
+    const mitte = tw.z + (hechtAn ? tw.hechtZ * 0.45 : 0), reichZ = hechtAn ? 1.4 : 0.62, reichY = hechtAn ? 1.55 : 2.15;
+    if (!(quert && Math.abs(b.z - mitte) < reichZ && b.y < reichY)) return false;
+    const fang = zeitT - ein.fangenT < 0.7 || (hechtAn && Math.random() < 0.72) || v < 11;
+    sp.stat.gehalten[0]++;
+    if (fang) {
+      b.owner = tw; tw.halte = 0; b.schuss = null; b.letzter = tw; b.team = 0; sfx("richtig");
+      gross(["Gefangen! 🧤", "Gehalten! 🧤", "Super Parade! 🧤"][rint(3)], 1200, true);
+      reporter(["Leon hält! Was für eine Parade!", "Gefangen! Leon ist ein Klasse-Torwart!", "Leon fliegt – und hält den Ball fest!"][rint(3)], 2000);
+      if (sp.stat.gehalten[0] === 1) setTimeout(() => { if (spiel === sp) mama("Toll gehalten, mein Schatz! 🧤💛", 2400); }, 1300);
+    } else {
+      b.vx = Math.abs(b.vx) * 0.32 + 1.5; b.vz = b.vz * 0.4 + rnd(-4, 4); b.vy = Math.abs(b.vy) * 0.3 + 2.2; b.schuss = null; b.letzter = tw; b.team = 0; tw.cd = 0.35;
+      sp.stat.abgewehrt++; sfx("richtig"); gross("Abgewehrt! 🧤", 1000, true);
+      if (Math.random() < 0.5) reporter("Abgewehrt! Tipp: Drück „Fangen“, dann hält Leon den Ball fest!", 2000);
+    }
+    return true;
+  }
   function tor(sp, team) {
     if (sp.phase !== "lauf") return;
-    const b = sp.ball, war = b.letzterSchuss, superTor = !!(war && war.super && war.team === team);
+    const b = sp.ball, war = b.letzterSchuss, superTor = !!(war && war.super && war.team === team), fsTor = !!(war && war.fs && war.team === team);
     sp.tore[team]++; sp.phase = "tor"; sp.phaseT = 0; sp.anstossTeam = 1 - team;
-    b.schuss = null; b.pass = null; b.super = null; b.vx *= 0.25; b.vz *= 0.25;
+    b.schuss = null; b.pass = null; b.super = null; b.kurve = null; b.vx *= 0.25; b.vz *= 0.25; sp.mauer = null;
+    if (fsTor) sp.stat.fsTore[team]++;
     if (war && war.team === team) sp.stat.torSchuss[team]++; else sp.stat.torAnders[team]++;
     const sch = b.letzter && b.letzter.team === team ? b.letzter : null;
     sp.torschuetzen.push({ team, name: sch ? sch.name : "", super: superTor });
@@ -1122,14 +1581,14 @@
     tafel();
     if (welt && welt.netz) welt.netz(team === 0 ? 1 : -1);
     if (team === 0) {
-      if (superTor) { sp.supertore++; gross("SUPER-TOR! 🔥", 2400, "super"); } else gross("TOOOR! ⚽", 2200);
+      if (superTor) { sp.supertore++; gross("SUPER-TOR! 🔥", 2400, "super"); } else if (fsTor) gross("FREISTOSS-TOR! 🎯", 2600, "super"); else gross("TOOOR! ⚽", 2200);
       sfx("jubel"); setTimeout(() => sfx("konfetti"), 250);
       if (welt) welt.jubel(true, sp.torJubel);
       const wer = sch && sch.name ? sch.name : "";
       if (sp.tore[0] === 1 || Math.random() < 0.45) setTimeout(() => { if (spiel === sp) mama(["Juhu, Leon! Ich bin so stolz auf euch! 💛", "Jaaa! So ein schönes Tor! 🎉", "Wunderbar! Weiter so, mein Schatz! 💛"][rint(3)]); }, 1500);
-      reporter(superTor ? "SUPERSCHUSS-TOR! Der Ball brennt im Netz! 🔥" : `Tooor für LeonCity FC!${wer === "Leon" ? " Leon trifft – was für ein Schuss!" : wer ? " " + wer + " trifft!" : ""}`, 1700);
+      reporter(superTor ? "SUPERSCHUSS-TOR! Der Ball brennt im Netz! 🔥" : fsTor ? "FREISTOSS-TOR! Über die Mauer – genau in den Winkel! 🎯" : `Tooor für LeonCity FC!${wer === "Leon" ? " Leon trifft – was für ein Schuss!" : wer ? " " + wer + " trifft!" : ""}`, 1700);
     } else {
-      gross("Tor für die Gäste", 1600, true); sfx("falsch");
+      gross(fsTor ? "Freistoß-Tor der Gäste" : "Tor für die Gäste", 1600, true); sfx("falsch");
       if (welt) welt.jubel(false);
       superPlus(sp, 0.08);
       reporter(sp.leonTw ? ["Tor für die " + TEAM[sp.gegner].kurz + ". Kopf hoch, Leon – den nächsten hältst du!", "Der war schwer zu halten. Weiter, Leon!"][rint(2)]
@@ -1156,7 +1615,7 @@
   // ======================================================================
   let elferRegel = null;   // nur für Tests: { leon: true/false, gegner: true/false }
   function elferStart() {
-    zustand = "spiel";
+    zustand = "spiel"; el.punkte.style.display = ""; if (spiel) spiel.elferSchuetze = null;
     elfer = { tore: [[], []], wer: 0, phase: "wahl", t: 0, wahl: null, tw: null, treffer: false, fertig: false };
     modus("elfer"); blaseWeg();
     gross("Elfmeterschießen!", 1500, true);
@@ -1166,7 +1625,11 @@
     const e = elfer; e.phase = "wahl"; e.t = 0; e.wahl = null; e.tw = null;
     if (welt) welt.elfer(e.wer, spiel);
     elferUiSetzen(); elferPunkte();
-    if (e.wer === 0) { el.einfo.textContent = "Tipp ins Tor, wohin du schießt!"; reporter(e.tore[0].length === 0 ? "Leon läuft an … wohin schießt er?" : "Leon ist wieder dran!", 2000); }
+    if (e.einzel) {
+      const sch = spiel.elferSchuetze;
+      if (e.wer === 0) { el.einfo.textContent = sch && sch.art !== "leon" ? `${sch.name} schießt – tipp ins Tor, wohin!` : "Tipp ins Tor, wohin du schießt!"; reporter("Elfmeter für LeonCity! Wohin geht der Schuss?", 2200); }
+      else { el.einfo.textContent = spiel.leonTw ? "Du hältst! Tipp, wohin du springst!" : "Hüseyin hält! Tipp, wohin er springt!"; reporter(`Elfmeter für die ${TEAM[spiel.gegner].kurz}! ${spiel.leonTw ? "Halt ihn, Leon!" : "Hilf Hüseyin!"}`, 2200); }
+    } else if (e.wer === 0) { el.einfo.textContent = "Tipp ins Tor, wohin du schießt!"; reporter(e.tore[0].length === 0 ? "Leon läuft an … wohin schießt er?" : "Leon ist wieder dran!", 2000); }
     else if (spiel.leonTw) { el.einfo.textContent = "Du hältst! Tipp, wohin du springst!"; reporter(e.tore[1].length === 0 ? "Leon steht im Tor! Wohin springt er?" : "Leon im Tor – links, Mitte oder rechts?", 2200); }
     else { el.einfo.textContent = "Hüseyin hält! Tipp, wohin er springt!"; hue(e.tore[1].length === 0 ? "Ich halte den! Sag mir, wohin ich springen soll!" : "Wohin springe ich, Leon?", 2200); }
   }
@@ -1232,6 +1695,7 @@
         else { gross("Tor …", 1000, true); sfx("tap"); el.einfo.textContent = "Der war gut geschossen."; }
       }
     } else if (e.phase === "ergebnis" && e.t > 1.7) {
+      if (e.einzel) { elferEinzelEnde(); return; }
       const ent = elferEntschieden();
       if (ent !== null) { elferEnde(ent); return; }
       e.wer = 1 - e.wer; elferAufbau();
@@ -1331,6 +1795,7 @@
       ${z("🧤", "<b>Fangen:</b> drücken, kurz bevor der Ball da ist. Sonst wehrt Leon ihn nur ab.")}
       ${z("👐", "<b>Abwurf:</b> Ball zum Mitspieler werfen. Rechter Stick: antippen = zum Freien, ziehen = in die Richtung.")}
       ${z("💨", "<b>Sprint:</b> gedrückt halten = schneller.")}
+      ${z("🎥", "<b>Torwart-Sicht:</b> Du schaust von hinter dem Tor ins Feld. Stick hoch = raus aufs Feld. Umschalten in der Pause.", true)}
       ${z("⌨️", '<span class="fb-pc">Am PC: WASD laufen · Pfeile oder Maus zielen · Q Hechtsprung · F oder Leertaste Fangen · E Abwurf · Shift Sprint</span>', true)}</div>`;
     return `<h2>⚽ So spielst du!</h2><div class="fb-hilfe">
       ${z("🕹️", "<b>Linker Stick:</b> laufen.")}
@@ -1340,6 +1805,8 @@
       ${z("💨", "<b>Sprint:</b> gedrückt halten = schneller. Der blaue Balken ist deine Puste.")}
       ${z("🌈", "<b>Heber:</b> Ball hoch über den Torwart lupfen.")}
       ${z("🔥", "<b>Superschuss:</b> Pässe, Ballgewinne und Zeit füllen die goldene Leiste. Ist sie voll, leuchtet der Knopf!", true)}
+      ${z("🟨", "<b>Fair bleiben:</b> Grätsche zum Ball! Triffst du nur den Gegner, pfeift Schiri Frida. Von hinten gibt's Gelb.")}
+      ${z("🎯", "<b>Freistoß:</b> Rechten Stick ziehen = zielen, halten = Kraft, loslassen = Schuss. ⤺ ⤻ = Kurve um die Mauer!")}
       ${z("⌨️", '<span class="fb-pc">Am PC: WASD laufen · Pfeile oder Maus zielen · Leertaste Schuss · E Pass · Q Grätsche · Shift Sprint · F Superschuss · R Heber · C Wechseln</span>', true)}</div>`;
   }
   function hilfe(rolle, weiter, erstes) {
@@ -1366,8 +1833,15 @@
   }
   function pauseKarte() {
     if (zustand !== "pause" || !spiel) return;
+    const kamKnopf = spiel.leonTw && welt && !welt.zweiD ? `<button type="button" class="knopf hell" id="fb-kam">🎥 Kamera: ${spiel.twKam ? "Torwart-Sicht" : "Übersicht"}</button>` : "";
     karte(`<h2>⏸ Pause</h2><p>Kurz verschnaufen! Es geht weiter, wenn du bereit bist.</p>
-      <div class="fb-knoepfe"><button type="button" class="knopf gold gross" id="fb-weiter">Weiter ▶</button><button type="button" class="knopf hell" id="fb-hilfe-p">❓ Steuerung</button><button type="button" class="knopf hell" id="fb-aufhoeren">Spiel abbrechen</button></div>`);
+      <div class="fb-knoepfe"><button type="button" class="knopf gold gross" id="fb-weiter">Weiter ▶</button>${kamKnopf}<button type="button" class="knopf hell" id="fb-hilfe-p">❓ Steuerung</button><button type="button" class="knopf hell" id="fb-aufhoeren">Spiel abbrechen</button></div>`);
+    const kb = el.box.querySelector("#fb-kam");
+    if (kb) kb.onclick = () => {
+      sfx("tap"); spiel.twKam = !spiel.twKam;
+      const F = stand(); if (F) { if (spiel.twKam) delete F.twKam; else F.twKam = "ueber"; try { api.dirty && api.dirty(); } catch (e) { } }
+      pauseKarte();
+    };
     el.box.querySelector("#fb-weiter").onclick = () => { karteZu(); zustand = "spiel"; modus(elfer ? "elfer" : "spiel"); if (elfer) elferUiSetzen(); schleife(); };
     el.box.querySelector("#fb-hilfe-p").onclick = () => { sfx("tap"); hilfe(spiel.leonTw ? "tw" : "sturm", pauseKarte, false); };
     el.box.querySelector("#fb-aufhoeren").onclick = () => { sfx("tap"); uebersicht(); };
@@ -1401,11 +1875,12 @@
       F.runde = T.runde;
       try { if (lohn + pokalLohn > 0 && api.plusMuenzen) api.plusMuenzen(lohn + pokalLohn); if (api.plusXP) api.plusXP(xp); if (api.hud) api.hud(); if (api.dirty) api.dirty(); } catch (e) { }
     }
-    letztes = { sieg, tore: sp.tore.slice(), elfer: sp.elfer ? sp.elfer.slice() : null, runde: r, gegner: g.id, lohn, pokalLohn, xp, pokal, rolle: sp.leonTw ? "tw" : "sturm", stat: sp.stat };
+    letztes = { sieg, tore: sp.tore.slice(), elfer: sp.elfer ? sp.elfer.slice() : null, runde: r, gegner: g.id, lohn, pokalLohn, xp, pokal, rolle: sp.leonTw ? "tw" : "sturm", stat: sp.stat, karten: sp.karten };
     const erg = `${sp.tore[0]} : ${sp.tore[1]}${sp.elfer ? ` <small class="leise">(Elfer ${sp.elfer[0]} : ${sp.elfer[1]})</small>` : ""}`;
     const tschuetzen = sp.torschuetzen.filter(t => t.team === 0 && t.name).map(t => t.name);
     const zaehl = {}; tschuetzen.forEach(n => { zaehl[n] = (zaehl[n] || 0) + 1; });
-    const extra = [sp.supertore ? `🔥 ${sp.supertore} Super-Tor${sp.supertore > 1 ? "e" : ""}` : "", sp.leonTw && sp.stat.gehalten[0] ? `🧤 Leon hat ${sp.stat.gehalten[0]}× gehalten` : ""].filter(x => x).join(" · ");
+    const extra = [sp.supertore ? `🔥 ${sp.supertore} Super-Tor${sp.supertore > 1 ? "e" : ""}` : "", sp.stat.fsTore[0] ? `🎯 ${sp.stat.fsTore[0]} Freistoß-Tor${sp.stat.fsTore[0] > 1 ? "e" : ""}` : "", sp.leonTw && sp.stat.gehalten[0] ? `🧤 Leon hat ${sp.stat.gehalten[0]}× gehalten` : "",
+      sp.karten[0].gelb + sp.karten[0].rot ? `Karten: ${"🟨".repeat(Math.min(4, sp.karten[0].gelb))}${"🟥".repeat(sp.karten[0].rot)} (nur für dieses Spiel)` : ""].filter(x => x).join(" · ");
     const torTxt = (Object.keys(zaehl).length ? `<p class="leise">⚽ Tore: ${Object.entries(zaehl).map(([n, k]) => esc(n) + (k > 1 ? " " + k + "×" : "")).join(", ")}</p>` : "") + (extra ? `<p class="leise">${extra}</p>` : "");
     if (pokal) { pokalFeier(erg, lohn, pokalLohn, xp); return; }
     if (sieg) {
@@ -1807,7 +2282,7 @@
     // weiche Schatten: alle in EINEM Draw Call (8 Spieler + Ball)
     const schattenT = tex(leinwand(64, 64, (g, w) => { const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); gr.addColorStop(0, "rgba(6,59,58,.5)"); gr.addColorStop(0.55, "rgba(6,59,58,.28)"); gr.addColorStop(1, "rgba(6,59,58,0)"); g.fillStyle = gr; g.fillRect(0, 0, w, w); }));
     const schattenG = merk(new THREE.PlaneGeometry(1, 1)); schattenG.rotateX(-Math.PI / 2);
-    const schatten = new THREE.InstancedMesh(schattenG, merk(new THREE.MeshBasicMaterial({ map: schattenT, transparent: true, depthWrite: false })), 9);
+    const schatten = new THREE.InstancedMesh(schattenG, merk(new THREE.MeshBasicMaterial({ map: schattenT, transparent: true, depthWrite: false })), 10);
     schatten.renderOrder = 1; schatten.frustumCulled = false; scene.add(schatten);
     const SM = new THREE.Matrix4();
     const setzSchatten = (i, x, z, sx, sz) => { SM.makeScale(sx, 1, sz || sx); SM.setPosition(x, 0.025, z); schatten.setMatrixAt(i, SM); };
@@ -1885,6 +2360,7 @@
       const geos = [korper];
       k.add(new THREE.Mesh(korper, farbMat));
       const arme = [1, -1].map(s => { const g = armGeo(s); geos.push(g); const a = new THREE.Group(); a.position.set(s * 0.215, 1.175, 0); a.add(new THREE.Mesh(g, farbMat)); k.add(a); return a; });
+      const hand = new THREE.Object3D(); hand.position.set(0, -0.56, 0.08); arme[0].add(hand);
       const huefte = [], knie = [];
       [1, -1].forEach(s => {
         const go = oberGeo(), gu = unterGeo(); geos.push(go, gu);
@@ -1893,7 +2369,7 @@
         huefte.push(h); knie.push(kn);
       });
       const nrGeo = merk(new THREE.PlaneGeometry(0.21, 0.21));
-      const nr = new THREE.Mesh(nrGeo, nummerMat); nr.position.set(0, 1.01, -0.158); nr.rotation.y = Math.PI; nr.renderOrder = 2; k.add(nr);
+      const nr = new THREE.Mesh(nrGeo, nummerMat); nr.position.set(0, 1.01, -0.158); nr.rotation.y = Math.PI; nr.renderOrder = 2; k.add(nr); if (o.ohneNr) nr.visible = false;
       const kopf = new THREE.Object3D(); kopf.position.set(0, HY + 0.32, 0); k.add(kopf);
       const pal = Array.from({ length: 14 }, () => new THREE.Color());
       pal[SL.haut].copy(lin(o.haut)); pal[SL.haar].copy(lin(o.haar)); pal[SL.auge].copy(lin("#1d2a4a")); pal[SL.weiss].copy(lin("#ffffff")); pal[SL.mund].copy(lin("#d9466f")); pal[SL.binde].copy(lin("#ffc531"));
@@ -1906,7 +2382,7 @@
         const uv = nrGeo.attributes.uv; uv.setXY(0, u0, v1); uv.setXY(1, u1, v1); uv.setXY(2, u0, v0); uv.setXY(3, u1, v0); uv.needsUpdate = true;
       }
       return {
-        root, hoehe: 1.72 * (o.groesse || 0.9), kopf,
+        root, hoehe: 1.72 * (o.groesse || 0.9), kopf, hand,
         kit(kt, n) {
           pal[SL.trikot].copy(lin(kt.trikot)); pal[SL.akzent].copy(lin(kt.akzent)); pal[SL.hose].copy(lin(kt.hose)); pal[SL.stutzen].copy(lin(kt.stutzen));
           pal[SL.schuh].copy(lin(o.schuh || kt.schuh || "#ffffff")); pal[SL.sohle].copy(lin(kt.sohle || kt.akzent));
@@ -1934,6 +2410,9 @@
           }
           if (st.flieger) { armL = armR = 0; armLz = 1.45; armRz = -1.45; roll = Math.sin(t * 4) * 0.3; }
           else if (st.jubel) { armL = armR = -2.8 + Math.sin(t * 12) * 0.25; armLz = 0.35; armRz = -0.35; bodyY = Math.abs(Math.sin(t * 7)) * 0.35; lean = 0; hipL = hipR = 0.05; kneeL = kneeR = 0.1 + Math.abs(Math.sin(t * 7)) * 0.4; }
+          if (st.winken) { armR = -2.6 + Math.sin(t * 9) * 0.3; armRz = -0.3 - Math.sin(t * 9) * 0.35; lean = 0.12; }   // winkt beim Rausgehen
+          if (st.karte) { armL = -3.05; armLz = 0.12; }   // Schiri hält die Karte hoch
+          if (st.mauer) { armL = armR = -0.35; armLz = 0.25; armRz = -0.25; }
           if (st.slide > 0) {   // Grätsche: nach hinten gelehnt, ein Bein lang nach vorn
             const e = Math.min(1, st.slide / 0.15), r = st.slide > 0.85 ? (1 - st.slide) / 0.15 : 1, q = e * r;
             kx = -0.8 * q; bodyY = -0.42 * q; lean = 0; hipL = -0.9 * q; kneeL = 0.05; hipR = 0.1 * q; kneeR = 1.7 * q;
@@ -1974,6 +2453,12 @@
     const ARTEN = ["hueseyin", "leon", "tom", "lina", "tw1", "g1", "g2", "g3"];
     const fig = {};
     ARTEN.forEach(art => { const f = kicker(AUSSEHEN[art]); scene.add(f.root); fig[art] = f; });
+    // Schiedsrichterin Frida: lila-goldenes Trikot, freundlich, mit Karte in der Hand (nur wenn sie sie zeigt)
+    const schiriF = kicker({ haut: "#f2c6a2", haar: "#ff9a3d", frisur: "zopf", groesse: 0.95, ohneNr: true }); scene.add(schiriF.root);
+    schiriF.kit({ trikot: "#c86bff", akzent: "#ffd23f", hose: "#ffffff", stutzen: "#c86bff", schuh: "#ffffff", sohle: "#ffd23f" }, 1);
+    const karteMat = merk(new THREE.MeshBasicMaterial({ color: lin("#ffd23f"), side: THREE.DoubleSide }));
+    const karteMesh = new THREE.Mesh(merk(new THREE.PlaneGeometry(0.26, 0.36)), karteMat); karteMesh.position.set(0, -0.17, 0.03); karteMesh.visible = false; schiriF.hand.add(karteMesh);
+    const KGELB = lin("#ffd23f"), KROT = lin("#ff4d6d");
     let gegnerTeam = TEAMS[0];
     const kitTeam = t => ({ trikot: t.f, akzent: t.f2, hose: t.h, stutzen: t.f, schuh: "#ffffff", sohle: t.f2 === "#ffffff" ? t.f : t.f2 });
     const kitTw0 = { trikot: "#ffd84a", akzent: "#16b5b0", hose: "#1d2a4a", stutzen: "#ffd84a", langarm: true, handschuh: "#3fe0d8", schuh: "#ffffff", sohle: "#16b5b0" };
@@ -2005,6 +2490,15 @@
     // goldener Kreis: hier kommt der Schuss aufs Tor (Hilfe für Torwart Leon)
     const markeM = merk(new THREE.MeshBasicMaterial({ color: lin("#ffd23f"), transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, depthTest: false }));
     const marke = mesh(merk(new THREE.RingGeometry(0.3, 0.44, 28)), markeM, 0, 1, 0); marke.rotation.y = Math.PI / 2; marke.renderOrder = 6; marke.visible = false;
+    // Freistoß: gestrichelte Flugbahn (ein Draw Call) und leuchtend goldener Zielpunkt im Tor
+    const punktT = tex(leinwand(64, 64, (g, w) => { const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.55, "rgba(255,255,255,1)"); gr.addColorStop(0.75, "rgba(255,255,255,.5)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, w, w); }));
+    const BN = 34, bPos = new Float32Array(BN * 3), bCol = new Float32Array(BN * 3);
+    const bGeo = merk(new THREE.BufferGeometry()); bGeo.setAttribute("position", new THREE.BufferAttribute(bPos, 3)); bGeo.setAttribute("color", new THREE.BufferAttribute(bCol, 3));
+    const bahnP = new THREE.Points(bGeo, merk(new THREE.PointsMaterial({ size: 13, sizeAttenuation: false, map: punktT, vertexColors: true, transparent: true, depthWrite: false, depthTest: false, alphaTest: 0.05 })));
+    bahnP.frustumCulled = false; bahnP.renderOrder = 7; bahnP.visible = false; scene.add(bahnP);
+    const kernM = merk(new THREE.MeshBasicMaterial({ color: lin("#ffe27a"), transparent: true, opacity: 0.95, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
+    const zielKern = mesh(merk(new THREE.CircleGeometry(0.2, 24)), kernM, 0, 1, 0); zielKern.rotation.y = Math.PI / 2; zielKern.renderOrder = 7; zielKern.visible = false;
+    const BGOLD = lin("#ffd23f"), BWEISS = lin("#fff6c8"), BROSA = lin("#ff8fbf"), MGOLD = lin("#ffd23f");
 
     // ---- Funken (Feuerschweif, Rasen-Fetzen) und Sternchen über Umgefallenen: je ein Draw Call ----
     const sternT = tex(leinwand(64, 64, (g, w) => {
@@ -2089,6 +2583,20 @@
         const dx = gx - b.x, dz = -b.z, d = Math.max(1, Math.hypot(dx, dz));
         kamSollPos.set(b.x - dx / d * 5.2, 2.8 + b.y * 0.5, b.z - dz / d * 5.2 + (quer ? 3.4 : 2.0));
         kamSollZiel.set(lerp(b.x, gx, 0.5), 0.9, lerp(b.z, 0, 0.5));
+      } else if (kamArt === "foul" && sp && sp.foul) {   // Pfiff: kurz hin zum Foul
+        const F = sp.foul;
+        if (quer) { kamSollPos.set(F.x, 5.2, F.z + 7.2); kamSollZiel.set(F.x, 0.5, F.z); }
+        else { kamSollPos.set(F.x - 7.4, 7.2, F.z * 0.6); kamSollZiel.set(F.x + 1.2, 0.2, F.z * 0.85); }
+      } else if (kamArt === "fs" && sp && sp.fs) {   // Freistoß: hinter dem Ball, Blick aufs Tor
+        const F = sp.fs, back = quer ? 6.4 : 8.4, hh = quer ? 3.1 : 4.1, seit = quer ? 1.1 : 0.8;
+        kamSollPos.set(F.x - F.u.x * back - F.u.z * seit, hh, F.z - F.u.z * back + F.u.x * seit);
+        kamSollZiel.set(F.gx - F.u.x * (quer ? 1.5 : 3.5), quer ? 0.6 : 0.0, F.z * 0.12 - F.u.z * (quer ? 1.5 : 3.5));
+      } else if (sp && sp.leonTw && sp.twKam) {   // Torwart-Sicht: tief hinter dem eigenen Tor, Blick ins Feld
+        const b = sp.ball;
+        folge.x += (clamp(b.x, -L, L) - folge.x) * Math.min(1, dt * 2); folge.z += (clamp(b.z, -B, B) - folge.z) * Math.min(1, dt * 2);
+        const vorn = clamp((folge.x + L) / (2 * L), 0, 1), cz = clamp(folge.z * 0.2, -1.6, 1.6);
+        if (quer) { kamSollPos.set(-L - 4.6, 5.0, cz); kamSollZiel.set(-L + 3.2 + vorn * 3, 0, cz + folge.z * 0.3); }
+        else { kamSollPos.set(-L - 6.0, 8.0, cz * 0.5); kamSollZiel.set(-L + 1.8 + vorn * 2, 0, cz * 0.5 + folge.z * 0.15); }
       } else if (sp) {
         const b = sp.ball, c = sp.ctrl || b, w = sp.leonTw ? 0.12 : 0.25;
         const fx = lerp(b.x, c.x, w), fz = lerp(b.z, c.z, w);
@@ -2112,7 +2620,23 @@
     const ZST = {};   // wiederverwendetes Zustands-Objekt für die Figuren
     const api3d = {
       groesse: groesseSetzen,
-      kamera(art) { kamArt = art; kamT = 0; if (art === "spiel" && spiel) { folge.x = spiel.ball.x; folge.z = spiel.ball.z; kameraSoll(1, zeitT, spiel); kamPos.copy(kamSollPos); kamZiel.copy(kamSollZiel); } },
+      kamera(art) {
+        kamArt = art; kamT = 0;
+        if (art === "spiel" && spiel) { folge.x = spiel.ball.x; folge.z = spiel.ball.z; kameraSoll(1, zeitT, spiel); kamPos.copy(kamSollPos); kamZiel.copy(kamSollZiel); if (spiel.leonTw && spiel.twKam) { camera.fov = W >= H ? 56 : 62; camera.updateProjectionMatrix(); } }
+      },
+      weich(art) { kamArt = art; kamT = 0; },
+      foul() { if (kamArt === "spiel" || kamArt === "super") { kamArt = "foul"; kamT = 0; } },
+      freistoss(fs) { kamArt = fs.team === 1 && spiel && spiel.leonTw && spiel.twKam ? "spiel" : "fs"; kamT = 0; },
+      fsSchuss(team) { kamArt = team === 1 && spiel && spiel.leonTw && spiel.twKam ? "spiel" : "super"; kamT = 0; },
+      // Blickrichtung der Kamera auf dem Rasen (für die Torwart-Sicht-Steuerung)
+      blick() { const dx = kamZiel.x - kamPos.x, dz = kamZiel.z - kamPos.z, l = Math.hypot(dx, dz); return l > 0.01 ? { x: dx / l, z: dz / l } : { x: 1, z: 0 }; },
+      kam: () => ({ x: +camera.position.x.toFixed(2), y: +camera.position.y.toFixed(2), z: +camera.position.z.toFixed(2), art: kamArt }),
+      // Bildschirm-Punkt → Punkt in der Torebene (Freistoß: ins Tor tippen)
+      torPunkt(sx, sy, gx) {
+        const v = new THREE.Vector3(sx / W * 2 - 1, 1 - sy / H * 2, 0.5).unproject(camera).sub(camera.position);
+        if (Math.abs(v.x) < 1e-4) return null; const k = (gx - camera.position.x) / v.x; if (k <= 0) return null;
+        return { z: camera.position.z + v.z * k, y: camera.position.y + v.y * k };
+      },
       gegner(t) { gegnerTeam = t; kitsSetzen(spiel && spiel.leonTw ? "tw" : (stand() || {}).rolle); },
       aufstellung(sp) { kitsSetzen(sp.leonTw ? "tw" : "sturm"); },
       vorschau(rolle) { vorschau = vorschauPos(rolle); kitsSetzen(rolle); },
@@ -2133,12 +2657,14 @@
         const quer = W >= H;
         elferKam = { pos: new THREE.Vector3(gx - s * (quer ? 11 : 13), quer ? 3.0 : 3.6, 0), ziel: new THREE.Vector3(gx, 1.0, 0) };
         kamArt = "elfer"; kamPos.copy(elferKam.pos); kamZiel.copy(elferKam.ziel);
-        sp.spieler.forEach((p, i) => { p.x = (i % 4 - 1.5) * 1.1 + (p.team ? 1 : -1) * 0.4; p.z = (p.team ? 1 : -1) * 1.2 + 6; p.vx = p.vz = 0; p.a = 0; p.jubel = 0; p.tauch = 0; p.tauchVor = 0; p.rennt = 0; p.slide = 0; p.fall = 0; p.hecht = 0; });
-        const schuetze = wer === 0 ? leonVon(sp) : sp.spieler[5 + ((elfer ? elfer.tore[1].length : 0) % 3)];
+        sp.spieler.forEach((p, i) => { p.vx = p.vz = 0; p.jubel = 0; p.tauch = 0; p.tauchVor = 0; p.rennt = 0; p.slide = 0; p.fall = 0; p.hecht = 0; p.hopp = 0; p.sprungT = null; if (p.weg) return; p.x = (i % 4 - 1.5) * 1.1 + (p.team ? 1 : -1) * 0.4; p.z = (p.team ? 1 : -1) * 1.2 + 6; p.a = 0; });
+        const kand = [5, 6, 7].map(i => sp.spieler[i]).filter(p => !p.weg), leon = leonVon(sp);
+        const schuetze = sp.elferSchuetze && sp.elferSchuetze.team === wer ? sp.elferSchuetze : wer === 0 ? (leon.weg ? sp.ctrl : leon) : kand[(elfer ? elfer.tore[1].length : 0) % kand.length];
         const tw = torwart(sp, 1 - wer);
         schuetze.x = gx - s * 6.4; schuetze.z = -0.5 * s; schuetze.a = Math.atan2(s, 0.08 * s);
         tw.x = gx - s * 0.3; tw.z = 0; tw.a = Math.atan2(-s, 0);
         const b = sp.ball; b.owner = null; b.super = null; b.x = gx - s * 5; b.z = 0; b.y = 0; b.vx = b.vz = b.vy = 0;
+        if (sp.schiri) { sp.schiri.x = gx - s * 7.5; sp.schiri.z = 3.2; sp.schiri.a = Math.atan2(s * 0.3, -1); sp.schiri.rennt = 0; }   // Schiri Frida steht seitlich, nicht im Bild
         elferAnim = { wer, s, gx, schuetze, tw, start: { x: schuetze.x, z: schuetze.z }, t: 0, flug: null };
         groesseSetzen(); camera.updateMatrixWorld(); camera.position.copy(kamPos); camera.lookAt(kamZiel); camera.updateMatrixWorld();
       },
@@ -2166,17 +2692,19 @@
         if (sp) {
           const b = sp.ball, ctrl = zst === "spiel" && !elfer ? sp.ctrl : null;
           if (kamArt === "torjubel" && sp.phase !== "tor") { kamArt = "spiel"; torJ = null; }
-          if (kamArt === "super" && !b.super) kamArt = sp.phase === "tor" ? kamArt : "spiel";
+          if (kamArt === "super" && !b.super && !b.kurve) kamArt = sp.phase === "tor" ? kamArt : "spiel";
+          if ((kamArt === "fs" && !sp.fs) || (kamArt === "foul" && !sp.foul)) kamArt = "spiel";
           let sterne = 0;
           sp.spieler.forEach(p => {
             const f = fig[p.art]; if (!f) return;
             f.root.visible = true;
-            f.root.position.set(p.x, 0, p.z); f.root.rotation.set(0, p.a, 0);
+            f.root.position.set(p.x, p.hopp || 0, p.z); f.root.rotation.set(0, p.a, 0);
             const ZS = ZST; ZS.v = p.rennt || 0; ZS.sprint = p.sprintAn; ZS.slide = p.slide > 0 ? 1 - p.slide / SLIDE : 0; ZS.fall = p.fall > 0 ? 1 - p.fall / FALL : 0;
             ZS.roll = p.tauch ? Math.sign(p.tauch) * Math.sign(Math.sin(p.a) || 1) * Math.abs(p.tauch) : 0; ZS.vor = p.tauchVor || 0;
             ZS.halten = p.rolle === "tw" && b.owner === p; ZS.bereit = p.rolle === "tw" && !b.owner && zst === "spiel" && !elfer && sp.phase === "lauf"; ZS.fang = (p.fangT || 0) > 0;
             ZS.flieger = !!(sp.phase === "tor" && sp.torJubel && sp.torJubel.p === p && p.team === sp.torJubel.team);
             ZS.jubel = !ZS.flieger && (p.jubel > 0 || (jubelT > 0 && p.team === 0 && zst !== "spiel"));
+            ZS.winken = !!(p.weg && p.bank && Math.hypot(p.bank.x - p.x, p.bank.z - p.z) > 0.3); ZS.karte = false; ZS.mauer = p.mauerT > 0 || (sp.phase === "fs" && sp.fs && sp.fs.mauer.includes(p));
             f.update(dt, ZS, t);
             const k = p.slide > 0 || p.fall > 0 || p.hecht > 0 ? 1.5 : 1;
             setzSchatten(si++, p.x, p.z, 0.95 * k * (f.hoehe / 1.55), 0.95 * (f.hoehe / 1.55));
@@ -2189,10 +2717,20 @@
           });
           for (let i = sterne * 3; i < SN; i++) sPos[i * 3 + 1] = -50;
           sGeo.attributes.position.needsUpdate = true;
+          // Schiedsrichterin
+          const SR = sp.schiri;
+          if (SR) {
+            schiriF.root.visible = kamArt !== "pokal"; schiriF.root.position.set(SR.x, 0, SR.z); schiriF.root.rotation.set(0, SR.a, 0);
+            ZST.v = SR.rennt; ZST.sprint = false; ZST.slide = ZST.fall = ZST.roll = ZST.vor = 0; ZST.halten = ZST.bereit = ZST.fang = ZST.flieger = ZST.jubel = ZST.winken = ZST.mauer = false; ZST.karte = !!SR.karte;
+            schiriF.update(dt, ZST, t); setzSchatten(si++, SR.x, SR.z, 0.95 * schiriF.hoehe / 1.55);
+            karteMesh.visible = !!SR.karte; if (SR.karte) karteMat.color.copy(SR.karte === "gelb" || (SR.karte === "gelbrot" && SR.kT > 1.6) ? KGELB : KROT);
+          }
           const l = leonVon(sp), h = sp.spieler.find(p => p.art === "hueseyin");
           schildLeon.position.set(l.x, fig.leon.hoehe + 0.5, l.z); schildHue.position.set(h.x, fig.hueseyin.hoehe + 0.45, h.z);
           schildLeon.visible = schildHue.visible = kamArt === "spiel" || kamArt === "jubel" || kamArt === "torjubel";
-          if (ctrl) { ring.visible = pfeil.visible = true; ring.position.set(ctrl.x, 0.04, ctrl.z); const k = 1 + Math.sin(t * 6) * 0.08; ring.scale.set(k, k, k); pfeil.position.set(ctrl.x, fig[ctrl.art].hoehe + (ctrl === l || ctrl === h ? 0.95 : 0.55) + Math.sin(t * 5) * 0.1, ctrl.z); pfeil.rotation.y = t * 2; }
+          const twS = sp.leonTw && sp.twKam && kamArt === "spiel";
+          if (twS) schildLeon.visible = false;   // Torwart-Sicht: Leon steht direkt vor der Kamera, kein Schild nötig
+          if (ctrl) { ring.visible = pfeil.visible = true; if (twS) pfeil.visible = false; ring.position.set(ctrl.x, 0.04, ctrl.z); const k = 1 + Math.sin(t * 6) * 0.08; ring.scale.set(k, k, k); pfeil.position.set(ctrl.x, fig[ctrl.art].hoehe + (ctrl === l || ctrl === h ? 0.95 : 0.55) + Math.sin(t * 5) * 0.1, ctrl.z); pfeil.rotation.y = t * 2; }
           else ring.visible = pfeil.visible = false;
           // Ziel-Pfeil (rechter Stick / Zielen mit Tastatur oder Maus)
           const zw = ctrl && sp.phase === "lauf" && (ein.an || ein.schuss) ? zielWelt() : null;
@@ -2206,6 +2744,26 @@
           if (sch && sch.manuell && sch.marke && !b.owner && sp.phase === "lauf") {
             marke.visible = true; marke.position.set(-L + 0.03, sch.marke.y, clamp(sch.marke.z, -GW / 2 - 0.6, GW / 2 + 0.6)); const k = 1 + Math.sin(t * 14) * 0.15; marke.scale.set(k, k, k);
           } else marke.visible = false;
+          // Freistoß von LeonCity: gestrichelte Flugbahn, Pfeil am Ball, goldener Zielpunkt im Tor
+          const FS = sp.phase === "fs" && sp.fs && sp.fs.team === 0 && sp.fs.phase === "zielen" && zst === "spiel" ? sp.fs : null;
+          if (FS) {
+            const K = fsBahn(sp, FS, FS.laden ? FS.kraft : 0.5), kb = bahnBlock(K, FS.mauer), s0 = sgn(FS.team);
+            const drin = Math.abs(FS.zielZ) < GW / 2 - 0.12 && FS.zielY < GH - 0.1, ph = (t * 1.6) % 1;
+            for (let i = 0; i < BN; i++) {
+              const k = Math.min(1, (i + ph) / BN); bahnPunkt(K, k, _bp); const j = i * 3;
+              bPos[j] = _bp.x; bPos[j + 1] = _bp.y + 0.02; bPos[j + 2] = _bp.z;
+              const c = kb > 0 && k > kb ? BROSA : i % 2 ? BWEISS : BGOLD; bCol[j] = c.r; bCol[j + 1] = c.g; bCol[j + 2] = c.b;
+            }
+            bGeo.attributes.position.needsUpdate = true; bGeo.attributes.color.needsUpdate = true; bahnP.visible = true;
+            const pk = 1 + Math.sin(t * 7) * 0.12;
+            marke.visible = zielKern.visible = true;
+            marke.position.set(FS.gx - s0 * 0.04, FS.zielY, FS.zielZ); marke.scale.set(pk * 1.6, pk * 1.6, 1);
+            zielKern.position.set(FS.gx - s0 * 0.05, FS.zielY, FS.zielZ); zielKern.scale.set(pk * 1.5, pk * 1.5, 1);
+            markeM.color.copy(drin ? MGOLD : BROSA); kernM.color.copy(drin ? BWEISS : BROSA);
+            const tx = K.cx - K.x0, tz = K.cz - K.z0, kr = FS.laden ? FS.kraft : 0.35;
+            zielPfeil.visible = true; zielPfeil.position.set(K.x0, 0.05, K.z0); zielPfeil.rotation.y = Math.atan2(tx, tz);
+            zielPfeil.scale.set(1 + kr * 0.4, 1, 1.2 + kr * 1.8); zielMat.color.copy(lin(kr > 0.85 ? "#ff7a1a" : "#ffc531"));
+          } else { bahnP.visible = false; zielKern.visible = false; if (!(sch && sch.manuell)) markeM.color.copy(MGOLD); }
           // Ball
           ballM.position.set(b.x, b.y + BR, b.z);
           const v = Math.hypot(b.vx, b.vz);
@@ -2218,8 +2776,10 @@
             for (let j = 0; j < (sparsam ? 2 : 4); j++) funke(b.x + rnd(-0.12, 0.12), b.y + BR + rnd(-0.12, 0.12), b.z + rnd(-0.12, 0.12), rnd(-0.6, 0.6), rnd(0.2, 1.4), rnd(-0.6, 0.6), j % 3 === 2 ? 2 : 0, rnd(0.35, 0.7));
           } else if (superAn) { superAn = false; ballMat.emissive.setRGB(0, 0, 0); }
         } else {
-          ARTEN.forEach(art => { const f = fig[art], p = vorschau[art]; f.root.position.set(p[0], 0, p[1]); f.root.rotation.set(0, p[2], 0); ZST.v = 0; ZST.sprint = ZST.slide = ZST.fall = ZST.roll = ZST.vor = 0; ZST.halten = ZST.bereit = ZST.fang = ZST.flieger = ZST.jubel = false; f.update(dt, ZST, t); setzSchatten(si++, p[0], p[1], 0.95 * fig[art].hoehe / 1.55); });
-          ring.visible = pfeil.visible = false; schildLeon.visible = schildHue.visible = false; zielPfeil.visible = marke.visible = false;
+          ZST.v = 0; ZST.sprint = ZST.slide = ZST.fall = ZST.roll = ZST.vor = 0; ZST.halten = ZST.bereit = ZST.fang = ZST.flieger = ZST.jubel = ZST.winken = ZST.karte = ZST.mauer = false;
+          ARTEN.forEach(art => { const f = fig[art], p = vorschau[art]; f.root.position.set(p[0], 0, p[1]); f.root.rotation.set(0, p[2], 0); f.update(dt, ZST, t); setzSchatten(si++, p[0], p[1], 0.95 * fig[art].hoehe / 1.55); });
+          schiriF.root.visible = true; schiriF.root.position.set(0, 0, -2.6); schiriF.root.rotation.set(0, 0, 0); schiriF.update(dt, ZST, t); setzSchatten(si++, 0, -2.6, 0.9); karteMesh.visible = false;
+          ring.visible = pfeil.visible = false; schildLeon.visible = schildHue.visible = false; zielPfeil.visible = marke.visible = false; bahnP.visible = zielKern.visible = false;
           ballM.position.set(0, BR, 0); setzSchatten(si++, 0, 0, 0.7);
           for (let i = 0; i < SN; i++) sPos[i * 3 + 1] = -50; sGeo.attributes.position.needsUpdate = true;
         }
@@ -2255,9 +2815,12 @@
         if (pokalGrp && pokalGrp.visible) { pokalGrp.children[0].rotation.y = t * 0.8; pokalGrp.position.y = 0.85 + Math.sin(t * 2) * 0.05; }
         // Kamera
         kameraSoll(dt, t, sp);
-        const k = kamArt === "elfer" ? 1 : Math.min(1, dt * (kamArt === "spiel" ? 4 : kamArt === "super" ? 6 : kamArt === "torjubel" ? 2.2 : 1.6));
+        const k = kamArt === "elfer" ? 1 : Math.min(1, dt * (kamArt === "spiel" ? (spiel && spiel.leonTw && spiel.twKam ? 3 : 4) : kamArt === "super" ? 6 : kamArt === "fs" ? 2.6 : kamArt === "foul" ? 2.4 : kamArt === "torjubel" ? 2.2 : 1.6));
         kamPos.lerp(kamSollPos, k); kamZiel.lerp(kamSollZiel, k);
         camera.position.copy(kamPos); camera.lookAt(kamZiel);
+        // Torwart-Sicht: etwas weiterer Blickwinkel, damit Tor und Feld drauf passen
+        const fovSoll = kamArt === "spiel" && sp && sp.leonTw && sp.twKam ? (W >= H ? 56 : 62) : (W / H < 1 ? 58 : 44);
+        if (Math.abs(camera.fov - fovSoll) > 0.05) { camera.fov += (fovSoll - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
         const quer = W >= H, zx = versatzAn && quer ? W * 0.25 : 0, zy = versatzAn && !quer ? H * 0.24 : 0;
         vers.x += (zx - vers.x) * Math.min(1, dt * 4); vers.y += (zy - vers.y) * Math.min(1, dt * 4);
         if (Math.abs(vers.x) > 0.5 || Math.abs(vers.y) > 0.5) camera.setViewOffset(W, H, vers.x, vers.y, W, H); else camera.clearViewOffset();
@@ -2346,6 +2909,9 @@
         return quer ? { x: (sx - cx) / sk, z: (sy - cy) / sk } : gedreht() ? { x: (sy - cy) / sk, z: (cx - sx) / sk } : { x: (cy - sy) / sk, z: (sx - cx) / sk };
       },
       jubel(g) { if (g) jubelT = 2.5; },
+      foul() { }, freistoss() { }, fsSchuss() { }, weich() { },
+      feld(x, z) { const f = abb(), q = f(x, z); return { x: q[0], y: q[1] }; },
+      torPunkt(sx, sy) { const g = this.boden(sx, sy); return g ? { z: g.z, y: null } : null; },
       elfer(wer, sp) { art = "elfer"; elferW = wer; const b = sp.ball; b.owner = null; b.x = 0; b.z = 0; b.y = 0; this.flug = null; },
       elferSchuss(wer, wahl, twZ, treffer) { this.flug = { t: 0, z: wahl.z, y: wahl.y, twZ, treffer, daneben: wahl.daneben }; },
       proj(x, y, z) { const f = elferAbb(); const [px, py] = f(z, y); return { x: px, y: py }; },
@@ -2381,12 +2947,27 @@
           const [px, py] = f(p.x, p.z), t0 = FARBE(p.team);
           if (p === sp.ctrl && zustand === "spiel") { c.strokeStyle = "#ffc531"; c.lineWidth = 4; c.beginPath(); c.arc(px, py, sk * 0.75, 0, TAU); c.stroke(); }
           c.fillStyle = p.rolle === "tw" ? (p.team === 0 ? "#ffd84a" : "#ff6fb5") : t0.f; c.strokeStyle = "#ffffff"; c.lineWidth = 2;
-          const hop = (p.jubel > 0 || jubelT > 0 && p.team === 0) ? Math.abs(Math.sin(t * 8)) * sk * 0.3 : 0;
+          const hop = (p.jubel > 0 || jubelT > 0 && p.team === 0) ? Math.abs(Math.sin(t * 8)) * sk * 0.3 : (p.hopp || 0) * sk;
           const lieg = p.slide > 0 || p.fall > 0 || p.hecht > 0;
           c.beginPath(); if (lieg) c.ellipse(px, py, sk * 0.65, sk * 0.3, (hoch() ? -p.a : p.a - Math.PI / 2) + Math.PI / 2, 0, TAU); else c.arc(px, py - hop, sk * 0.45, 0, TAU); c.fill(); c.stroke();
           if (p.fall > 0) { c.fillStyle = "#ffd23f"; c.font = `${Math.round(sk * 0.6)}px system-ui`; c.textAlign = "center"; c.fillText("⭐", px, py - sk * 0.6); }
           if (p.name === "Leon" || p.name === "Hüseyin") { c.font = `700 ${Math.round(sk * 0.55)}px Fredoka, system-ui`; c.textAlign = "center"; c.fillStyle = "#063b3a"; c.fillText(p.name, px, py - sk * 0.8 - hop); }
+          if (p.weg) { c.font = `${Math.round(sk * 0.6)}px system-ui`; c.textAlign = "center"; c.fillText("👋", px + sk * 0.5, py - sk * 0.5); }
         });
+        // Schiedsrichterin (lila) mit Karte
+        const SR = sp.schiri;
+        if (SR) {
+          const [rx, ry] = f(SR.x, SR.z); c.fillStyle = "#c86bff"; c.strokeStyle = "#ffd23f"; c.lineWidth = 2; c.beginPath(); c.arc(rx, ry, sk * 0.4, 0, TAU); c.fill(); c.stroke();
+          if (SR.karte) { c.fillStyle = SR.karte === "gelb" || (SR.karte === "gelbrot" && SR.kT > 1.6) ? "#ffd23f" : "#ff4d6d"; c.strokeStyle = "#ffffff"; c.fillRect(rx + sk * 0.3, ry - sk * 1.4, sk * 0.5, sk * 0.7); c.strokeRect(rx + sk * 0.3, ry - sk * 1.4, sk * 0.5, sk * 0.7); }
+        }
+        // Freistoß: gestrichelte Bahn und Zielpunkt
+        const FS = sp.phase === "fs" && sp.fs && sp.fs.team === 0 && sp.fs.phase === "zielen" ? sp.fs : null;
+        if (FS) {
+          const K = fsBahn(sp, FS, FS.laden ? FS.kraft : 0.5), kb = bahnBlock(K, FS.mauer), ph = (t * 1.6) % 1, o = {};
+          for (let i = 0; i < 26; i++) { const k = Math.min(1, (i + ph) / 26); bahnPunkt(K, k, o); const [qx, qy] = f(o.x, o.z); c.fillStyle = kb > 0 && k > kb ? "#ff8fbf" : i % 2 ? "#fff6c8" : "#ffd23f"; c.beginPath(); c.arc(qx, qy - o.y * sk * 0.3, sk * 0.13, 0, TAU); c.fill(); }
+          const [zx, zy] = f(FS.gx, FS.zielZ), drin = Math.abs(FS.zielZ) < GW / 2 - 0.12;
+          c.strokeStyle = drin ? "#ffd23f" : "#ff8fbf"; c.lineWidth = 4; c.beginPath(); c.arc(zx, zy, sk * (0.45 + Math.sin(t * 7) * 0.06), 0, TAU); c.stroke();
+        }
         const b = sp.ball, [qx, qy] = f(b.x, b.z);
         if (b.super) { spur.push([qx, qy]); if (spur.length > 14) spur.shift(); spur.forEach(([x, y], i) => { c.fillStyle = ["#ff5d8f", "#ff9a2e", "#ffd23f"][i % 3]; c.beginPath(); c.arc(x, y, sk * 0.1 * (i + 2) / 4, 0, TAU); c.fill(); }); } else spur = [];
         c.fillStyle = "rgba(6,59,58,.25)"; c.beginPath(); c.arc(qx, qy, sk * 0.22, 0, TAU); c.fill();
@@ -2420,7 +3001,7 @@
     const feiern = letztes && letztes.pokal;
     zustand = "aus"; if (raf) { cancelAnimationFrame(raf); raf = 0; }
     removeEventListener("resize", onResize); removeEventListener("keydown", onKey); removeEventListener("keyup", onKey); document.removeEventListener("visibilitychange", onSicht);
-    clearTimeout(blaseTimer); clearTimeout(grossTimer);
+    clearTimeout(blaseTimer); clearTimeout(grossTimer); clearTimeout(karteTimer); if (el.kartei) el.kartei.classList.remove("an");
     if (welt) { try { welt.abbauen(); } catch (e) { } welt = null; }
     spiel = null; elfer = null; modus("aus");
     ov.hidden = true; karteZu(); blaseWeg(); el.gross.classList.remove("an"); el.zonen.innerHTML = "";
@@ -2491,7 +3072,11 @@
         ball: { x: spiel.ball.x, z: spiel.ball.z, y: spiel.ball.y, owner: spiel.ball.owner ? spiel.spieler.indexOf(spiel.ball.owner) : -1 },
         stat: spiel.stat, leonTw: spiel.leonTw, superL: +spiel.superL.toFixed(3), puste: +spiel.puste.toFixed(3), zeitlupe: +spiel.zeitlupe.toFixed(2), super: !!spiel.ball.super,
         schuss: spiel.ball.schuss ? { team: spiel.ball.schuss.team, manuell: !!spiel.ball.schuss.manuell, marke: spiel.ball.schuss.marke || null, halten: spiel.ball.schuss.halten } : null,
-        spieler: spiel.spieler.map(p => ({ n: p.name, art: p.art, rolle: p.rolle, t: p.team, x: +p.x.toFixed(2), z: +p.z.toFixed(2), a: +p.a.toFixed(2), slide: +p.slide.toFixed(2), fall: +p.fall.toFixed(2), hecht: +p.hecht.toFixed(2), v: +Math.hypot(p.vx, p.vz).toFixed(2) })) } : null,
+        spieler: spiel.spieler.map(p => ({ n: p.name, art: p.art, rolle: p.rolle, t: p.team, x: +p.x.toFixed(2), z: +p.z.toFixed(2), a: +p.a.toFixed(2), slide: +p.slide.toFixed(2), fall: +p.fall.toFixed(2), hecht: +p.hecht.toFixed(2), v: +Math.hypot(p.vx, p.vz).toFixed(2), gelb: p.gelb, weg: p.weg, hopp: +(p.hopp || 0).toFixed(2) })),
+        foul: spiel.foul ? { karte: spiel.foul.karte, straf: spiel.foul.straf, x: +spiel.foul.x.toFixed(2), z: +spiel.foul.z.toFixed(2), taeter: spiel.spieler.indexOf(spiel.foul.t), opfer: spiel.spieler.indexOf(spiel.foul.o) } : null,
+        fs: spiel.fs ? { team: spiel.fs.team, phase: spiel.fs.phase, x: +spiel.fs.x.toFixed(2), z: +spiel.fs.z.toFixed(2), d: +spiel.fs.d.toFixed(2), mauer: spiel.fs.mauer.map(m => spiel.spieler.indexOf(m)), zielZ: +spiel.fs.zielZ.toFixed(2), zielY: +spiel.fs.zielY.toFixed(2), effet: spiel.fs.effet, kraft: +spiel.fs.kraft.toFixed(2), schuetze: spiel.fs.schuetze.name, nSeite: spiel.fs.nSeite, zAchse: spiel.fs.zAchse } : null,
+        karten: spiel.karten, kiFoul: spiel.kiFoul, kurve: !!spiel.ball.kurve, twKam: spiel.twKam, schiri: { x: +spiel.schiri.x.toFixed(2), z: +spiel.schiri.z.toFixed(2), karte: spiel.schiri.karte } } : null,
+      kam: welt && welt.kam ? welt.kam() : null, twSicht: twSicht(), fsAktiv: fsAktiv(),
       elfer: elfer ? { phase: elfer.phase, wer: elfer.wer, tore: elfer.tore.map(a => a.slice()) } : null
     }),
     _tempo(v) { testFaktor = v || 1; },
@@ -2510,6 +3095,17 @@
     _roh(i) { if (!spiel) return null; const p = spiel.spieler[i], o = {}; for (const k in p) if (typeof p[k] !== "object") o[k] = p[k]; return o; },
     _aktion(n) { knopfAktion(n); },
     _ctrl(i) { if (spiel && spiel.spieler[i].team === 0) spiel.ctrl = spiel.spieler[i]; },
-    _torRechteck: t => torRechteck(t)
+    _torRechteck: t => torRechteck(t),
+    _foulRegel(r) { foulRegel = r || null; },
+    _fsRegel(r) { fsRegel = r || null; },
+    _kiFoulAus() { if (spiel && spiel.kiFoul) { spiel.kiFoul.rest = [0, 0]; spiel.kiFoul.zeiten = []; } },
+    // Test: Spieler i grätscht in Richtung (dx, dz)
+    _graetsche(i, dx, dz) { if (!spiel) return false; const p = spiel.spieler[i]; p.graetschCd = 0; if (p.team === 0 && !spiel.leonTw) spiel.ctrl = p; return graetsche(spiel, p, einheit({ x: dx, z: dz })); },
+    // Test: Foul von Spieler t an Spieler o auslösen (Karte optional erzwingen)
+    _foul(t, o, karte) { if (!spiel || spiel.phase !== "lauf") return false; const T = spiel.spieler[t], O = spiel.spieler[o]; const w = einheit({ x: O.x - T.x, z: O.z - T.z }) || { x: 1, z: 0 }; T.slideX = w.x; T.slideZ = w.z; T.leonSlide = T === spiel.ctrl && !spiel.leonTw; const alt = foulRegel; if (karte !== undefined) foulRegel = { karte }; foulPfiff(spiel, T, O); foulRegel = alt; return true; },
+    _freistoss(team, x, z) { if (!spiel) return; freistossStart(spiel, team, x, z); },
+    _fsSetze(o) { if (spiel && spiel.fs) Object.assign(spiel.fs, o); },
+    _fsBahn() { if (!spiel || !spiel.fs) return null; const K = fsBahn(spiel, spiel.fs); return { block: bahnBlock(K, spiel.fs.mauer), y1: K.y1, z1: K.z1, T: K.T }; },
+    _weltRichtung: (x, y) => weltRichtung(x, y)
   };
 })();
